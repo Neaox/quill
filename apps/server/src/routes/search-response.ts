@@ -66,6 +66,11 @@ const SearchHitSchema = Type.Object({
   contributors: Type.Array(ContributorSchema),
   /** How many distinct people have published it, so a row can say "Ada, Sam +2". */
   contributorCount: Type.Integer({ minimum: 0 }),
+  /**
+   * The other name the query found it by, when its title holds none of the
+   * words searched for, so a row can say "Also called …"; null otherwise.
+   */
+  alsoCalled: Type.Union([Type.String(), Type.Null()]),
 })
 
 const WorkspaceHitsSchema = Type.Object({
@@ -153,6 +158,7 @@ function toHit(
       .slice(0, MAX_CONTRIBUTORS)
       .map(({ name }) => ({ name: nameOnly(name) })),
     contributorCount: contributors.length,
+    alsoCalled: hit.alsoCalled,
   }
 }
 

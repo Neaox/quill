@@ -1,0 +1,1 @@
+Added: A container image (`Dockerfile`) holding the server and the built web app, which the server now serves itself when `WEB_ROOT` names the build. It holds only what runs, on Alpine with no package manager, at about 390 MB; see `docs/operations/container.md`.

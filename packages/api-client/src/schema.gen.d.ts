@@ -3361,6 +3361,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             current: {
+                                alsoCalled: string | null;
                                 breadcrumb: string[];
                                 contributorCount: number;
                                 contributors: {
@@ -3386,6 +3387,7 @@ export interface paths {
                             }[];
                             elsewhere: {
                                 hits: {
+                                    alsoCalled: string | null;
                                     breadcrumb: string[];
                                     contributorCount: number;
                                     contributors: {

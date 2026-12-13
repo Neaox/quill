@@ -49,6 +49,23 @@ describe('SearchHitDetail', () => {
     expect(screen.getByText(/^Updated/)).toBeInTheDocument()
   })
 
+  it('says which other name a document was found by, so a title that does not match makes sense', async () => {
+    const { container } = render(
+      <SearchHitDetail
+        hit={searchHitFixture('Peers and adapters', { alsoCalled: 'Channel manager' })}
+      />,
+    )
+
+    expect(screen.getByText(/Also called/)).toHaveTextContent('Also called Channel manager')
+    await expectNoAccessibilityViolations(container)
+  })
+
+  it('says nothing about other names when the title explains the match', () => {
+    render(<SearchHitDetail hit={searchHitFixture('Regional failover')} />)
+
+    expect(screen.queryByText(/Also called/)).not.toBeInTheDocument()
+  })
+
   it('shows no status for a published document, which is the ordinary case', () => {
     render(<SearchHitDetail hit={searchHitFixture('Regional failover')} />)
 

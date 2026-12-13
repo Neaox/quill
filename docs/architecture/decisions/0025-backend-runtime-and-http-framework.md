@@ -28,3 +28,7 @@ The review draft specified the frontend stack in detail and no backend at all. T
 - One language end to end with shared types.
 - Enums, namespaces, and parameter properties are unavailable by policy.
 - Node 25 is end-of-life and was never an option; the review discussion's reference to it is corrected here.
+
+## Amendment, 2026-12-14: Node 26, and the image runs sources
+
+Node 26 entered LTS in October 2026, and development, CI and the container image moved to it together. `.node-version` and the Dockerfile's `NODE_VERSION` name the same LTS major, and `pnpm check:node-version` fails when they do not (ADR-024). The image does not bundle the server: it runs the TypeScript sources with Node's type stripping, as development does, and holds only the server's workspace packages and their production dependencies (`docs/operations/container.md`).

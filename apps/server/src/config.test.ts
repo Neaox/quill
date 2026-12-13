@@ -32,6 +32,7 @@ describe('loadConfig', () => {
       appOrigin: 'http://localhost:3000',
       https: false,
       serveApiDocs: true,
+      webRoot: null,
       databaseUrl: 'postgres://quill:quill@localhost:5432/quill',
       trustProxy: false,
       session: {
@@ -218,6 +219,13 @@ describe('loadConfig', () => {
     it('rejects an APP_URL that is not a URL', () => {
       expect(() => loadConfig({ APP_URL: 'not a url' })).toThrow(/must be an absolute URL/)
     })
+  })
+
+  it('serves the built web app only when WEB_ROOT names it', () => {
+    expect(loadConfig({ WEB_ROOT: '/app/apps/web/dist' }, () => undefined).webRoot).toBe(
+      '/app/apps/web/dist',
+    )
+    expect(loadConfig({ WEB_ROOT: '' }, () => undefined).webRoot).toBeNull()
   })
 
   it('serves the API docs everywhere but production', () => {

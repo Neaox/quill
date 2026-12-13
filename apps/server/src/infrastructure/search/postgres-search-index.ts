@@ -132,6 +132,8 @@ interface HitRecord extends Record<string, unknown> {
   title: string
   body: string
   tags: string[]
+  /** One a line, as `index-entry.ts` wrote them. */
+  aliases: string
   score: number
 }
 
@@ -580,7 +582,8 @@ function pageQuery(
       scored.title,
       scored.score,
       ${bodyExpression(match)} AS body,
-      ${documentSearch.tags} AS tags
+      ${documentSearch.tags} AS tags,
+      ${documentSearch.aliases} AS aliases
     FROM scored
     JOIN ${documentSearch} ON ${documentSearch.documentId} = scored.document_id
     ${keysetPredicate(cursor)}
@@ -891,6 +894,7 @@ function toHit(record: HitRecord): SearchHit {
     title: record.title,
     body: record.body,
     tags: record.tags,
+    aliases: record.aliases === '' ? [] : record.aliases.split('\n'),
     score: Number(record.score),
   }
 }

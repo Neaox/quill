@@ -8,6 +8,7 @@ packageExtensionsChecksum: sha256-9+Tagb4dniH28n1rWqDHwNjYT1xTydOBqCpDfY3MGSE=
 
 patchedDependencies:
   '@radix-ui/react-hover-card@1.1.23': d627fe8b2a196bca304803de361c671da372ac6f2015a98969b733149db2fd37
+  sonner@2.0.8: c08b5c2ac31868f71a67be08826924d2e0deede159f2c43b1356ecaaeaee2187
 
 importers:
 
@@ -537,12 +538,6 @@ importers:
       '@tiptap/core':
         specifier: ^3.31.3
         version: 3.31.3(@tiptap/pm@3.31.3)
-      ajv:
-        specifier: ^8.20.0
-        version: 8.20.0
-      ajv-formats:
-        specifier: ^3.0.1
-        version: 3.0.1(ajv@8.20.0)
       hast-util-from-html:
         specifier: ^2.0.3
         version: 2.0.3
@@ -770,7 +765,7 @@ importers:
         version: 1.6.7(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       sonner:
         specifier: 2.0.8
-        version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 2.0.8(patch_hash=c08b5c2ac31868f71a67be08826924d2e0deede159f2c43b1356ecaaeaee2187)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       tailwind-variants:
         specifier: ^3.3.1
         version: 3.3.1(tailwindcss@4.3.3)
@@ -9982,7 +9977,7 @@ snapshots:
     dependencies:
       atomic-sleep: 1.0.0
 
-  sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
+  sonner@2.0.8(patch_hash=c08b5c2ac31868f71a67be08826924d2e0deede159f2c43b1356ecaaeaee2187)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)

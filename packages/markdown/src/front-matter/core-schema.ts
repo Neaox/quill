@@ -5,6 +5,7 @@ import type { Static, TObject } from '@sinclair/typebox'
 
 import type { LayoutWidth } from '../directives/layout.ts'
 import { LAYOUT_WIDTHS } from '../directives/layout.ts'
+import { oneOf } from './one-of.ts'
 import { TemplateDeclarationSchema, TemplateReferenceSchema } from './template-schema.ts'
 
 /** How often a document must be reviewed: a count and a unit, such as `365d`. */
@@ -36,10 +37,7 @@ export const CoreFrontMatterSchema = Type.Object(
      * and means nothing (ADR-005 amendment, `document-lifecycle.ts`).
      */
     status: Type.Optional(
-      Type.Unsafe<LifecycleState | DocumentStatus>({
-        type: 'string',
-        enum: [...LIFECYCLE_STATES, ...DOCUMENT_STATUSES],
-      }),
+      oneOf<LifecycleState | DocumentStatus>([...LIFECYCLE_STATES, ...DOCUMENT_STATUSES]),
     ),
     /** Who verified the document, as an address, and on which day. */
     verified: Type.Optional(
@@ -56,7 +54,7 @@ export const CoreFrontMatterSchema = Type.Object(
     owners: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
     tags: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
     order: Type.Optional(Type.Integer()),
-    layout: Type.Optional(Type.Unsafe<LayoutWidth>({ type: 'string', enum: [...LAYOUT_WIDTHS] })),
+    layout: Type.Optional(oneOf<LayoutWidth>(LAYOUT_WIDTHS)),
     review: Type.Optional(ReviewSchema),
     /** A reference on a created document; a declaration on a template itself. */
     template: Type.Optional(Type.Union([TemplateReferenceSchema, TemplateDeclarationSchema])),

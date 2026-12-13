@@ -8,7 +8,7 @@ Quill is an open-source, self-hostable documentation platform. It combines a pol
 
 ## Quick start
 
-Requirements: Node 24 (LTS), pnpm 11, Docker.
+Requirements: Node 26 (LTS, as `.node-version` says), pnpm 11, Docker.
 
 ```bash
 pnpm install

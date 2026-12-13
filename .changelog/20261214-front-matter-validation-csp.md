@@ -1,0 +1,1 @@
+Fixed: The editor opens, and keeps its spacing, under the strict content security policy. Front matter is now validated by an interpreter rather than validators compiled with `new Function`, and the editor no longer writes its base styles into a `<style>` element; both were refused by a policy without `unsafe-eval` or `unsafe-inline`.

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Container images and the Node they run: the release image's Node and Alpine (Dockerfile), the Node development and CI use (.node-version), the development services (docker-compose.yml) and CI's database. npm dependencies are updated by hand (AGENTS.md rule 11).",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["custom.regex", "nodenv", "docker-compose", "github-actions"],
+  "customManagers": [
+    {
+      "description": "Node's major, an LTS line. Node versioning counts a major as stable only once it has entered LTS, so a new major is proposed when it becomes LTS, not when it is released.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": ["ARG NODE_VERSION=(?<currentValue>\\d+)\\n"],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "node",
+      "versioningTemplate": "node"
+    },
+    {
+      "description": "The Alpine release both the Node image and the runtime are built on. Read from the Node image's <major>-alpine<release> tags, so a release is proposed only once Node is published for it.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": [
+        "ARG NODE_VERSION=(?<nodeMajor>\\d+)\\nARG ALPINE_VERSION=(?<currentValue>\\d+\\.\\d+)\\n"
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "alpine",
+      "packageNameTemplate": "node",
+      "extractVersionTemplate": "^{{{nodeMajor}}}-alpine(?<version>\\d+\\.\\d+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Within the github-actions manager, only the service containers CI runs; the actions themselves are not managed here.",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-tags", "github-releases", "github-runners"],
+      "enabled": false
+    },
+    {
+      "description": "The Alpine release is read from the node image, so config:recommended's workaround would give it Node's versioning; it is a plain <major>.<minor>.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["alpine"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)$"
+    },
+    {
+      "description": "Node and Alpine move together, in one pull request even when Node's major changes, since a new major may be published only for a newer Alpine: the runtime copies Node's binary onto that Alpine, and development and CI run the Node the image ships (scripts/check-node-version.ts).",
+      "matchManagers": ["custom.regex", "nodenv"],
+      "groupName": "release image base",
+      "separateMajorMinor": false
+    },
+    {
+      "description": "A new PostgreSQL major cannot open an existing data directory, and the development database has no automatic upgrade step yet (ADR-024): it waits on the dependency dashboard until approved.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "labels": ["breaking"]
+    },
+    {
+      "description": "The development and CI databases stay on the same PostgreSQL.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
+      "groupName": "postgres"
+    }
+  ]
+}

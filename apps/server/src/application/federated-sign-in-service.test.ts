@@ -301,3 +301,150 @@ describe('the session a sign-in issues', () => {
     expect(await uow.repos.sessions.findById(previous ?? ('' as SessionId))).toBeNull()
   })
 })
+
+describe('groups from the provider (OIDC_<ID>_GROUP_MAP, OIDC_<ID>_REQUIRED_GROUPS)', () => {
+  const UNIT = 'unit-1'
+
+  async function group(name: string) {
+    return uow.repos.groups.create({
+      id: `group-${name}`,
+      unitId: UNIT,
+      parentGroupId: null,
+      name,
+      now: NOW,
+    })
+  }
+
+  function signInWithGroups(
+    claimed: readonly string[],
+    groups: {
+      readonly map?: Readonly<Record<string, readonly string[]>>
+      readonly required?: readonly string[]
+    },
+  ) {
+    return service.signIn({
+      identity: identity({ groups: claimed }),
+      providerId: 'entra',
+      allowSignUp: true,
+      allowLinking: true,
+      previousSessionId: null,
+      groups: {
+        map: new Map(Object.entries(groups.map ?? {})),
+        required: groups.required ?? [],
+      },
+    })
+  }
+
+  async function memberOf(user: string): Promise<string[]> {
+    const rows = await uow.repos.groups.listForUser(userId(user))
+    return rows.map((row) => row.name).toSorted()
+  }
+
+  it('adds a new person to every group their claims map to', async () => {
+    await group('Engineering')
+    await group('Support')
+    await group('Founders')
+
+    const result = await signInWithGroups(['eng', 'support'], {
+      map: { eng: ['Engineering'], support: ['Support'], founder: ['Founders'] },
+    })
+
+    expect(result.ok).toBe(true)
+    expect(await memberOf(result.ok ? result.user : '')).toEqual(['Engineering', 'Support'])
+  })
+
+  it('removes a mapped group the provider no longer claims, at the next sign-in', async () => {
+    await group('Engineering')
+    await group('Support')
+    const map = { eng: ['Engineering'], support: ['Support'] }
+    const first = await signInWithGroups(['eng', 'support'], { map })
+
+    const second = await signInWithGroups(['eng'], { map })
+
+    expect(second).toMatchObject({ ok: true, outcome: 'matched' })
+    expect(await memberOf(first.ok ? first.user : '')).toEqual(['Engineering'])
+  })
+
+  it('leaves a group nobody mapped alone, so a membership given by hand survives', async () => {
+    await group('Engineering')
+    const manual = await group('Reviewers')
+    const first = await signInWithGroups([], { map: { eng: ['Engineering'] } })
+    const user = first.ok ? first.user : userId('')
+    await uow.repos.groups.addMember({ groupId: manual.id, userId: user, now: NOW })
+
+    await signInWithGroups([], { map: { eng: ['Engineering'] } })
+
+    expect(await memberOf(user)).toEqual(['Reviewers'])
+  })
+
+  it('maps one claim to several groups, and several claims to one', async () => {
+    await group('Engineering')
+    await group('Staff')
+
+    const result = await signInWithGroups(['platform'], {
+      map: { platform: ['Engineering', 'Staff'], support: ['Staff'] },
+    })
+
+    expect(await memberOf(result.ok ? result.user : '')).toEqual(['Engineering', 'Staff'])
+  })
+
+  it('grants nothing through a name two groups share, and says so in the audit trail', async () => {
+    await uow.repos.groups.create({
+      id: 'group-a',
+      unitId: UNIT,
+      parentGroupId: null,
+      name: 'Engineering',
+      now: NOW,
+    })
+    await uow.repos.groups.create({
+      id: 'group-b',
+      unitId: 'unit-2',
+      parentGroupId: null,
+      name: 'Engineering',
+      now: NOW,
+    })
+
+    const result = await signInWithGroups(['eng'], { map: { eng: ['Engineering'] } })
+
+    expect(result.ok).toBe(true)
+    expect(await memberOf(result.ok ? result.user : '')).toEqual([])
+    const succeeded = uow.auditEvents.find((row) => row.type === 'auth.sso.succeeded')
+    expect(succeeded?.metadata).toMatchObject({ unmappedGroups: ['Engineering'] })
+  })
+
+  it('says nothing of a missing group the person was never claimed into', async () => {
+    await group('Engineering')
+
+    await signInWithGroups(['eng'], { map: { eng: ['Engineering'], ops: ['Operations'] } })
+
+    const succeeded = uow.auditEvents.find((row) => row.type === 'auth.sso.succeeded')
+    expect(succeeded?.metadata).not.toHaveProperty('unmappedGroups')
+  })
+
+  it('refuses a new person who holds none of the required groups, and makes no account', async () => {
+    const result = await signInWithGroups(['contractors'], { required: ['staff'] })
+
+    expect(result).toEqual({ ok: false, reason: 'not_in_required_group' })
+    expect(await uow.repos.users.findByEmail('ada@example.com')).toBeNull()
+    expect(auditedReasons()).toEqual(['not_in_required_group'])
+  })
+
+  it('refuses somebody coming back who has since left every required group', async () => {
+    await group('Engineering')
+    const map = { staff: ['Engineering'] }
+    const first = await signInWithGroups(['staff'], { map, required: ['staff'] })
+    expect(first.ok).toBe(true)
+
+    const second = await signInWithGroups([], { map, required: ['staff'] })
+
+    expect(second).toEqual({ ok: false, reason: 'not_in_required_group' })
+    // The provider has just told us they left: no session they hold outlives it.
+    expect(await uow.repos.sessions.listForUser(first.ok ? first.user : userId(''))).toEqual([])
+  })
+
+  it('admits somebody who holds any one of the required groups', async () => {
+    const result = await signInWithGroups(['support'], { required: ['staff', 'support'] })
+
+    expect(result).toMatchObject({ ok: true, outcome: 'provisioned' })
+  })
+})

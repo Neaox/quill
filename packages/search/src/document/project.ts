@@ -17,6 +17,7 @@ import {
   type IndexableDocument,
   type IndexableHeading,
 } from './indexable-document.ts'
+import { extractAliases } from './aliases.ts'
 import { extractProperties } from './properties.ts'
 
 /** A document's identity and placement, which the AST and front matter do not carry themselves. */
@@ -90,6 +91,7 @@ export function projectIndexableDocument(input: ProjectIndexableDocumentInput): 
     icon: documentIcon(input.frontMatter),
     contributors: distinctContributors(input.contributors ?? []),
     properties: extractProperties(input.rawFrontMatter ?? {}),
+    aliases: extractAliases(input.rawFrontMatter ?? {}),
   }
 }
 

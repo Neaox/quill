@@ -48,3 +48,18 @@ describe('the top-level blocks of the writing surface', () => {
     expect(blocks.get('overflow-clip-margin')).toBe('3rem')
   })
 })
+
+// The editor does not inject Tiptap's stylesheet (a strict content security
+// policy refuses it), so the rules ProseMirror depends on ship here.
+describe("ProseMirror's base rules", () => {
+  it('keep the spaces and line breaks that are written', () => {
+    expect(rule(editorCss, '.ProseMirror').get('white-space')).toBe('break-spaces')
+  })
+
+  it('hide the gap cursor until the editor has focus', () => {
+    expect(rule(editorCss, '.ProseMirror-gapcursor').get('display')).toBe('none')
+    expect(rule(editorCss, '.ProseMirror-focused .ProseMirror-gapcursor').get('display')).toBe(
+      'block',
+    )
+  })
+})

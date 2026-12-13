@@ -1,0 +1,1 @@
+Added: A sign-in provider's groups claim now keeps people in the Quill groups it is mapped to (`OIDC_<ID>_GROUP_MAP`), and `OIDC_<ID>_REQUIRED_GROUPS` refuses anybody outside them and ends a leaver's sessions.

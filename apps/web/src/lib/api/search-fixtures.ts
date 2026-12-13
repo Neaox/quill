@@ -26,6 +26,7 @@ export function searchHitFixture(title: string, overrides: Partial<SearchHit> = 
     tags: [],
     contributors: [],
     contributorCount: 0,
+    alsoCalled: null,
     ...overrides,
   }
 }

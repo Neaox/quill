@@ -1,5 +1,6 @@
 import { Type } from '@sinclair/typebox'
-import { describe, expect, it } from 'vitest'
+import { ValueErrorType } from '@sinclair/typebox/errors'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CoreFrontMatterSchema, mergeFrontMatterSchemas, ReviewSchema } from './core-schema.ts'
 import { ensureDocumentId } from './document-id.ts'
@@ -205,15 +206,72 @@ describe('validateFrontMatter', () => {
 })
 
 describe('toFrontMatterIssue', () => {
-  it('falls back to the keyword when ajv reports no message', () => {
+  it('turns a pointer into a dotted path and names the rule that failed', () => {
     const issue = toFrontMatterIssue({
-      instancePath: '/review/~1odd~0key',
-      schemaPath: '#/x',
-      keyword: 'type',
-      params: {},
+      type: ValueErrorType.StringPattern,
+      schema: Type.String(),
+      path: '/review/~1odd~0key',
+      value: 'soon',
+      message: 'Expected string to match pattern',
+      errors: [],
     })
 
-    expect(issue).toEqual({ path: 'review./odd~key', keyword: 'type', message: 'fails type' })
+    expect(issue).toEqual({
+      path: 'review./odd~key',
+      keyword: 'pattern',
+      message: 'Expected string to match pattern',
+    })
+  })
+})
+
+describe('validation without code generation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // The editor validates in the browser under a content security policy with no
+  // `unsafe-eval`, where `new Function` throws (ADR-011, ADR-060).
+  it('validates where the Function constructor is refused', () => {
+    vi.stubGlobal('Function', () => {
+      throw new EvalError('refused by the content security policy')
+    })
+
+    const validate = createFrontMatterValidator(TemplateDeclarationSchema)
+
+    expect(validate({ name: 'Runbook', version: 1 }).valid).toBe(true)
+    expect(validate({ name: 'Runbook' }).valid).toBe(false)
+  })
+})
+
+describe('formats', () => {
+  it('accepts a calendar date and refuses a day the month does not have', () => {
+    expect(
+      validateFrontMatter({ id: ID, review: { interval: '365d', lastReviewed: '2028-02-29' } })
+        .valid,
+    ).toBe(true)
+    expect(
+      validateFrontMatter({ id: ID, review: { interval: '365d', lastReviewed: '2026-02-29' } })
+        .valid,
+    ).toBe(false)
+    expect(
+      validateFrontMatter({ id: ID, review: { interval: '365d', lastReviewed: '2026-13-01' } })
+        .valid,
+    ).toBe(false)
+  })
+
+  it('counts a century as a leap year only when it divides by 400, and has no day zero', () => {
+    const reviewed = (lastReviewed: string) =>
+      validateFrontMatter({ id: ID, review: { interval: '365d', lastReviewed } }).valid
+
+    expect(reviewed('2000-02-29')).toBe(true)
+    expect(reviewed('1900-02-29')).toBe(false)
+    expect(reviewed('2026-01-00')).toBe(false)
+  })
+
+  it('refuses an identifier that is not a UUID', () => {
+    const { issues } = validateFrontMatter({ id: 'not-a-uuid' })
+
+    expect(issues).toEqual([expect.objectContaining({ path: 'id', keyword: 'format' })])
   })
 })
 

@@ -1,0 +1,28 @@
+diff --git a/dist/index.js b/dist/index.js
+index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..764ad1b5bbbfa82328b1a80c1191cb8bac96572b 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,6 +1,8 @@
+ 'use client';
+ function __insertCSS(code) {
+-  if (!code || typeof document == 'undefined') return
++  // Quill: the stylesheet is bundled from sonner/dist/styles.css, because a
++  // strict CSP (ADR-011) refuses a style element inserted at run time.
++  return
+   let head = document.head || document.getElementsByTagName('head')[0]
+   let style = document.createElement('style')
+   style.type = 'text/css'
+diff --git a/dist/index.mjs b/dist/index.mjs
+index c124f821a68f7070647a5a04441d0caa53689662..0234d86d267db78c88ef1ddae7f846c915d2ff79 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -1,6 +1,8 @@
+ 'use client';
+ function __insertCSS(code) {
+-  if (!code || typeof document == 'undefined') return
++  // Quill: the stylesheet is bundled from sonner/dist/styles.css, because a
++  // strict CSP (ADR-011) refuses a style element inserted at run time.
++  return
+   let head = document.head || document.getElementsByTagName('head')[0]
+   let style = document.createElement('style')
+   style.type = 'text/css'

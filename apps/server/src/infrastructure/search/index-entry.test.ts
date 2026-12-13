@@ -10,7 +10,7 @@ const UPDATED_AT = new Date('2026-01-01T00:00:00.000Z')
 const INDEXED_AT = new Date('2026-02-01T00:00:00.000Z')
 
 const INDEXABLE: IndexableDocument = {
-  version: 3,
+  version: 4,
   documentId: DOCUMENT,
   revision: REVISION,
   workspaceId: workspaceId('22222222-2222-4222-8222-222222222222'),
@@ -31,6 +31,7 @@ const INDEXABLE: IndexableDocument = {
     { name: 'Sam Taylor', email: 'sam@example.com' },
   ],
   properties: { severity: ['high'], regions: ['eu', 'us'] },
+  aliases: ['Promotion', 'Replica switch'],
 }
 
 describe('an index entry', () => {
@@ -48,6 +49,11 @@ describe('an index entry', () => {
   it('keeps every tag and its ancestors for the hierarchy, from the one function that reads a tag', () => {
     const row = toIndexRow({ document: INDEXABLE, indexedAt: INDEXED_AT })
     expect(row.tagPaths).toEqual(['runbook', 'database', 'area', 'area/billing'])
+  })
+
+  it('stores the aliases a line each, as written, for the title-weight vector', () => {
+    const row = toIndexRow({ document: INDEXABLE, indexedAt: INDEXED_AT })
+    expect(row.aliases).toBe('Promotion\nReplica switch')
   })
 
   it('stores the properties as the projection folded them', () => {
@@ -74,7 +80,7 @@ describe('an index entry', () => {
     expect(row).toMatchObject({
       documentId: DOCUMENT,
       revision: REVISION,
-      indexVersion: 3,
+      indexVersion: 4,
       indexedAt: INDEXED_AT,
       updatedAt: UPDATED_AT,
       path: 'runbooks/failover.md',

@@ -210,6 +210,7 @@ function runQuery(
       title: doc.title,
       body: doc.body,
       tags: doc.tags,
+      aliases: doc.aliases,
       score,
     })),
   }
@@ -286,7 +287,9 @@ function matchScoreFor(
   const boost = clause.kind === 'phrase' ? profile.exactPhraseBoost : 1
 
   let score = 0
-  if (doc.title.toLowerCase().includes(needle)) score += profile.fieldWeights.title * boost
+  // The other names are indexed with the title's weight (`document/aliases.ts`).
+  const named = [doc.title, ...doc.aliases].some((name) => name.toLowerCase().includes(needle))
+  if (named) score += profile.fieldWeights.title * boost
   score += headingMatchScore(doc.headings, needle, profile) * boost
   if (doc.body.toLowerCase().includes(needle)) score += profile.fieldWeights.body * boost
   return score

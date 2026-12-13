@@ -50,6 +50,7 @@ export function toIndexRow(input: IndexEntryInput): DocumentSearchRow {
     collectionId: document.collectionId,
     path: document.path,
     title: document.title,
+    aliases: document.aliases.join('\n'),
     headings: weightedHeadings(document.headings),
     body: truncateToBytes(document.body, input.bodyByteLimit),
     tags: fold(document.tags),

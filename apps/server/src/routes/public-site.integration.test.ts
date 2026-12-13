@@ -886,6 +886,7 @@ describe('public search answers, remembered', () => {
       title: 'Strayword',
       snippet: { text: 'A strayword entry.', ranges: [] },
       tags: [],
+      alsoCalled: null,
       score: 1,
     })
     const engine = vi

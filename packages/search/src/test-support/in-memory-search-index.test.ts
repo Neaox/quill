@@ -21,7 +21,7 @@ function nextDocumentId(): DocumentId {
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 3,
+    version: 4,
     documentId: nextDocumentId(),
     revision: REVISION,
     workspaceId: WORKSPACE_A,
@@ -36,6 +36,7 @@ function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocumen
     updatedAt: NOW,
     contributors: [],
     properties: {},
+    aliases: [],
     ...overrides,
   }
 }

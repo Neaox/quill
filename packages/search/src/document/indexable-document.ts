@@ -15,11 +15,12 @@ export type {
   IndexableDocumentV1,
   IndexableDocumentV2,
   IndexableDocumentV3,
+  IndexableDocumentV4,
   IndexableHeading,
 } from '@quill/application/ports'
 
 /** The version {@link projectIndexableDocument} writes today. */
-export const INDEXABLE_DOCUMENT_VERSION = 3
+export const INDEXABLE_DOCUMENT_VERSION = 4
 
 const MAX_HEADING_DEPTH = 6
 
@@ -43,15 +44,17 @@ export interface UnsupportedIndexableDocumentVersion {
  * anything else about it is trusted. Each version this package has shipped is
  * a case, and a version it has not is refused (rule 17): version 1 is a
  * document indexed before anyone's name was; version 2 knows who has published;
- * version 3 carries the generic properties `prop:` asks about.
+ * version 3 carries the generic properties `prop:` asks about; version 4 the
+ * other names a document is known by.
  */
 export function assertSupportedIndexableDocumentVersion(value: {
   readonly version: number
-}): Result<1 | 2 | 3, UnsupportedIndexableDocumentVersion> {
+}): Result<1 | 2 | 3 | 4, UnsupportedIndexableDocumentVersion> {
   switch (value.version) {
     case 1:
     case 2:
     case 3:
+    case 4:
       return ok(value.version)
     default:
       return err({ kind: 'unsupported-indexable-document-version', version: value.version })

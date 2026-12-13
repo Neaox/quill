@@ -14,6 +14,11 @@ import {
   type ToastSink,
 } from './toast.ts'
 import { toasterStyles, type ToasterPosition } from './toaster-styles.ts'
+// The toaster's own structure. Sonner inserts it as a style element at run
+// time, which the strict CSP refuses (ADR-011), so the insertion is patched out
+// (`patches/sonner@2.0.8.patch`) and the sheet is bundled with this module,
+// which loads on demand, rather than with every route's first stylesheet.
+import 'sonner/dist/styles.css'
 
 /**
  * Dependency justification (rule 11): `sonner`, pinned at 2.0.8.
