@@ -128,7 +128,8 @@ describe('the secrets screen', () => {
   it('points at the command that rotates the master key, rather than a control that cannot', async () => {
     renderApp(PATH, routes())
 
-    expect(await screen.findByText('The two commands beside this screen')).toBeVisible()
+    // Folded by default: reference most visits do not need, one press away.
+    await userEvent.click(await screen.findByText('The two commands beside this screen'))
     expect(screen.getByText('pnpm --filter @quill/server secrets:rotate')).toBeVisible()
     // The command an OIDC client secret has to be entered with, before
     // anybody can sign in to reach this screen at all.
@@ -160,6 +161,7 @@ describe('the secrets screen', () => {
 
     const providers = await screen.findByRole('list', { name: 'Sign-in providers' })
     expect(within(providers).getByText('Acme Directory')).toBeVisible()
+    await userEvent.click(screen.getByText('Where these come from'))
     expect(screen.getByText('OIDC_PROVIDERS')).toBeVisible()
     // Read-only: nothing here edits environment configuration.
     expect(screen.queryByRole('button', { name: /add a provider/i })).not.toBeInTheDocument()

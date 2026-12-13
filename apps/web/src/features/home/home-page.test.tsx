@@ -520,6 +520,7 @@ describe('the administrator’s set-up checklist', () => {
       ['Organisation settings', '/admin/settings/organisation'],
       ['Theme', '/admin/settings/theme'],
       ['Labels and emoji', '/admin/settings/labels'],
+      ['Search settings', '/admin/settings/search'],
       ['Layout', '/admin/settings/layout'],
       ['Links', '/admin/settings/links'],
       ['Secrets and sign-in', '/admin/settings/secrets'],

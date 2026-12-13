@@ -31,6 +31,7 @@ import { Route as AuthenticatedAdminSettingsLabelsRouteImport } from './routes/_
 import { Route as AuthenticatedAdminSettingsLayoutRouteImport } from './routes/_authenticated/admin/settings/layout'
 import { Route as AuthenticatedAdminSettingsLinksRouteImport } from './routes/_authenticated/admin/settings/links'
 import { Route as AuthenticatedAdminSettingsOrganisationRouteImport } from './routes/_authenticated/admin/settings/organisation'
+import { Route as AuthenticatedAdminSettingsSearchRouteImport } from './routes/_authenticated/admin/settings/search'
 import { Route as AuthenticatedAdminSettingsSecretsRouteImport } from './routes/_authenticated/admin/settings/secrets'
 import { Route as AuthenticatedAdminSettingsThemeRouteImport } from './routes/_authenticated/admin/settings/theme'
 import { Route as AuthenticatedWWorkspaceSlugIndexRouteImport } from './routes/_authenticated/w/$workspaceSlug/index'
@@ -164,6 +165,12 @@ const AuthenticatedAdminSettingsOrganisationRoute =
     path: '/organisation',
     getParentRoute: () => AuthenticatedAdminSettingsRouteRoute,
   } as any)
+const AuthenticatedAdminSettingsSearchRoute =
+  AuthenticatedAdminSettingsSearchRouteImport.update({
+    id: '/search',
+    path: '/search',
+    getParentRoute: () => AuthenticatedAdminSettingsRouteRoute,
+  } as any)
 const AuthenticatedAdminSettingsSecretsRoute =
   AuthenticatedAdminSettingsSecretsRouteImport.update({
     id: '/secrets',
@@ -258,6 +265,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings/layout': typeof AuthenticatedAdminSettingsLayoutRoute
   '/admin/settings/links': typeof AuthenticatedAdminSettingsLinksRoute
   '/admin/settings/organisation': typeof AuthenticatedAdminSettingsOrganisationRoute
+  '/admin/settings/search': typeof AuthenticatedAdminSettingsSearchRoute
   '/admin/settings/secrets': typeof AuthenticatedAdminSettingsSecretsRoute
   '/admin/settings/theme': typeof AuthenticatedAdminSettingsThemeRoute
   '/w/$workspaceSlug/search': typeof AuthenticatedWWorkspaceSlugSearchRoute
@@ -290,6 +298,7 @@ export interface FileRoutesByTo {
   '/admin/settings/layout': typeof AuthenticatedAdminSettingsLayoutRoute
   '/admin/settings/links': typeof AuthenticatedAdminSettingsLinksRoute
   '/admin/settings/organisation': typeof AuthenticatedAdminSettingsOrganisationRoute
+  '/admin/settings/search': typeof AuthenticatedAdminSettingsSearchRoute
   '/admin/settings/secrets': typeof AuthenticatedAdminSettingsSecretsRoute
   '/admin/settings/theme': typeof AuthenticatedAdminSettingsThemeRoute
   '/w/$workspaceSlug/search': typeof AuthenticatedWWorkspaceSlugSearchRoute
@@ -327,6 +336,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/settings/layout': typeof AuthenticatedAdminSettingsLayoutRoute
   '/_authenticated/admin/settings/links': typeof AuthenticatedAdminSettingsLinksRoute
   '/_authenticated/admin/settings/organisation': typeof AuthenticatedAdminSettingsOrganisationRoute
+  '/_authenticated/admin/settings/search': typeof AuthenticatedAdminSettingsSearchRoute
   '/_authenticated/admin/settings/secrets': typeof AuthenticatedAdminSettingsSecretsRoute
   '/_authenticated/admin/settings/theme': typeof AuthenticatedAdminSettingsThemeRoute
   '/_authenticated/w/$workspaceSlug/search': typeof AuthenticatedWWorkspaceSlugSearchRoute
@@ -364,6 +374,7 @@ export interface FileRouteTypes {
     | '/admin/settings/layout'
     | '/admin/settings/links'
     | '/admin/settings/organisation'
+    | '/admin/settings/search'
     | '/admin/settings/secrets'
     | '/admin/settings/theme'
     | '/w/$workspaceSlug/search'
@@ -396,6 +407,7 @@ export interface FileRouteTypes {
     | '/admin/settings/layout'
     | '/admin/settings/links'
     | '/admin/settings/organisation'
+    | '/admin/settings/search'
     | '/admin/settings/secrets'
     | '/admin/settings/theme'
     | '/w/$workspaceSlug/search'
@@ -432,6 +444,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/settings/layout'
     | '/_authenticated/admin/settings/links'
     | '/_authenticated/admin/settings/organisation'
+    | '/_authenticated/admin/settings/search'
     | '/_authenticated/admin/settings/secrets'
     | '/_authenticated/admin/settings/theme'
     | '/_authenticated/w/$workspaceSlug/search'
@@ -615,6 +628,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminSettingsOrganisationRouteImport
       parentRoute: typeof AuthenticatedAdminSettingsRouteRoute
     }
+    '/_authenticated/admin/settings/search': {
+      id: '/_authenticated/admin/settings/search'
+      path: '/search'
+      fullPath: '/admin/settings/search'
+      preLoaderRoute: typeof AuthenticatedAdminSettingsSearchRouteImport
+      parentRoute: typeof AuthenticatedAdminSettingsRouteRoute
+    }
     '/_authenticated/admin/settings/secrets': {
       id: '/_authenticated/admin/settings/secrets'
       path: '/secrets'
@@ -707,6 +727,7 @@ interface AuthenticatedAdminSettingsRouteRouteChildren {
   AuthenticatedAdminSettingsLayoutRoute: typeof AuthenticatedAdminSettingsLayoutRoute
   AuthenticatedAdminSettingsLinksRoute: typeof AuthenticatedAdminSettingsLinksRoute
   AuthenticatedAdminSettingsOrganisationRoute: typeof AuthenticatedAdminSettingsOrganisationRoute
+  AuthenticatedAdminSettingsSearchRoute: typeof AuthenticatedAdminSettingsSearchRoute
   AuthenticatedAdminSettingsSecretsRoute: typeof AuthenticatedAdminSettingsSecretsRoute
   AuthenticatedAdminSettingsThemeRoute: typeof AuthenticatedAdminSettingsThemeRoute
   AuthenticatedAdminSettingsIndexRoute: typeof AuthenticatedAdminSettingsIndexRoute
@@ -721,6 +742,8 @@ const AuthenticatedAdminSettingsRouteRouteChildren: AuthenticatedAdminSettingsRo
     AuthenticatedAdminSettingsLinksRoute: AuthenticatedAdminSettingsLinksRoute,
     AuthenticatedAdminSettingsOrganisationRoute:
       AuthenticatedAdminSettingsOrganisationRoute,
+    AuthenticatedAdminSettingsSearchRoute:
+      AuthenticatedAdminSettingsSearchRoute,
     AuthenticatedAdminSettingsSecretsRoute:
       AuthenticatedAdminSettingsSecretsRoute,
     AuthenticatedAdminSettingsThemeRoute: AuthenticatedAdminSettingsThemeRoute,

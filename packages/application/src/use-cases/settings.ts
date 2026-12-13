@@ -16,6 +16,7 @@ import {
 } from '../settings/documents.ts'
 import { resolveLinkPreviewSettings } from '../settings/link-previews.ts'
 import { resolveEffectiveSettings, type EffectiveSettings } from '../settings/resolve.ts'
+import { searchPropertiesInEffect, type SearchProperty } from '../settings/search-properties.ts'
 
 /**
  * Reading and changing what an organisation configured (ADR-034, ADR-028).
@@ -114,6 +115,29 @@ export async function readEffectiveSettings(
       workspace.kind === 'settings' ? workspace.document : null,
     ),
   }
+}
+
+/**
+ * The declared properties a search from `workspaceId` reads (ADR-010,
+ * amendment of 2026-12-14): the organisation's, then the workspace's, as
+ * `searchPropertiesInEffect` merges them. The two files are read together.
+ *
+ * A file that cannot be read declares nothing: a search reads its text
+ * without those names rather than failing, and the settings screen is where
+ * the unreadable file is reported.
+ */
+export async function readSearchProperties(
+  deps: Pick<SettingsDependencies, 'settings'>,
+  workspaceId: WorkspaceId | null,
+): Promise<readonly SearchProperty[]> {
+  const [organisation, workspace] = await Promise.all([
+    deps.settings.readOrganisation(),
+    workspaceId === null ? null : deps.settings.readWorkspace(workspaceId),
+  ])
+  return searchPropertiesInEffect(
+    organisation.kind === 'settings' ? organisation.document.searchProperties : undefined,
+    workspace?.kind === 'settings' ? workspace.document.searchProperties : undefined,
+  )
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { Button, InfoPopover, Input } from '@quill/ui'
+import { InfoPopover, Input } from '@quill/ui'
 
 import {
   useLoadedOrganisationSettings,
@@ -7,8 +7,10 @@ import {
 } from '../../lib/api/index.ts'
 import { menuIsValid } from './public-menu/menu-model.ts'
 import { PublicMenuEditor } from './public-menu/public-menu-editor.tsx'
-import { SettingsActions, SettingsSection } from './settings-frame.tsx'
+import { COMPACT_EDITOR_QUERY, useMediaQuery } from '../layout/use-media-query.ts'
+import { SettingsGroup, SettingsSection } from './settings-frame.tsx'
 import { SettingsFormFeedback } from './settings-form-feedback.tsx'
+import { SettingsSave } from './settings-save.tsx'
 import { ToggleField } from './toggle-field.tsx'
 import { UnsavedChangesGuard } from './unsaved-changes-guard.tsx'
 import { useSettingsDraft } from './use-settings-draft.ts'
@@ -30,6 +32,7 @@ const MAX_NAME_LENGTH = 120
  * on this screen rather than an error toast.
  */
 export function OrganisationSettingsPage() {
+  const compact = useMediaQuery(COMPACT_EDITOR_QUERY)
   const loaded = useLoadedOrganisationSettings()
   const save = useSaveOrganisationSettings()
   const draft = useSettingsDraft<OrganisationSettings>(loaded.data.settings, loaded.data.revision)
@@ -38,7 +41,7 @@ export function OrganisationSettingsPage() {
   const server = loaded.data.settings
   const menuValid = menuIsValid(settings.publicMenu)
   const nameValid = settings.name.trim() !== '' && settings.name.length <= MAX_NAME_LENGTH
-  const ready = draft.dirty && menuValid && nameValid
+  const valid = menuValid && nameValid
 
   function update(next: Partial<OrganisationSettings>) {
     draft.change({ ...settings, ...next })
@@ -54,24 +57,23 @@ export function OrganisationSettingsPage() {
   return (
     <>
       <UnsavedChangesGuard dirty={draft.dirty} what="organisation settings" />
-      <SettingsActions>
-        <Button size="sm" loading={save.isPending} disabled={!ready} onClick={submit}>
-          Save
-        </Button>
-      </SettingsActions>
+      <SettingsSave
+        label="Organisation actions"
+        compact={compact}
+        dirty={draft.dirty}
+        valid={valid}
+        pending={save.isPending}
+        onSave={submit}
+        onDiscard={() => {
+          draft.reset(server, loaded.data.revision)
+          save.reset()
+        }}
+      />
 
       <SettingsSection
         title="Organisation"
-        description="The name and mark every screen carries, what the public site links to, and what workspaces are allowed to do."
+        description="Your organisation’s name, its public menu, and what every workspace may do."
       >
-        {ready ? undefined : (
-          <p className="text-xs text-muted">
-            {draft.dirty
-              ? 'Some of this is not valid yet, so there is nothing to save.'
-              : 'Nothing has changed yet, so there is nothing to save.'}
-          </p>
-        )}
-
         <SettingsFormFeedback
           error={save.error}
           noun="organisation settings"
@@ -90,7 +92,7 @@ export function OrganisationSettingsPage() {
           label="Organisation name"
           value={settings.name}
           maxLength={MAX_NAME_LENGTH}
-          description="Shown in the top bar of every signed-in page. The public site and exports carry it too, once each of those is built."
+          description="Shown in the top bar and on the public site."
           {...(nameValid ? {} : { error: 'Give the organisation a name.' })}
           onChange={(event) => {
             update({ name: event.target.value })
@@ -102,7 +104,7 @@ export function OrganisationSettingsPage() {
 
       <SettingsSection
         title="Public menu"
-        description="The links and dropdowns in the public site’s header. Link documents and collections by what they are, so a rename or a move is in the header straight away, or link anywhere on the web."
+        description="The links in the public site’s header. Links to documents and collections follow them when they are renamed or moved."
         level={2}
         wide
       >
@@ -117,39 +119,41 @@ export function OrganisationSettingsPage() {
 
       <SettingsSection
         title="Policies"
-        description="What every workspace in this organisation may do, and how strictly its theme is judged."
+        description="What every workspace in this organisation may do."
         level={2}
       >
-        <ToggleField
-          label="Allow share links"
-          description="A person with manage on a document can create a link that shows it to somebody without an account."
-          checked={settings.policies.shareLinksAllowed}
-          onCheckedChange={(checked) => {
-            update({ policies: { ...settings.policies, shareLinksAllowed: checked } })
-          }}
-        />
-        <ToggleField
-          label="Allow publishing to the public web"
-          description="A collection can be published to a site anybody can read, with no account."
-          checked={settings.policies.publicPublishingAllowed}
-          onCheckedChange={(checked) => {
-            update({ policies: { ...settings.policies, publicPublishingAllowed: checked } })
-          }}
-        />
-        <ToggleField
-          label="Enforce AA text contrast"
-          description="A theme whose text falls below AA contrast is marked as one to act on. Off, it is reported beside every other rule. Either way the theme doctor advises and never refuses a save."
-          help={<ContrastHelp />}
-          checked={settings.policies.contrastEnforcement === 'enforced'}
-          onCheckedChange={(checked) => {
-            update({
-              policies: {
-                ...settings.policies,
-                contrastEnforcement: checked ? 'enforced' : 'advisory',
-              },
-            })
-          }}
-        />
+        <SettingsGroup>
+          <ToggleField
+            label="Allow share links"
+            description="People who manage a document can share it with someone who has no account."
+            checked={settings.policies.shareLinksAllowed}
+            onCheckedChange={(checked) => {
+              update({ policies: { ...settings.policies, shareLinksAllowed: checked } })
+            }}
+          />
+          <ToggleField
+            label="Allow publishing to the public web"
+            description="Collections can be published to a public site that anyone can read."
+            checked={settings.policies.publicPublishingAllowed}
+            onCheckedChange={(checked) => {
+              update({ policies: { ...settings.policies, publicPublishingAllowed: checked } })
+            }}
+          />
+          <ToggleField
+            label="Enforce AA text contrast"
+            description="Flag themes whose text falls below AA contrast as needing attention. The theme doctor never blocks a save."
+            help={<ContrastHelp />}
+            checked={settings.policies.contrastEnforcement === 'enforced'}
+            onCheckedChange={(checked) => {
+              update({
+                policies: {
+                  ...settings.policies,
+                  contrastEnforcement: checked ? 'enforced' : 'advisory',
+                },
+              })
+            }}
+          />
+        </SettingsGroup>
       </SettingsSection>
     </>
   )
@@ -172,20 +176,16 @@ export function OrganisationSettingsPage() {
  * settings document are already in place for it.
  */
 function LogoField({ settings }: { readonly settings: OrganisationSettings }) {
+  // With no logo and no way to add one, there is nothing to show: a row that
+  // explains an upload that does not exist yet is a control that is not built.
+  if (settings.logo === undefined) return undefined
   return (
-    <div className="flex flex-col gap-1">
-      <p className="text-xs font-medium text-foreground">Logo</p>
-      {settings.logo === undefined ? (
-        <p className="text-xs text-muted">
-          No logo yet. Uploading one needs a store that serves an organisation rather than a
-          document; until then the organisation’s name stands on its own.
-        </p>
-      ) : (
-        <p className="text-xs text-muted">
-          <code>{settings.logo.mediaType}</code>, stored as{' '}
-          <code>{settings.logo.hash.slice(0, 12)}…</code>, described as “{settings.logo.alt}”.
-        </p>
-      )}
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm font-medium text-foreground">Logo</p>
+      <p className="text-xs text-muted">
+        <code>{settings.logo.mediaType}</code>, stored as{' '}
+        <code>{settings.logo.hash.slice(0, 12)}…</code>, described as “{settings.logo.alt}”.
+      </p>
     </div>
   )
 }

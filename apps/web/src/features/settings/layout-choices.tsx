@@ -311,24 +311,34 @@ function valueOf(layout: LayoutSettings, axis: LayoutAxis): string {
   return layout[axis.key] ?? axis.fallback ?? ''
 }
 
-const layoutChoice = tv({
+/**
+ * A radio drawn as a card: a picture or a name and the sentence under it, the
+ * whole card the target. Shared by every "pick one arrangement" group in
+ * settings, so the organisation's choices and a workspace's read the same.
+ *
+ * The chosen card is marked three ways: the accent border, a raised fill and
+ * a dot in its corner — so the choice does not rest on colour alone.
+ */
+export const choiceCardStyles = tv({
   slots: {
     root: 'flex flex-col gap-2 border-0 p-0',
     legend: 'text-sm font-medium text-foreground',
     hint: 'text-xs text-muted',
-    list: 'mt-1 flex flex-wrap gap-2',
+    list: 'mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-2',
     option: 'relative flex',
     input: 'peer absolute inset-0 z-10 m-0 cursor-pointer appearance-none opacity-0',
     label: [
-      'flex w-60 cursor-pointer items-start gap-2.5 rounded-md border border-border p-3',
-      'transition-colors hover:border-border-strong',
+      'relative flex w-full cursor-pointer items-start gap-3 rounded-lg border border-border',
+      'bg-surface-raised p-3 pe-8 transition-colors hover:border-border-strong',
       'peer-checked:border-accent peer-checked:bg-surface',
+      'after:absolute after:end-3 after:top-3.5 after:size-2 after:rounded-full after:bg-accent',
+      'after:opacity-0 peer-checked:after:opacity-100',
       'peer-disabled:cursor-not-allowed peer-disabled:opacity-60',
       'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2',
       'peer-focus-visible:outline-focus-ring',
     ],
-    name: 'block text-xs font-medium text-foreground',
-    description: 'mt-0.5 block text-2xs leading-normal text-muted',
+    name: 'block text-sm font-medium text-foreground',
+    description: 'mt-0.5 block text-xs leading-normal text-muted',
   },
 })
 
@@ -362,7 +372,7 @@ export function LayoutChoice({
   const generated = useId()
   const name = groupName ?? `${generated}-${axis.key}`
   const hintId = `${generated}-${axis.key}-hint`
-  const styles = layoutChoice()
+  const styles = choiceCardStyles()
 
   return (
     // The sentence under the legend is what the group is *for*, so it is

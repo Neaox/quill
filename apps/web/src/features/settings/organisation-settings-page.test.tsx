@@ -96,10 +96,15 @@ describe('the organisation settings screen', () => {
   it('has nothing to save until something changes', async () => {
     renderApp(PATH, routes())
 
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Save' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     // Disabled with its reason beside it, never silently inert
     // (docs/design/feedback.md).
-    expect(screen.getByText(/Nothing has changed yet/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
+      'No changes to save',
+    )
   })
 
   it('refuses to save an empty name, and says why', async () => {
@@ -108,7 +113,7 @@ describe('the organisation settings screen', () => {
     await userEvent.clear(await screen.findByLabelText('Organisation name'))
 
     expect(screen.getByText('Give the organisation a name.')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('refuses a menu address the public site would not accept', async () => {
@@ -123,7 +128,7 @@ describe('the organisation settings screen', () => {
     expect(
       screen.getByText('Use a full https:// address, or a path on this site such as /s/handbook.'),
     ).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it.each(['//evil.example', 'data:text/html,x'])('refuses %s as an address', async (href) => {
@@ -133,7 +138,7 @@ describe('the organisation settings screen', () => {
     await userEvent.clear(field)
     await userEvent.type(field, href)
 
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('accepts an absolute https address', async () => {
@@ -143,7 +148,7 @@ describe('the organisation settings screen', () => {
     await userEvent.clear(field)
     await userEvent.type(field, 'https://acme.example/handbook')
 
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled')
   })
 
   it('saves the public menu the editor builds, in the settings document', async () => {

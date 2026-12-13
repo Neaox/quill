@@ -8,6 +8,7 @@ import {
   readInvalidQuery,
   useMe,
   useSearch,
+  useSearchProperties,
   useSignOut,
   useWorkspace,
   useWorkspaceList,
@@ -93,6 +94,7 @@ export function SearchDialog({ open, onOpenChange, workspaceSlug }: SearchDialog
   const workspace = useWorkspace(workspaceSlug).data
   // No `limit`: `useSearch` already asks for the palette's page size.
   const results = useSearch({ query: debounced, workspaceId: workspace?.id ?? null })
+  const properties = useSearchProperties(workspace?.id ?? null)
 
   // The commands: where to go and what to do, from anywhere (`commands.ts`).
   // Matched against what is typed *now*, not the debounced copy: they are
@@ -147,7 +149,7 @@ export function SearchDialog({ open, onOpenChange, workspaceSlug }: SearchDialog
     workspaceId: workspace?.id ?? null,
   })
   const allGroups = [...typeahead.groups, ...answerGroups]
-  const chips = filterChips(query)
+  const chips = filterChips(query, properties)
   // Half-way through `team:`, with its values on offer, the server's "nothing
   // after the colon" is the very thing the values are for, not a mistake to
   // be told about. A filter with no values to offer (`owner:`) still is.
@@ -195,7 +197,7 @@ export function SearchDialog({ open, onOpenChange, workspaceSlug }: SearchDialog
           <FilterChipList
             chips={chips}
             onRemove={(chip) => {
-              setQuery(withoutClause(query, chip.clause))
+              setQuery(withoutClause(query, chip.clause, properties))
               focusField()
             }}
           />

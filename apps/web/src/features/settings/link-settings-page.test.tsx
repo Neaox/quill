@@ -87,8 +87,13 @@ describe('the link settings screen', () => {
   it('has nothing to save until something changes, and says so', async () => {
     renderApp(PATH, routes())
 
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeDisabled()
-    expect(screen.getByText(/Nothing has changed yet/u)).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Save' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
+      'No changes to save',
+    )
   })
 
   it('explains each mode and each display as it is chosen', async () => {
@@ -137,7 +142,7 @@ describe('the link settings screen', () => {
     })
     expect(toggle).toBeDisabled()
     expect(toggle).not.toBeChecked()
-    expect(toggle).toHaveAccessibleDescription(/Previews are off/u)
+    expect(toggle).toHaveAccessibleDescription(/Turn link previews on/u)
     expect(screen.getByLabelText('Only these sites')).toBeDisabled()
   })
 
@@ -174,14 +179,16 @@ describe('the link settings screen', () => {
     expect(messages[0]).toHaveTextContent(/host/u)
     expect(messages[1]).toHaveTextContent('Line 4, “a.example/x*y”')
     expect(messages[1]).toHaveTextContent(/path/u)
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-    expect(screen.getByText(/Some patterns are not valid yet/u)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
+      'Fix the marked fields to save',
+    )
     await expectNoAccessibilityViolations(container)
 
     await userEvent.clear(block)
     await userEvent.type(block, 'fine.example')
     expect(block).toBeValid()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled')
   })
 
   it('explains how patterns work, with examples, where the lists are', async () => {

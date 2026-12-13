@@ -153,6 +153,8 @@ export const queryKeys = {
   /** `facets` is part of the key: an answer with counts is not the same answer as one without. */
   searchResults: (workspaceId: string | null, query: string, facets: string) =>
     ['search-results', workspaceId, query, facets] as const,
+  /** The declared properties in effect where a search is run from. */
+  searchProperties: (workspaceId: string | null) => ['search-properties', workspaceId] as const,
   /** Values a filter could take, by the workspace asked from, the filter, and what is typed of it. */
   searchSuggestions: (workspaceId: string | null, field: string | null, prefix: string) =>
     ['search-suggestions', workspaceId, field, prefix] as const,

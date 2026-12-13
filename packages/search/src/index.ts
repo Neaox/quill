@@ -17,7 +17,7 @@ export type {
   TermClause,
 } from './query/query.ts'
 export { FIELD_FILTER_KEYS, filter, isFieldFilterKey, phrase, term } from './query/query.ts'
-export type { QueryParseError } from './query/parse.ts'
+export type { QueryLanguageOptions, QueryParseError } from './query/parse.ts'
 export { parseQuery } from './query/parse.ts'
 export { serializeQuery } from './query/serialize.ts'
 export { parsePropertyFilter } from './query/property-filter.ts'

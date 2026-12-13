@@ -21,6 +21,8 @@ import {
 import { LayoutSchema } from './layout.ts'
 import { LinkPreviewSettingsSchema, linkPatternIssues } from './link-previews.ts'
 import { PublicMenuSchema, publicMenuFromNavigation } from './public-menu.ts'
+import { duplicateSearchPropertyNames, SearchPropertiesSchema } from './search-properties.ts'
+import type { SearchProperty } from './search-properties.ts'
 
 /**
  * The settings documents an administrator edits in the product and the
@@ -240,6 +242,12 @@ export const OrganisationSettingsSchema = Type.Object(
      * absent means the shipped defaults (`link-previews.ts`).
      */
     linkPreviews: Type.Optional(LinkPreviewSettingsSchema),
+    /**
+     * Front-matter keys searchable by their own name across the organisation
+     * (ADR-010, amendment of 2026-12-14). Optional, so every file written
+     * before reads as it did (`search-properties.ts`).
+     */
+    searchProperties: Type.Optional(SearchPropertiesSchema),
   },
   { additionalProperties: false },
 )
@@ -261,6 +269,11 @@ export const WorkspaceSettingsSchema = Type.Object(
     workspaceId: Type.String({ minLength: 1 }),
     /** Absent means "inherit the organisation's default". */
     layout: Type.Optional(LayoutSchema),
+    /**
+     * Front-matter keys searchable by their own name when searching from this
+     * workspace, beside the organisation's (ADR-010, amendment of 2026-12-14).
+     */
+    searchProperties: Type.Optional(SearchPropertiesSchema),
   },
   { additionalProperties: false },
 )
@@ -309,9 +322,11 @@ const workspaceValidator = ajv.compile(WorkspaceSettingsSchema)
 export function validateOrganisationSettings(
   value: unknown,
 ): SettingsValidation<OrganisationSettings> {
-  return withValidLinkPatterns(
-    withUniqueEmoji(
-      withValidTheme(validateWith<OrganisationSettings>(organisationValidator, value)),
+  return withUniqueSearchProperties(
+    withValidLinkPatterns(
+      withUniqueEmoji(
+        withValidTheme(validateWith<OrganisationSettings>(organisationValidator, value)),
+      ),
     ),
   )
 }
@@ -365,7 +380,22 @@ function withValidTheme<T extends { readonly theme: ThemeDocument }>(
 }
 
 export function validateWorkspaceSettings(value: unknown): SettingsValidation<WorkspaceSettings> {
-  return validateWith<WorkspaceSettings>(workspaceValidator, value)
+  return withUniqueSearchProperties(validateWith<WorkspaceSettings>(workspaceValidator, value))
+}
+
+/** A filter's name means one property, so two declarations of one name are refused rather than one silently winning. */
+function withUniqueSearchProperties<
+  T extends { readonly searchProperties?: readonly SearchProperty[] | undefined },
+>(validation: SettingsValidation<T>): SettingsValidation<T> {
+  if (!validation.valid) return validation
+  const issues = duplicateSearchPropertyNames(validation.document.searchProperties).map(
+    ({ index, name }) => ({
+      path: `/searchProperties/${index}/name`,
+      message: `"${name}" is already declared`,
+      rule: 'search-property-unique',
+    }),
+  )
+  return issues.length === 0 ? validation : { valid: false, issues }
 }
 
 const organisationReader = createVersionedReader<OrganisationSettings>({

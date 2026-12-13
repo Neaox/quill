@@ -371,7 +371,9 @@ function batchResolver(resolver: VisibleDocumentResolver): BatchResolver {
 }
 
 interface FacetRow extends Record<string, unknown> {
-  facet: FacetName
+  facet: FacetName | 'property'
+  /** The property's key for a property's row, empty for the rest. */
+  property: string
   value: string
   count: number
 }
@@ -402,8 +404,10 @@ async function countFacets(
     status: new Map(),
     collection: new Map(),
   }
+  const properties = [...new Set(options.properties)]
+  const propertyTotals = new Map(properties.map((key) => [key, new Map<string, number>()]))
 
-  if (options.facets.length > 0 && filter.workspaceIds.length > 0) {
+  if (options.facets.length + properties.length > 0 && filter.workspaceIds.length > 0) {
     const translated = translateQuery(query, askerOf(filter))
     const trigram =
       translated.text.length > 0 && !translated.hasPhrase && (await trigramAvailable())
@@ -421,24 +425,40 @@ async function countFacets(
         options.visibility,
       )
       if (batch.workspaceIds.length === 0) break
-      const statement = facetsQuery({ translated, trigram, batch }, options.facets)
+      const statement = facetsQuery({ translated, trigram, batch }, options.facets, properties)
       const { rows } = await withTrigramThreshold(deps, trigram, (executor) =>
         executor.execute<FacetRow>(statement),
       )
       for (const row of rows) {
-        addCounts(totals[row.facet], [{ value: row.value, count: Number(row.count) }])
+        const into = row.facet === 'property' ? propertyTotals.get(row.property) : totals[row.facet]
+        /* v8 ignore next -- every row is a facet or a property that was asked for. */
+        if (into === undefined) continue
+        addCounts(into, [{ value: row.value, count: Number(row.count) }])
       }
       from = batch.nextFrom
     }
   }
 
-  return Object.fromEntries(
+  const facets: FacetCounts = Object.fromEntries(
     options.facets.map((facet) => [
       facet,
       // Collections come back whole: the application merges the ones that share a name.
       rankFacetCounts(totals[facet], facet === 'collection' ? totals[facet].size : options.limit),
     ]),
   )
+  return options.properties === undefined
+    ? facets
+    : {
+        ...facets,
+        properties: Object.fromEntries(
+          [...propertyTotals].map(([key, counts]) => [key, rankFacetCounts(counts, options.limit)]),
+        ),
+      }
+}
+
+/** A declared property: its values in the rows already matched, the key bound as a parameter. */
+function byProperty(key: string): SQL {
+  return sql`SELECT 'property' AS facet, ${key}::text AS property, value, count(*)::int AS count FROM matched_rows, jsonb_array_elements_text(properties -> ${key}::text) AS value GROUP BY value`
 }
 
 /**
@@ -448,19 +468,23 @@ async function countFacets(
 function facetsQuery(
   plan: Pick<QueryPlan, 'translated' | 'trigram' | 'batch'>,
   facets: readonly FacetName[],
+  properties: readonly string[],
 ): SQL {
   const groupings: Record<FacetName, SQL> = {
-    tag: sql`SELECT 'tag' AS facet, path AS value, count(*)::int AS count FROM matched_rows, unnest(tag_paths) AS path GROUP BY path`,
-    status: sql`SELECT 'status' AS facet, status AS value, count(*)::int AS count FROM matched_rows GROUP BY status`,
-    collection: sql`SELECT 'collection' AS facet, collection_id AS value, count(*)::int AS count FROM matched_rows WHERE collection_id IS NOT NULL GROUP BY collection_id`,
+    tag: sql`SELECT 'tag' AS facet, ''::text AS property, path AS value, count(*)::int AS count FROM matched_rows, unnest(tag_paths) AS path GROUP BY path`,
+    status: sql`SELECT 'status' AS facet, ''::text AS property, status AS value, count(*)::int AS count FROM matched_rows GROUP BY status`,
+    collection: sql`SELECT 'collection' AS facet, ''::text AS property, collection_id AS value, count(*)::int AS count FROM matched_rows WHERE collection_id IS NOT NULL GROUP BY collection_id`,
   }
-  const requested = [...new Set(facets)].map((facet) => groupings[facet])
+  const requested = [
+    ...[...new Set(facets)].map((facet) => groupings[facet]),
+    ...properties.map(byProperty),
+  ]
 
   return sql`
     WITH matched AS (
       ${candidates(plan, plan.translated.all, commonPredicate(plan))}
     ), matched_rows AS MATERIALIZED (
-      SELECT ${documentSearch.tagPaths} AS tag_paths, ${documentSearch.status} AS status, ${documentSearch.collectionId} AS collection_id
+      SELECT ${documentSearch.tagPaths} AS tag_paths, ${documentSearch.status} AS status, ${documentSearch.collectionId} AS collection_id, ${documentSearch.properties} AS properties
       FROM matched
       JOIN ${documentSearch} ON ${documentSearch.documentId} = matched.document_id
     )

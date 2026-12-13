@@ -7,6 +7,7 @@ import { useOidcProviders } from '../../lib/api/oidc.ts'
 import { FormError } from '../../lib/forms/form-error.tsx'
 import { ConfirmDeleteDialog } from '../dialogs/confirm-delete-dialog.tsx'
 import { SettingsActions, SettingsSection } from './settings-frame.tsx'
+import { SettingsDisclosure, SettingsEmpty } from './settings-notes.tsx'
 
 /**
  * Secrets, and the sign-in providers that consume them (ADR-034, ADR-011).
@@ -52,7 +53,7 @@ export function SecretsPage() {
 
       <SettingsSection
         title="Secrets"
-        description="Values the product needs and must never show again: client secrets, mail passwords, signing keys. Settings files refer to them by name only, which is what makes a settings file safe to copy to another instance."
+        description="Values that are stored encrypted and never shown again, such as client secrets and signing keys. Settings files refer to them by name, so they are safe to copy."
         wide
       >
         {secrets.isPending ? (
@@ -64,10 +65,10 @@ export function SecretsPage() {
             Reload the page to try again.
           </Callout>
         ) : rows.length === 0 ? (
-          <Callout className="max-w-(--layout-content)" tone="info" title="No secrets stored yet">
-            A secret is added when something needs one — an identity provider’s client secret, for
-            example, referred to from the settings file as <code>oidc/entra/client-secret</code>.
-          </Callout>
+          <SettingsEmpty title="No secrets stored yet">
+            Add one when something needs it, such as an identity provider’s client secret named{' '}
+            <code>oidc/entra/client-secret</code>.
+          </SettingsEmpty>
         ) : (
           <DataTable label="Secrets" caption="Every secret’s name and key id. Never a value.">
             <thead>
@@ -99,16 +100,11 @@ export function SecretsPage() {
           </DataTable>
         )}
 
-        <Callout
-          className="max-w-(--layout-content)"
-          tone="info"
-          title="The two commands beside this screen"
-        >
+        <SettingsDisclosure summary="The two commands beside this screen">
           <p>
-            Replacing a <em>value</em> is this screen — but a secret needed before anybody can sign
-            in to reach it, such as an identity provider’s own client secret, has to be entered from
-            a shell. That command reads the value from stdin, never from the command line, so it
-            never reaches shell history or a process listing:
+            A secret needed before anybody can sign in, such as an identity provider’s client
+            secret, is set from a shell. The command reads the value from stdin, so it never reaches
+            shell history or a process listing:
           </p>
           <p>
             <code>
@@ -116,15 +112,14 @@ export function SecretsPage() {
             </code>
           </p>
           <p>
-            Rotating the instance’s <em>master key</em> is the other one. It re-wraps every secret’s
-            data key under a new key, and is an operator’s action on an instance restarted with a
-            key it did not have before, so it is a command rather than a control:
+            Rotating the instance’s master key re-wraps every secret under the new key, after the
+            instance is restarted with it:
           </p>
           <p>
             <code>pnpm --filter @quill/server secrets:rotate</code>
           </p>
-          <p>The Re-wrapped column is when that last happened to each secret.</p>
-        </Callout>
+          <p>The Re-wrapped column shows when that last happened to each secret.</p>
+        </SettingsDisclosure>
       </SettingsSection>
 
       <SignInProviders />
@@ -370,7 +365,7 @@ function SignInProviders() {
   return (
     <SettingsSection
       title="Sign-in providers"
-      description="What the sign-in page offers beside a password. Configured in the environment, so this is a readout."
+      description="What the sign-in page offers besides a password. Set in the server’s environment."
       level={2}
     >
       {providers.isPending ? (
@@ -393,7 +388,7 @@ function SignInProviders() {
         </ul>
       )}
 
-      <Callout tone="info" title="Where these come from">
+      <SettingsDisclosure summary="Where these come from">
         <p>
           <code>OIDC_PROVIDERS</code> names the providers this instance offers, in the order the
           sign-in page shows them. Each id then has its own variables —{' '}
@@ -401,7 +396,7 @@ function SignInProviders() {
           <code>OIDC_&lt;ID&gt;_CLIENT_SECRET</code>, <code>OIDC_&lt;ID&gt;_DISPLAY_NAME</code> —
           and the preset decides which of the rest are needed. See <code>.env.example</code>.
         </p>
-      </Callout>
+      </SettingsDisclosure>
     </SettingsSection>
   )
 }
