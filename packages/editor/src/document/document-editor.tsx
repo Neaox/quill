@@ -360,6 +360,9 @@ export function DocumentEditor({
     editable,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
+    // A strict content security policy refuses the <style> element Tiptap
+    // would write; its rules are in `@quill/ui/styles/editor.css` (ADR-011).
+    injectCSS: false,
     editorProps,
     onUpdate: ({ editor: instance }) => {
       // A large paste lands in batches; the change is heard once, when the

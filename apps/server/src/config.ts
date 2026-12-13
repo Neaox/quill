@@ -28,6 +28,12 @@ export interface ServerConfig {
   readonly https: boolean
   /** Serves the Swagger UI; development only, so a deployment never publishes its route map. */
   readonly serveApiDocs: boolean
+  /**
+   * `WEB_ROOT`: the web app's build output (`apps/web/dist`), which the server
+   * then serves itself (`plugins/web-app.ts`), as the container image does.
+   * Null in development, where Vite serves the app and proxies to this server.
+   */
+  readonly webRoot: string | null
   readonly databaseUrl: string
   /**
    * What Fastify is told to trust in `X-Forwarded-For` (ADR-011 assumes TLS
@@ -903,6 +909,7 @@ export function loadConfig(
     appOrigin: appUrl.origin,
     https: appUrl.protocol === 'https:',
     serveApiDocs: env['NODE_ENV'] !== 'production',
+    webRoot: env['WEB_ROOT'] === undefined || env['WEB_ROOT'] === '' ? null : env['WEB_ROOT'],
     databaseUrl: databaseUrl ?? DEFAULT_DATABASE_URL,
     trustProxy: loadTrustProxyConfig(env),
     session: loadSessionConfig(env, appUrl, warn),

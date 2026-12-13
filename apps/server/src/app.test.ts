@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { BRAND } from '@quill/brand'
@@ -138,6 +142,30 @@ describe('server with dependencies', () => {
     expect((await app.inject({ method: 'GET', url: '/api/me' })).statusCode).toBe(401)
 
     await app.close()
+  })
+
+  it('serves the built web app for every address the routes do not answer, when WEB_ROOT names it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quill-app-web-root-'))
+    await writeFile(join(root, 'index.html'), '<!doctype html><script src="/assets/a.js"></script>')
+    const app = buildApp({
+      logLevel: 'silent',
+      deps: { ...deps, config: { ...deps.config, webRoot: root } },
+    })
+    try {
+      await app.ready()
+      const page = await app.inject({
+        method: 'GET',
+        url: '/w/engineering',
+        headers: { accept: 'text/html' },
+      })
+
+      expect(page.statusCode).toBe(200)
+      expect(page.body).toContain('<script nonce=')
+      expect((await app.inject({ method: 'GET', url: '/api/me' })).statusCode).toBe(401)
+    } finally {
+      await app.close()
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   it('does not serve the API docs when the configuration says not to', async () => {

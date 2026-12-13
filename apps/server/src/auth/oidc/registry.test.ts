@@ -48,6 +48,7 @@ function provider(id: string, displayName: string): OidcProviderConfig {
     claimChecks: [],
     allowSignUp: true,
     allowLinking: true,
+    groupPolicy: { map: new Map(), required: [] },
   }
 }
 

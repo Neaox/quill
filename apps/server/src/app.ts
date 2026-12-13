@@ -45,6 +45,7 @@ import { registerOpenApi } from './plugins/openapi.ts'
 import { registerRateLimiting } from './plugins/rate-limit.ts'
 import { createRequestIdGenerator, registerRequestIdHeader } from './plugins/request-id.ts'
 import { registerSecurityHeaders } from './plugins/security-headers.ts'
+import { registerWebApp } from './plugins/web-app.ts'
 import { drawioFrameSources } from './extensions/drawio/drawio-config.ts'
 import { linkEmbedRegistry } from './infrastructure/link-preview/embed-config.ts'
 import { drawioRoutes } from './extensions/drawio/drawio-routes.ts'
@@ -214,6 +215,11 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     app.register(emojiRoutes(deps))
     app.register(publicSiteRoutes(deps))
     app.register(readerPreviewRoutes(deps))
+
+    // Last, and only where a deployment serves the built web app itself
+    // (`WEB_ROOT`): every address the routes above do not answer is the app's.
+    const { webRoot } = deps.config
+    if (webRoot !== null) app.register((instance) => registerWebApp(instance, { root: webRoot }))
   }
 
   return app

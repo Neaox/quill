@@ -109,6 +109,7 @@ function config(overrides: Partial<OidcProviderConfig> = {}): OidcProviderConfig
     claimChecks: [],
     allowSignUp: true,
     allowLinking: true,
+    groupPolicy: { map: new Map(), required: [] },
     ...overrides,
   }
 }

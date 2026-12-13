@@ -329,6 +329,8 @@ says why: a provider's redirect is a top-level cross-site navigation, so there i
 | `OIDC_<ID>_ALLOW_LINKING` | `true` | `false` refuses to attach an identity to an account that already exists. Even when true, linking requires that account to have verified the address itself |
 | `OIDC_RATE_LIMIT_MAX` | `300` | Requests per minute per source address, across both endpoints. Flat: the window never doubles |
 | `OIDC_<ID>_EMAIL_CLAIM` / `_EMAIL_VERIFIED_CLAIM` / `_NAME_CLAIM` / `_GROUPS_CLAIM` | the preset's | Claim mapping overrides |
+| `OIDC_<ID>_GROUP_MAP` | — | `claim=Group name` entries separated by `;` or new lines. At every sign-in each mapped Quill group is joined or left to match the groups claim; a group no entry names is never touched, and a name two groups share grants neither (the audit row lists it as `unmappedGroups`) |
+| `OIDC_<ID>_REQUIRED_GROUPS` | — | Claimed groups, separated by commas or spaces, of which a person must hold one. Anybody else is refused (`not_in_required_group`), and a returning person without one has every session revoked |
 | `OIDC_<ID>_TENANT_ID` | — | `entra`: the directory the issuer and `tid` are pinned to |
 | `OIDC_<ID>_HOSTED_DOMAIN` | — | `google-workspace`: sent as `hd` and checked on the token |
 | `OIDC_<ID>_REGION`, `OIDC_<ID>_USER_POOL_ID` | — | `cognito` |

@@ -9,6 +9,7 @@ import type {
 import { userId, type UserId } from '@quill/domain'
 
 import { normaliseEmail } from '../auth/email.ts'
+import type { ProviderGroupPolicy } from '../auth/oidc/provider-config.ts'
 import type { SessionConfig } from '../config.ts'
 import { AUDIT_EVENTS, createAuditRecorder } from './audit.ts'
 import type { AuditRecorder } from './audit.ts'
@@ -45,6 +46,16 @@ import type { IssuedSession } from './session-service.ts'
  * 5. **A link revokes every other session that account holds.** Attaching a
  *    second way in is a privilege change (ADR-011), and the sessions that
  *    predate it must not survive it.
+ * 6. **The provider's groups decide the groups it is mapped to, and only
+ *    those** (`OIDC_<ID>_GROUP_MAP`). At every sign-in a mapped Quill group
+ *    is joined when a claim maps to it and left when none does; a group no
+ *    mapping names is never touched, so a membership given here by hand
+ *    survives. A name two groups share grants neither, and the audit row
+ *    says which names were not applied.
+ * 7. **A required group is checked at every sign-in** (`OIDC_<ID>_REQUIRED_GROUPS`),
+ *    before any account is made or linked. Somebody coming back without one
+ *    has left, as far as the provider knows: they are refused, and every
+ *    session they still hold is revoked.
  *
  * Everything it does is audited, and no audit row carries a token, a code, or
  * a claim set — only the outcome, the provider, and the subject the provider
@@ -64,6 +75,8 @@ export type FederatedSignInRefusal =
   | 'unverified_local_account'
   /** An account here uses that address and this provider may not link to one. */
   | 'linking_not_allowed'
+  /** The provider claims none of the groups this provider requires. */
+  | 'not_in_required_group'
 
 /** How the identity reached a user: matched by subject, linked to an existing account, or new. */
 export type FederatedSignInOutcome = 'matched' | 'linked' | 'provisioned'
@@ -86,6 +99,8 @@ export interface FederatedSignInInput {
   readonly allowLinking: boolean
   /** The session this browser already held, if any: it is rotated out (ADR-011). */
   readonly previousSessionId: SessionId | null
+  /** How the provider's groups claim becomes membership here; absent for none. */
+  readonly groups?: ProviderGroupPolicy | undefined
 }
 
 export interface FederatedSignInDeps {
@@ -102,6 +117,16 @@ function displayNameFor(identity: FederatedIdentity, email: string): string {
   }
   const [local] = email.split('@')
   return local === undefined || local.length === 0 ? email : local
+}
+
+/** Rule 7: true when no group is required or the claims hold one of them. */
+function holdsRequiredGroup(input: FederatedSignInInput): boolean {
+  const required = input.groups?.required ?? []
+  return required.length === 0 || required.some((name) => input.identity.groups.includes(name))
+}
+
+function groupsMetadata(unmapped: readonly string[]): Readonly<Record<string, unknown>> {
+  return unmapped.length === 0 ? {} : { unmappedGroups: unmapped }
 }
 
 export function createFederatedSignInService(deps: FederatedSignInDeps) {
@@ -155,6 +180,45 @@ export function createFederatedSignInService(deps: FederatedSignInDeps) {
     })
   }
 
+  /**
+   * Joins the mapped groups the claims name and leaves the mapped groups they
+   * do not (rule 6). Answers the names that could not be applied because no
+   * group, or more than one, has that name.
+   */
+  async function applyGroups(
+    user: UserId,
+    policy: ProviderGroupPolicy | undefined,
+    claimed: readonly string[],
+    now: Date,
+  ): Promise<readonly string[]> {
+    if (policy === undefined || policy.map.size === 0) return []
+    const named = Object.groupBy(await uow.repos.groups.list(), (group) => group.name)
+    const held = new Set(claimed)
+    const wanted = new Set<string>()
+    const managed = new Set<string>()
+    const unmapped = new Set<string>()
+    for (const [claim, names] of policy.map) {
+      for (const name of names) {
+        const matches = named[name] ?? []
+        const only = matches.length === 1 ? matches[0] : undefined
+        if (only === undefined) {
+          if (held.has(claim)) unmapped.add(name)
+          continue
+        }
+        managed.add(only.id)
+        if (held.has(claim)) wanted.add(only.id)
+      }
+    }
+    await Promise.all(
+      [...managed].map((groupId) =>
+        wanted.has(groupId)
+          ? uow.repos.groups.addMember({ groupId, userId: user, now })
+          : uow.repos.groups.removeMember({ groupId, userId: user }),
+      ),
+    )
+    return [...unmapped].toSorted()
+  }
+
   return {
     async signIn(input: FederatedSignInInput): Promise<FederatedSignInResult> {
       const { identity } = input
@@ -164,13 +228,27 @@ export function createFederatedSignInService(deps: FederatedSignInDeps) {
       // linked signs in whatever their email says today.
       const existing = await uow.repos.identities.findBySubject(identity.issuer, identity.subject)
       if (existing !== null) {
+        if (!holdsRequiredGroup(input)) {
+          await sessions.revokeAll(existing.userId, null)
+          await record(AUDIT_EVENTS.ssoSignInFailed, existing.userId, input, {
+            reason: 'not_in_required_group',
+          })
+          return { ok: false, reason: 'not_in_required_group' }
+        }
         await uow.repos.identities.touch(existing.id, now)
+        const unmapped = await applyGroups(existing.userId, input.groups, identity.groups, now)
         const session = await sessions.rotate(existing.userId, input.previousSessionId)
         await record(AUDIT_EVENTS.ssoSignInSucceeded, existing.userId, input, {
           outcome: 'matched',
           sessionId: session.session.id,
+          ...groupsMetadata(unmapped),
         })
         return { ok: true, session, user: existing.userId, outcome: 'matched' }
+      }
+
+      if (!holdsRequiredGroup(input)) {
+        await record(AUDIT_EVENTS.ssoSignInFailed, null, input, { reason: 'not_in_required_group' })
+        return { ok: false, reason: 'not_in_required_group' }
       }
 
       // 2. A first sign-in needs an address the provider vouches for: it is
@@ -223,6 +301,7 @@ export function createFederatedSignInService(deps: FederatedSignInDeps) {
         now,
       })
       await uow.repos.identities.touch(linked.id, now)
+      const unmapped = await applyGroups(linked.userId, input.groups, identity.groups, now)
 
       await record(
         outcome === 'linked' ? AUDIT_EVENTS.ssoLinked : AUDIT_EVENTS.ssoProvisioned,
@@ -240,6 +319,7 @@ export function createFederatedSignInService(deps: FederatedSignInDeps) {
       await record(AUDIT_EVENTS.ssoSignInSucceeded, linked.userId, input, {
         outcome,
         sessionId: session.session.id,
+        ...groupsMetadata(unmapped),
       })
       return { ok: true, session, user: linked.userId, outcome }
     },

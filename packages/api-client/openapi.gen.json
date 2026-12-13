@@ -16381,7 +16381,8 @@
                           "updatedAt",
                           "tags",
                           "contributors",
-                          "contributorCount"
+                          "contributorCount",
+                          "alsoCalled"
                         ],
                         "properties": {
                           "documentId": {
@@ -16472,6 +16473,16 @@
                           "contributorCount": {
                             "minimum": 0,
                             "type": "integer"
+                          },
+                          "alsoCalled": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         }
                       }
@@ -16522,7 +16533,8 @@
                                 "updatedAt",
                                 "tags",
                                 "contributors",
-                                "contributorCount"
+                                "contributorCount",
+                                "alsoCalled"
                               ],
                               "properties": {
                                 "documentId": {
@@ -16613,6 +16625,16 @@
                                 "contributorCount": {
                                   "minimum": 0,
                                   "type": "integer"
+                                },
+                                "alsoCalled": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               }
                             }

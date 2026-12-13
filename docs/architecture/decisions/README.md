@@ -29,7 +29,7 @@ Status values: `Proposed` (awaiting a spike or review), `Accepted`, `Superseded 
 | [021](0021-draft-and-locking-model.md)                | Draft and locking model                       | Accepted               |
 | [022](0022-comment-anchoring-model.md)                | Comment anchoring model                       | Proposed (R7)          |
 | [023](0023-public-publishing-and-server-rendering.md) | Public publishing and server rendering        | Accepted               |
-| 024                                                   | Backup, restore, and upgrade policy           | Not written (R12)      |
+| [024](0024-backup-restore-and-upgrade-policy.md)      | Backup, restore, and upgrade policy           | Accepted               |
 | [025](0025-backend-runtime-and-http-framework.md)     | Backend runtime and HTTP framework            | Accepted               |
 | [026](0026-licence-and-naming.md)                     | Licence and naming                            | Accepted (naming open) |
 | [027](0027-block-layout-widths.md)                    | Block layout widths (breakout blocks)         | Accepted               |

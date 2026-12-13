@@ -133,6 +133,7 @@ beforeAll(async () => {
     claimChecks: [],
     allowSignUp: true,
     allowLinking: true,
+    groupPolicy: { map: new Map(), required: [] },
   }
   // A second provider pointing at a path the fake serves nothing on, so
   // "the provider cannot be reached" is a real case rather than a mocked one.

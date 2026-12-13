@@ -26,6 +26,7 @@ function hit(
     title,
     snippet: { text: 'a body', ranges: [{ start: 0, end: 1 }] },
     tags,
+    alsoCalled: null,
     score: 1,
   }
 }
@@ -117,8 +118,21 @@ describe('a search response', () => {
         tags: [],
         contributors: [],
         contributorCount: 0,
+        alsoCalled: null,
       },
     ])
+  })
+
+  it('says which other name a hit was found by', () => {
+    const [found] = RESULTS.current
+    const results = {
+      ...RESULTS,
+      current: found === undefined ? [] : [{ ...found, alsoCalled: 'Promotion drill' }],
+    }
+
+    expect(toSearchResponse('promotion', results, context()).current[0]?.alsoCalled).toBe(
+      'Promotion drill',
+    )
   })
 
   describe('what a result row shows of the document', () => {

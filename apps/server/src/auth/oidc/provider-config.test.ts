@@ -47,7 +47,31 @@ describe('loadOidcProviders', () => {
       claimChecks: [{ claim: 'tid', expected: 'tenant-1' }],
       allowSignUp: true,
       allowLinking: true,
+      groupPolicy: { map: new Map(), required: [] },
     })
+  })
+
+  it('reads which Quill groups each claimed group puts a person in', () => {
+    const [provider] = loadOidcProviders({
+      ...ENTRA,
+      OIDC_ENTRA_GROUP_MAP: 'eng=Engineering; ops=Operations, on call\nops = Staff;eng=Staff;;',
+    })
+
+    expect(provider?.groupPolicy.map).toEqual(
+      new Map([
+        ['eng', ['Engineering', 'Staff']],
+        ['ops', ['Operations, on call', 'Staff']],
+      ]),
+    )
+  })
+
+  it('reads the groups a person must hold one of to sign in', () => {
+    const [provider] = loadOidcProviders({
+      ...ENTRA,
+      OIDC_ENTRA_REQUIRED_GROUPS: 'staff, contractors  founders',
+    })
+
+    expect(provider?.groupPolicy.required).toEqual(['staff', 'contractors', 'founders'])
   })
 
   it('keeps the order they were named in, which is the order the page shows them', () => {
@@ -207,6 +231,27 @@ describe('loadOidcProviders', () => {
       /OIDC_PROVIDERS entries are lower-case/,
     ],
     ['the same id twice', { ...ENTRA, OIDC_PROVIDERS: 'entra,entra' }, /more than once/],
+    [
+      'a group map entry with no group',
+      { ...ENTRA, OIDC_ENTRA_GROUP_MAP: 'eng=' },
+      /OIDC_ENTRA_GROUP_MAP entry "eng=" must be claim=Group name/,
+    ],
+    [
+      'a group map entry with no claim',
+      { ...ENTRA, OIDC_ENTRA_GROUP_MAP: 'Engineering' },
+      /OIDC_ENTRA_GROUP_MAP entry "Engineering" must be claim=Group name/,
+    ],
+    [
+      'groups mapped from a provider with no groups claim',
+      {
+        OIDC_PROVIDERS: 'google',
+        OIDC_GOOGLE_PRESET: 'google-workspace',
+        OIDC_GOOGLE_HOSTED_DOMAIN: 'example.com',
+        OIDC_GOOGLE_CLIENT_ID: 'client-1',
+        OIDC_GOOGLE_REQUIRED_GROUPS: 'staff',
+      },
+      /OIDC_GOOGLE_GROUPS_CLAIM/,
+    ],
   ])('refuses to boot with %s', (_name, env, message) => {
     expect(() => loadOidcProviders(env as NodeJS.ProcessEnv)).toThrow(message)
   })

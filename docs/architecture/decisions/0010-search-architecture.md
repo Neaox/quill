@@ -101,3 +101,17 @@ Three things so that people can narrow a search without remembering how a docume
 - *Count in the application over fetched hits.* Rejected: it would count only a page, and fetching everything to count it is the N+1 of search.
 
 **Consequences (tags, properties and facets).** `SearchIndex` gains a method; `IndexableDocument` is version 3; `tag:` is now containment over paths, so a tag written with surrounding space or doubled separators is the tag it normalises to. A row's properties appear after its next publish or `quill reindex`. Facet values cost one more statement per batch of workspaces when asked for.
+
+## Amendment, 2026-12-14: other names (`aliases`)
+
+**Context.** A documentation set rules one word for each topic and uses it on every page, but readers search with the words they already know: "channel manager" for the page titled "Peers and adapters". Synonyms per page are the common answer: a real sourced documentation repository of about 440 pages carries them as `aliases` in front matter, and holds Quill's search to a set of reader questions.
+
+**Decision.** A document's `aliases` front matter, a string or a list of strings, is read by `extractAliases` (trimmed, case-insensitively unique, at most 20 of at most 200 characters each) and indexed at the title's weight A, so a synonym finds the page as readily as its title does. `IndexableDocument` is version 4, and `SearchHit` carries the aliases. A result whose title holds none of the words searched for, and that an alias does hold, says "Also called <alias>" (`alsoCalled`), so the reader sees why the page is there; the page itself keeps the ruled word.
+
+`aliases` is a convention search reads, not a core field (ADR-005): it is not validated, and it still appears among the properties `prop:` asks about.
+
+**Alternatives considered.**
+- *A synonym dictionary in PostgreSQL's text search configuration.* Rejected: it is per instance rather than per page, needs a database administrator to change, and would make "channel" mean "adapter" in every document, not only the one that names it.
+- *Aliases as headings (weight B).* Rejected: a synonym names the whole page, so it should rank as its title does.
+
+**Consequences.** Migration `0035_document_search_aliases` adds the column and rebuilds the generated vector and its GIN index. A row indexed at an earlier version has no aliases until its next publish or `quill reindex`.

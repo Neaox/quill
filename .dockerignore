@@ -1,0 +1,18 @@
+# What the image build never needs: dependencies are installed inside it, and
+# build output, test output, local data and secrets stay on the host.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.git
+.tanstack
+coverage
+playwright-report
+test-results
+blob-report
+data
+.env
+.env.*
+!.env.example
+*.log
+e2e
+spikes

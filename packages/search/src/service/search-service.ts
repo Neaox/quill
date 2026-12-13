@@ -6,6 +6,7 @@ import { filter } from '../query/query.ts'
 import type { PhraseClause, SearchQuery, TermClause } from '../query/query.ts'
 import { DEFAULT_RANKING_PROFILE, type RankingProfile } from '../ranking/ranking-profile.ts'
 import { buildSnippet } from '../snippet/snippet.ts'
+import { alsoCalled } from './also-called.ts'
 import { groupByWorkspaceAffinity } from './group-by-workspace-affinity.ts'
 import type { FacetsRequest, SearchRequest, SearchScope } from './search-request.ts'
 import type { FacetCounts, SearchHit, SearchIndex } from './search-index.ts'
@@ -116,6 +117,7 @@ function toServiceHit(hit: SearchHit, terms: readonly string[]): SearchServiceHi
     title: hit.title,
     snippet: buildSnippet(hit.body, terms),
     tags: hit.tags,
+    alsoCalled: alsoCalled(terms, hit.title, hit.aliases),
     score: hit.score,
   }
 }

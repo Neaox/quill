@@ -18,7 +18,7 @@ const REVISION = revisionId('a'.repeat(40))
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 3,
+    version: 4,
     documentId: DOCUMENT_ID,
     revision: REVISION,
     workspaceId: WORKSPACE_A,
@@ -33,6 +33,7 @@ function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocumen
     updatedAt: UPDATED_AT,
     contributors: [],
     properties: {},
+    aliases: [],
     ...overrides,
   }
 }
