@@ -292,3 +292,30 @@ describe('acceptSuggestion', () => {
     })
   })
 })
+
+describe('declared properties (ADR-010, 2026-12-14)', () => {
+  const properties = [{ name: 'state', label: 'State' }]
+
+  it('makes chips of declared filters, called by their label', () => {
+    expect(filterChips('runbook state:proposed -state:draft prop:state=x', properties)).toEqual([
+      { clause: 1, key: 'prop', value: 'proposed', negated: false, text: 'State: proposed' },
+      { clause: 2, key: 'prop', value: 'draft', negated: true, text: 'Not state: draft' },
+      { clause: 3, key: 'prop', value: 'state=x', negated: false, text: 'Property: state=x' },
+    ])
+    expect(filterChips('state:proposed')).toEqual([])
+  })
+
+  it('removes one and keeps the rest as they were written', () => {
+    expect(withoutClause('state:proposed prop:kind=adr runbook', 2, properties)).toBe(
+      'state:proposed prop:kind=adr',
+    )
+  })
+
+  it('adds a declared property as people would type it, anything else as prop:', () => {
+    expect(withClause('runbook', 'prop', 'state=proposed', properties)).toBe(
+      'runbook state:proposed',
+    )
+    expect(withClause('runbook', 'prop', 'kind=adr', properties)).toBe('runbook prop:kind=adr')
+    expect(withClause('runbook', 'prop', 'states', properties)).toBe('runbook prop:states')
+  })
+})

@@ -48,6 +48,12 @@ export const ORGANISATION_DESTINATIONS = [
     keywords: ['settings', 'admin', 'labels', 'pills', 'tags', 'emoji', 'logos', 'images'],
   },
   {
+    // Not plain "Search", which in a menu or a palette reads as the action.
+    to: '/admin/settings/search',
+    label: 'Search settings',
+    keywords: ['settings', 'admin', 'search', 'properties', 'front matter', 'facets', 'filters'],
+  },
+  {
     to: '/admin/settings/layout',
     label: 'Layout',
     keywords: ['settings', 'admin', 'sidebar', 'variants'],

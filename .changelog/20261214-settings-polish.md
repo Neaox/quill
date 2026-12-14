@@ -1,0 +1,1 @@
+Changed: Every settings screen follows one pattern: a title and one sentence, sections separated by a hairline, and one way to save. Save says why it is unavailable, Discard appears once something changes, and on phones a save bar appears only when there is something to save. Reference text is folded away, and phone navigation is one scrolling row of tabs.

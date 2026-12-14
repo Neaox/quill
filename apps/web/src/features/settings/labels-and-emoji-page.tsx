@@ -13,10 +13,9 @@ import {
 import { COMPACT_EDITOR_QUERY, useMediaQuery } from '../layout/use-media-query.ts'
 import { EmojiEditor } from './emoji-editor.tsx'
 import { LabelsEditor } from './labels-editor.tsx'
-import { SettingsActionBar } from './settings-action-bar.tsx'
-import { SettingsActions, SettingsSection } from './settings-frame.tsx'
+import { SettingsSection } from './settings-frame.tsx'
 import { SettingsFormFeedback } from './settings-form-feedback.tsx'
-import { SettingsSaveButton } from './settings-save-button.tsx'
+import { SettingsSave } from './settings-save.tsx'
 import { forkedIfBuiltin, withOptional } from './theme-fork.ts'
 import { UnsavedChangesGuard } from './unsaved-changes-guard.tsx'
 import { useSettingsDraft } from './use-settings-draft.ts'
@@ -25,8 +24,7 @@ const pageStyles = tv({
   slots: {
     // Side by side once there is room for two editors at a field's width;
     // one column, labels first, below that.
-    columns: 'grid grid-cols-[minmax(0,1fr)] items-start gap-10 @4xl:grid-cols-2',
-    status: 'text-xs text-muted',
+    columns: 'grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-10 @4xl:grid-cols-2',
   },
 })
 
@@ -86,29 +84,26 @@ export function LabelsAndEmojiPage() {
     )
   }
 
-  const saveButton = (
-    <SettingsSaveButton
-      compact={compact}
-      dirty={draft.dirty}
-      pending={save.isPending}
-      onSave={submit}
-    />
-  )
-
   return (
     <>
       <UnsavedChangesGuard dirty={draft.dirty} what="labels and emoji" />
-      {compact ? undefined : <SettingsActions>{saveButton}</SettingsActions>}
+      <SettingsSave
+        label="Labels and emoji actions"
+        compact={compact}
+        dirty={draft.dirty}
+        pending={save.isPending}
+        onSave={submit}
+        onDiscard={() => {
+          draft.reset(server, loaded.data.revision)
+          save.reset()
+        }}
+      />
 
       <SettingsSection
         title="Labels and emoji"
-        description="The coloured pills and the images your documents can name. Every workspace shares them."
+        description="Coloured pills and custom images your documents can use. Every workspace shares them."
         wide
       >
-        {draft.dirty ? undefined : (
-          <p className={styles.status()}>Nothing has changed yet, so there is nothing to save.</p>
-        )}
-
         <SettingsFormFeedback
           error={save.error}
           noun="labels and emoji"
@@ -172,15 +167,6 @@ export function LabelsAndEmojiPage() {
           </SettingsSection>
         </div>
       </SettingsSection>
-
-      {compact ? (
-        <SettingsActionBar label="Labels and emoji actions">
-          <p className="min-w-0 grow truncate text-xs text-muted">
-            {draft.dirty ? 'Unsaved changes' : 'Nothing to save'}
-          </p>
-          {saveButton}
-        </SettingsActionBar>
-      ) : undefined}
     </>
   )
 }

@@ -47,7 +47,10 @@ describe('the theme editor on a phone', () => {
     const { container } = renderApp('/admin/settings/theme', routes())
 
     const bar = await screen.findByRole('region', { name: 'Theme actions' })
-    expect(within(bar).getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(within(bar).getByRole('button', { name: 'Save' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     expect(within(bar).getByText(/All \d+ checks pass|to check|adjusted/)).toBeVisible()
     // One Save, on the bar: not a second one hidden in the page's top bar.
     expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1)
@@ -79,18 +82,30 @@ describe('the theme editor on a phone', () => {
 })
 
 describe('the layout settings on a phone', () => {
-  it('puts Save on the bar, with whether there is anything to save', async () => {
+  it('shows no save bar until something changes, then puts Save and Discard on it', async () => {
     renderApp('/admin/settings/layout', routes())
 
-    const bar = await screen.findByRole('region', { name: 'Layout actions' })
-    expect(within(bar).getByText('Nothing to save')).toBeVisible()
-    expect(within(bar).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await screen.findByRole('heading', { level: 1, name: 'Layout' })
+    expect(screen.queryByRole('region', { name: 'Layout actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('radio', { name: /Sidenotes/u }))
+
+    const bar = screen.getByRole('region', { name: 'Layout actions' })
+    expect(within(bar).getByText('Unsaved changes')).toBeVisible()
+    expect(within(bar).getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled')
     expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1)
+
+    await userEvent.click(within(bar).getByRole('button', { name: 'Discard' }))
+    expect(screen.getByRole('radio', { name: /Side panel/u })).toBeChecked()
+    expect(screen.queryByRole('region', { name: 'Layout actions' })).not.toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {
     const { container } = renderApp('/admin/settings/layout', routes())
 
+    await screen.findByRole('heading', { level: 1, name: 'Layout' })
+    await userEvent.click(screen.getByRole('radio', { name: /Sidenotes/u }))
     await screen.findByRole('region', { name: 'Layout actions' })
     await expectNoAccessibilityViolations(container)
   })

@@ -5,8 +5,9 @@ import { tv } from '@quill/ui'
 export const settingsActionBarStyles = tv({
   slots: {
     // Keeps the last control clear of the bar: the same height the bar
-    // occupies, safe-area inset included, held open at the end of the flow.
-    spacer: 'h-[calc(var(--spacing)*17+env(safe-area-inset-bottom))] shrink-0',
+    // occupies, safe-area inset included, held open at the end of the flow
+    // (`order-last`, because a screen may render its actions before its form).
+    spacer: 'order-last h-[calc(var(--spacing)*17+env(safe-area-inset-bottom))] shrink-0',
     bar: [
       'fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-border',
       'bg-background/92 px-4 pt-3 backdrop-blur-md',

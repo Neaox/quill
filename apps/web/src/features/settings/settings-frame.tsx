@@ -1,5 +1,5 @@
-import { Link } from '@tanstack/react-router'
-import { createContext, use, useState, type ReactNode } from 'react'
+import { Link, useRouterState } from '@tanstack/react-router'
+import { createContext, use, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { tv } from '@quill/ui'
@@ -9,25 +9,37 @@ import { SETTINGS_SECTIONS } from './settings-sections.ts'
 
 export const settingsFrameStyles = tv({
   slots: {
-    root: 'flex flex-col gap-6 @3xl:flex-row @3xl:gap-12',
+    root: 'flex flex-col gap-8 @3xl:flex-row @3xl:gap-12',
     // Beside the body from the container's `3xl` up, and held in view while
     // a long screen scrolls, the way Linear's and Vercel's settings keep
-    // their section list; above the body, as a wrapping row, below it.
+    // their section list. Below that it is one row of tabs under a hairline,
+    // scrolled sideways rather than wrapped: seven wrapped pills took three
+    // rows of a phone before the first field.
     nav: [
-      'shrink-0 @3xl:sticky @3xl:w-48 @3xl:self-start',
+      '-mx-4 shrink-0 border-b border-border sm:mx-0',
+      '@3xl:sticky @3xl:w-48 @3xl:self-start @3xl:border-b-0',
       '@3xl:top-[calc(var(--spacing-shell-header)+var(--spacing)*12)]',
     ],
-    list: 'flex flex-wrap gap-1 @3xl:flex-col @3xl:flex-nowrap',
+    list: [
+      'flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:px-0',
+      // The row fades at its edges, which is what says it scrolls.
+      '@max-3xl:[mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)]',
+      '@3xl:flex-col @3xl:overflow-visible',
+    ],
     link: [
       // 44 pixels tall where a thumb uses it, the desktop list's density
       // where a pointer does.
-      'focus-ring block rounded-md px-3 py-3 text-sm text-muted @3xl:px-2.5 @3xl:py-1.5',
+      'focus-ring block rounded-md px-3 py-3 text-sm whitespace-nowrap text-muted',
+      '@3xl:px-2.5 @3xl:py-1.5',
       'transition-colors hover:bg-surface hover:text-foreground',
-      'current:bg-surface current:font-medium current:text-foreground',
+      'current:font-medium current:text-foreground',
+      // A tab's underline in the row, the selected row's fill in the column.
+      '@max-3xl:rounded-b-none @max-3xl:current:shadow-[inset_0_-2px_0_var(--color-accent)]',
+      '@3xl:current:bg-surface',
     ],
     // Its own container, so an editor inside it decides its columns by the
     // room it was actually given beside the navigation, not by the window.
-    body: '@container flex min-w-0 grow flex-col gap-10',
+    body: '@container flex min-w-0 grow flex-col gap-8 pb-12',
   },
 })
 
@@ -73,13 +85,30 @@ export function SettingsFrame({ children }: SettingsFrameProps) {
   // settings area.
   const [actionsNode, setActionsNode] = useState<HTMLElement | null>(null)
   const styles = settingsFrameStyles()
+  const listRef = useRef<HTMLUListElement>(null)
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+
+  // On a phone the sections are a row that scrolls sideways; the current one
+  // is brought into it, so arriving on "Secrets" does not leave its tab off
+  // the edge. The row's scroll position is the DOM's, an external system. A
+  // layout effect, because React re-runs those when a suspended screen is
+  // revealed, and the row has no width to scroll while it is hidden.
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const current = list?.querySelector<HTMLElement>(`a[href="${pathname}"]`)
+    if (list === null || current === null || current === undefined) return
+    if (list.scrollWidth <= list.clientWidth) return
+    const row = list.getBoundingClientRect()
+    const tab = current.getBoundingClientRect()
+    list.scrollLeft += tab.left - row.left - (row.width - tab.width) / 2
+  }, [pathname])
 
   return (
     <AppPage width="full" actions={<span ref={setActionsNode} className="contents" />}>
       <div className="@container">
         <div className={styles.root()}>
           <nav aria-label="Settings" className={styles.nav()}>
-            <ul className={styles.list()}>
+            <ul ref={listRef} className={styles.list()}>
               {SETTINGS_SECTIONS.map((section) => (
                 <li key={section.to}>
                   <Link
@@ -104,12 +133,23 @@ export function SettingsFrame({ children }: SettingsFrameProps) {
 
 export const settingsSectionStyles = tv({
   slots: {
-    root: 'flex flex-col gap-4',
-    heading: 'text-xl font-semibold tracking-tight text-foreground',
-    description: 'mt-1 max-w-(--layout-content) text-sm text-muted',
-    body: 'flex flex-col gap-4',
+    root: 'flex flex-col gap-5',
+    header: 'flex max-w-(--layout-content) flex-col gap-1',
+    heading: 'font-semibold tracking-tight text-foreground',
+    description: 'text-sm text-muted',
+    body: 'flex flex-col gap-5',
   },
   variants: {
+    /**
+     * A page has one title and then its sections. The title is the page's
+     * size; a section is the size of what it heads, with a hairline above it
+     * so the eye finds where one ends and the next begins without a heading
+     * shouting as loud as the page's.
+     */
+    level: {
+      1: { heading: 'text-2xl' },
+      2: { root: 'border-t border-border pt-8', heading: 'text-base' },
+    },
     /**
      * The settings area sits on the grid's `full` line, because the theme
      * editor needs a preview and a report beside a form. A *field* does not:
@@ -122,14 +162,16 @@ export const settingsSectionStyles = tv({
       false: { body: 'max-w-(--layout-content)' },
     },
   },
-  defaultVariants: { wide: false },
+  defaultVariants: { level: 1, wide: false },
 })
 
 export interface SettingsSectionProps {
-  readonly title: string
+  readonly title: ReactNode
+  /** One sentence: what this section decides. */
   readonly description?: ReactNode
-  readonly children: ReactNode
-  /** Headings step down inside a screen that has more than one section. */
+  /** None for a page header that only names the page. */
+  readonly children?: ReactNode
+  /** The page's title is level 1; the sections under it are level 2. */
   readonly level?: 1 | 2
   /** For a section that is not a form: the theme editor's columns, a table. */
   readonly wide?: boolean
@@ -143,18 +185,40 @@ export function SettingsSection({
   level = 1,
   wide = false,
 }: SettingsSectionProps) {
-  const styles = settingsSectionStyles({ wide })
+  const styles = settingsSectionStyles({ level, wide })
   const Heading = level === 1 ? 'h1' : 'h2'
+  const headingId = useId()
 
   return (
-    <section className={styles.root()}>
-      <div>
-        <Heading className={styles.heading()}>{title}</Heading>
+    // Named by its heading, so it is a region a screen reader can jump to.
+    <section className={styles.root()} aria-labelledby={headingId}>
+      <div className={styles.header()}>
+        <Heading id={headingId} className={styles.heading()}>
+          {title}
+        </Heading>
         {description === undefined ? undefined : (
           <p className={styles.description()}>{description}</p>
         )}
       </div>
-      <div className={styles.body()}>{children}</div>
+      {children === undefined ? undefined : <div className={styles.body()}>{children}</div>}
     </section>
   )
+}
+
+export const settingsGroupStyles = tv({
+  slots: {
+    root: [
+      'flex flex-col divide-y divide-border rounded-lg border border-border bg-surface-raised',
+      '*:px-4 *:py-3.5',
+    ],
+  },
+})
+
+/**
+ * Settings that read as a list of rows — switches, mostly — in one bordered
+ * panel with a hairline between rows, so three policies read as one set of
+ * three rather than three paragraphs that happen to end in a switch.
+ */
+export function SettingsGroup({ children }: { readonly children: ReactNode }) {
+  return <div className={settingsGroupStyles().root()}>{children}</div>
 }

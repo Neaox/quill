@@ -3,7 +3,11 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { SettingsRouteError } from '../../../../features/settings/settings-route-error.tsx'
 import { WorkspaceSettingsPage } from '../../../../features/settings/workspace-settings-page.tsx'
 import { RouteNotice } from '../../../../features/workspaces/route-notice.tsx'
-import { meQueryOptions, workspaceSettingsQueryOptions } from '../../../../lib/api/index.ts'
+import {
+  meQueryOptions,
+  organisationSettingsQueryOptions,
+  workspaceSettingsQueryOptions,
+} from '../../../../lib/api/index.ts'
 
 /**
  * A workspace's own settings, inside the shell the layout beside this file
@@ -30,9 +34,15 @@ export const Route = createFileRoute('/_authenticated/w/$workspaceSlug/settings'
     if (!me.isInstanceAdmin) throw notFound()
   },
   loader: async ({ context, params }) => {
-    await context.queryClient.ensureQueryData(
-      workspaceSettingsQueryOptions(context.apiClient, params.workspaceSlug),
-    )
+    // The organisation's settings carry its declared search properties, which
+    // the page lists read-only. Prefetched beside the workspace's settings,
+    // never failing the route: that section says so if they cannot be read.
+    await Promise.all([
+      context.queryClient.ensureQueryData(
+        workspaceSettingsQueryOptions(context.apiClient, params.workspaceSlug),
+      ),
+      context.queryClient.prefetchQuery(organisationSettingsQueryOptions(context.apiClient)),
+    ])
   },
   notFoundComponent: () => (
     <RouteNotice

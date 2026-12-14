@@ -1430,6 +1430,35 @@ describe('the PostgreSQL search index: facets', () => {
     ])
   })
 
+  it('counts declared properties beside the facets, never a denied document', async () => {
+    const counts = await fixture.index.facets(
+      query('prop:severity=high'),
+      asMember(fixture.catalogue),
+      {
+        facets: ['status'],
+        properties: ['severity', 'region', 'region', 'nothing'],
+        limit: 8,
+      },
+    )
+    expect(counts).toEqual({
+      status: [{ value: 'published', count: 2 }],
+      properties: {
+        severity: [{ value: 'high', count: 2 }],
+        region: [
+          { value: 'eu', count: 1 },
+          { value: 'us', count: 1 },
+        ],
+        nothing: [],
+      },
+    })
+    const all = await fixture.index.facets(query('invoice'), asMember(fixture.catalogue), {
+      facets: [],
+      properties: ['severity'],
+      limit: 1,
+    })
+    expect(all).toEqual({ properties: { severity: [{ value: 'high', count: 1 }] } })
+  })
+
   it('counts each facet once however often it is named', async () => {
     const counts = await facets('lantern', undefined, { names: ['status', 'status'] })
     expect(counts.status).toEqual([

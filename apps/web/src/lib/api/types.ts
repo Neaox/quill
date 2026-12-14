@@ -362,8 +362,8 @@ export type SearchResults = GetBody<'/api/search'>
  */
 export type SearchFacets = NonNullable<SearchResults['facets']>
 
-/** The facets the server can count, in the order the page shows them. */
-export type FacetName = keyof SearchFacets
+/** The facets the server always can count, in the order the page shows them. */
+export type FacetName = Exclude<keyof SearchFacets, 'properties'>
 
 /**
  * One value of a facet: `value` is exactly what follows the filter key
@@ -371,6 +371,16 @@ export type FacetName = keyof SearchFacets
  * set rather than the page.
  */
 export type FacetValue = NonNullable<SearchFacets[FacetName]>[number]
+
+/** A declared property's counts, under its name and label (ADR-010, amendment of 2026-12-14). */
+export type PropertyFacet = NonNullable<SearchFacets['properties']>[number]
+
+/**
+ * A declared property in effect where a search is run from: `name` is read as
+ * a filter (`state:proposed`), `label` is what people see, and `facet` says
+ * whether the results can be counted by it (`GET /api/search/properties`).
+ */
+export type SearchPropertyDeclaration = GetBody<'/api/search/properties'>['properties'][number]
 
 /** One matching document, wherever it lives. */
 export type SearchHit = SearchResults['current'][number]

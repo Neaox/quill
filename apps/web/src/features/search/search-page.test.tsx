@@ -575,6 +575,70 @@ describe('the search results page: refining', () => {
     expect(refine.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  describe('declared properties (ADR-010, 2026-12-14)', () => {
+    const declared = [
+      { name: 'state', label: 'State', facet: true },
+      { name: 'kind', label: 'Kind', facet: false },
+    ]
+    const withState = {
+      ...facets,
+      properties: [
+        {
+          name: 'state',
+          label: 'State',
+          values: [facetValueFixture('proposed', 4), facetValueFixture('accepted', 9)],
+        },
+      ],
+    }
+
+    function declaredRoutes(): { asked: URL[]; routes: FakeRoutes } {
+      const { asked, routes } = refineRoutes((url) =>
+        searchResultsFixture(
+          url.searchParams.get('q') ?? '',
+          [hit('Regional failover')],
+          withState,
+        ),
+      )
+      return {
+        asked,
+        routes: {
+          ...routes,
+          'GET /api/search/properties': () => jsonResponse(200, { properties: declared }),
+        },
+      }
+    }
+
+    it('asks for each declared property counted, and offers its values under its label', async () => {
+      const { asked, routes } = declaredRoutes()
+      const { router } = renderApp('/w/engineering/search?q=failover', routes)
+
+      const refine = await screen.findByRole('region', { name: 'Refine' })
+      expect(asked[0]?.searchParams.get('facets')).toBe('tag,status,collection,state')
+      expect(within(refine).getByText('State')).toBeInTheDocument()
+
+      await userEvent.click(within(refine).getByRole('button', { name: 'proposed, 4 results' }))
+
+      await waitFor(() => {
+        expect(router.state.location.search).toEqual({ q: 'failover state:proposed' })
+      })
+    })
+
+    it('shows a declared filter as a chip by its label, and no longer offers its value', async () => {
+      const { routes } = declaredRoutes()
+      renderApp('/w/engineering/search?q=failover%20state%3Aproposed%20-kind%3Aadr', routes)
+
+      const filters = await screen.findByRole('list', { name: 'Filters' })
+      expect(within(filters).getByText('State: proposed')).toBeInTheDocument()
+      expect(within(filters).getByText('Not kind: adr')).toBeInTheDocument()
+      const refine = await screen.findByRole('region', { name: 'Refine' })
+      expect(within(refine).queryByRole('button', { name: /^proposed/ })).not.toBeInTheDocument()
+      expect(
+        within(refine).getByRole('button', { name: 'accepted, 9 results' }),
+      ).toBeInTheDocument()
+      await expectNoAccessibilityViolations(document.body)
+    })
+  })
+
   it('adds the choice to the query as a filter, and puts focus in the box', async () => {
     const { routes } = refineRoutes()
     const { router } = renderApp('/w/engineering/search?q=failover%20-draft', routes)

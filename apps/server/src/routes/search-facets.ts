@@ -1,4 +1,4 @@
-import type { FacetCount, FacetCounts, FacetName } from '@quill/application'
+import type { FacetCount, FacetCounts, FacetName, SearchProperty } from '@quill/application'
 import { FACET_NAMES, rankFacetCounts } from '@quill/search'
 import { Type } from '@sinclair/typebox'
 import type { Static } from '@sinclair/typebox'
@@ -15,12 +15,43 @@ import type { Static } from '@sinclair/typebox'
 /** The most values a facet lists: a refinement list, not an index of everything. */
 export const FACET_VALUE_LIMIT = 8
 
-/** `tag`, `status`, `collection`, comma-separated: anything else is a 400 from validation. */
-export const FACETS_PATTERN = `^(${FACET_NAMES.join('|')})(,(${FACET_NAMES.join('|')}))*$`
+const FACET_NAME = '[a-z][a-z0-9_-]{0,63}'
 
-/** The names a validated `facets` parameter holds, each once, in the order asked. */
-export function facetNamesFrom(parameter: string): readonly FacetName[] {
-  return [...new Set(parameter.split(','))].filter(isFacetName)
+/**
+ * Names, comma-separated: a built-in facet or a declared property's name
+ * (ADR-010, amendment of 2026-12-14). Anything else is a `400`, from
+ * validation for what is not a list of names, from {@link facetNamesFrom}
+ * for a name that is neither.
+ */
+export const FACETS_PATTERN = `^${FACET_NAME}(,${FACET_NAME})*$`
+
+export type FacetSelection =
+  | {
+      readonly kind: 'facets'
+      readonly facets: readonly FacetName[]
+      /** Declared, faceted properties, in the order asked. */
+      readonly properties: readonly SearchProperty[]
+    }
+  | { readonly kind: 'unknown'; readonly name: string }
+
+/**
+ * What a validated `facets` parameter asks to count, each name once in the
+ * order asked: the built-in facets, and the declared properties whose `facet`
+ * is set. The first name that is neither is refused.
+ */
+export function facetNamesFrom(
+  parameter: string,
+  declared: readonly SearchProperty[] = [],
+): FacetSelection {
+  const facets: FacetName[] = []
+  const properties: SearchProperty[] = []
+  for (const name of new Set(parameter.split(','))) {
+    const property = declared.find((candidate) => candidate.name === name && candidate.facet)
+    if (isFacetName(name)) facets.push(name)
+    else if (property === undefined) return { kind: 'unknown', name }
+    else properties.push(property)
+  }
+  return { kind: 'facets', facets, properties }
 }
 
 function isFacetName(name: string): name is FacetName {
@@ -40,6 +71,17 @@ export const FacetsSchema = Type.Object({
   tag: Type.Optional(Type.Array(FacetValueSchema)),
   status: Type.Optional(Type.Array(FacetValueSchema)),
   collection: Type.Optional(Type.Array(FacetValueSchema)),
+  /** The declared properties asked for, in the order asked (ADR-010, amendment of 2026-12-14). */
+  properties: Type.Optional(
+    Type.Array(
+      Type.Object({
+        /** The property's name: a value goes after `<name>:`. */
+        name: Type.String(),
+        label: Type.String(),
+        values: Type.Array(FacetValueSchema),
+      }),
+    ),
+  ),
 })
 
 export type FacetsResponse = Static<typeof FacetsSchema>
@@ -53,13 +95,24 @@ export function toFacetsResponse(
   counts: FacetCounts,
   collectionNames: ReadonlyMap<string, string>,
   limit: number,
+  properties: readonly SearchProperty[] = [],
 ): FacetsResponse {
+  const propertyCounts = counts.properties
   return {
     ...(counts.tag === undefined ? {} : { tag: labelled(counts.tag) }),
     ...(counts.status === undefined ? {} : { status: labelled(counts.status) }),
     ...(counts.collection === undefined
       ? {}
       : { collection: labelled(byName(counts.collection, collectionNames, limit)) }),
+    ...(propertyCounts === undefined
+      ? {}
+      : {
+          properties: properties.map(({ name, label }) => ({
+            name,
+            label,
+            values: labelled(propertyCounts[name] ?? []),
+          })),
+        }),
   }
 }
 

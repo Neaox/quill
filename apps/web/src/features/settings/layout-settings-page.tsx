@@ -5,10 +5,9 @@ import {
 } from '../../lib/api/index.ts'
 import { COMPACT_EDITOR_QUERY, useMediaQuery } from '../layout/use-media-query.ts'
 import { describeLayout, LayoutChoices } from './layout-choices.tsx'
-import { SettingsActionBar } from './settings-action-bar.tsx'
-import { SettingsActions, SettingsSection } from './settings-frame.tsx'
+import { SettingsGroup, SettingsSection } from './settings-frame.tsx'
 import { SettingsFormFeedback } from './settings-form-feedback.tsx'
-import { SettingsSaveButton } from './settings-save-button.tsx'
+import { SettingsSave } from './settings-save.tsx'
 import { ToggleField } from './toggle-field.tsx'
 import { UnsavedChangesGuard } from './unsaved-changes-guard.tsx'
 import { useSettingsDraft } from './use-settings-draft.ts'
@@ -49,30 +48,25 @@ export function LayoutSettingsPage() {
     )
   }
 
-  const saveButton = (
-    <SettingsSaveButton
-      compact={compact}
-      dirty={draft.dirty}
-      pending={save.isPending}
-      onSave={submit}
-    />
-  )
-
   return (
     <>
       <UnsavedChangesGuard dirty={draft.dirty} what="layout" />
-      {compact ? undefined : <SettingsActions>{saveButton}</SettingsActions>}
+      <SettingsSave
+        label="Layout actions"
+        compact={compact}
+        dirty={draft.dirty}
+        pending={save.isPending}
+        onSave={submit}
+        onDiscard={() => {
+          draft.reset(server, loaded.data.revision)
+          save.reset()
+        }}
+      />
 
       <SettingsSection
         title="Layout"
-        description="How a workspace is arranged. This is the arrangement every workspace starts with; each one may choose its own unless you lock it."
+        description="The arrangement every workspace starts with. Workspaces can choose their own unless you lock it."
       >
-        {draft.dirty ? undefined : (
-          <p className="text-xs text-muted">
-            Nothing has changed yet, so there is nothing to save.
-          </p>
-        )}
-
         <SettingsFormFeedback
           error={save.error}
           noun="layout settings"
@@ -95,8 +89,7 @@ export function LayoutSettingsPage() {
         />
 
         <p className="text-xs text-muted">
-          Saved here now, and read by workspace settings. The application shell still draws the
-          built-in identity’s arrangement until the rename ADR-028’s amendment schedules lands.
+          Workspace settings use this now; the app’s own frame follows in a later release.
         </p>
 
         <LayoutChoices
@@ -110,29 +103,20 @@ export function LayoutSettingsPage() {
 
       <SettingsSection
         title="Who decides"
-        description="Identity is always the organisation’s. Layout is the workspace’s, unless you take it back."
+        description="The theme is always the organisation’s. Layout is each workspace’s, unless you lock it."
         level={2}
       >
-        <ToggleField
-          label="Every workspace uses this arrangement"
-          description="Locked, a workspace’s own layout setting is refused and it is told who decided. Unlocked, this is only what a workspace starts with."
-          checked={settings.layout.locked}
-          onCheckedChange={(locked) => {
-            draft.change({ ...settings, layout: { ...settings.layout, locked } })
-          }}
-        />
+        <SettingsGroup>
+          <ToggleField
+            label="Every workspace uses this arrangement"
+            description="Workspaces can’t choose their own layout while this is on."
+            checked={settings.layout.locked}
+            onCheckedChange={(locked) => {
+              draft.change({ ...settings, layout: { ...settings.layout, locked } })
+            }}
+          />
+        </SettingsGroup>
       </SettingsSection>
-
-      {/* On a phone the choices are a long page and Save belongs where the
-        thumb is, not back at the top of it. */}
-      {compact ? (
-        <SettingsActionBar label="Layout actions">
-          <p className="min-w-0 grow truncate text-xs text-muted">
-            {draft.dirty ? 'Unsaved changes' : 'Nothing to save'}
-          </p>
-          {saveButton}
-        </SettingsActionBar>
-      ) : undefined}
     </>
   )
 }

@@ -103,6 +103,8 @@ A rename of a *collection* changes the name and nothing else: the slug is left e
 
 **Properties.** `prop:key=value` asks about a front-matter key that is not a core field (`severity: high` in the front matter is `prop:severity=high`). The value is split at the first `=` (so it may contain one); key and value are trimmed and compared lower case; a value with spaces is quoted (`prop:"customer name=acme ltd"`). A filter with no `=`, an empty key or an empty value matches nothing, never everything, and so can be left out with `-` without effect. Only scalar values (strings, numbers, booleans) and lists of them are indexed, bounded to 30 keys a document, 20 values a key, 64 characters in a key and 200 in a value. Keys that are not core fields are searched only this way: they are never matched by a plain word, offered as suggestions or counted as facets. A document's properties appear after its next publish or `quill reindex`. Like `by:` and `team:`, `prop:` is not answered on the public site.
 
+**Declared properties.** The organisation, and each workspace, may declare front-matter keys searchable by their own name (ADR-010, amendment of 2026-12-14). Declared, `state:proposed` is read exactly as `prop:state=proposed`; undeclared it is the plain word it always was. A search uses the organisation's declarations and then those of `workspace`, the organisation's winning on a shared name. `GET /search/properties?workspace=` answers the declarations in effect, `{ properties: [{ name, label, facet }] }`, the organisation's first, for anybody signed in who may read the workspace. A declared filter is a `prop:` filter, so the public site does not answer it either.
+
 A colon the language does not reserve is read as part of a term, so a query is never refused for using one. It must be at least one character, and three things are refused with `422 invalid_query` and `details: { kind, position }`, so a search box can underline the character: a quote that never closes (`unterminated-quote`), a filter with no value (`empty-filter-value`), and a query that names nothing to look for — only exclusions — which would be an endpoint for enumerating everything the caller may read rather than a search (`nothing-to-search-for`).
 
 **How the words are matched.** Every word has to appear. When that finds fewer than twenty documents — one screenful — the search runs again with the words matched as alternatives and answers with that instead, so a half-remembered phrase still finds its document rather than returning an almost-empty page. A quoted phrase is exact and never widened, and neither is the typo tolerance that otherwise brings in titles close to what was typed. Which of the two matchings a page came from travels in its cursor, because the two score the same document differently and a page-through must not change matching half way down.
@@ -125,7 +127,13 @@ interface SearchResults {
   elsewhere: { workspace: { id: string; slug: string; name: string }; hits: SearchHit[] }[]
   nextCursor?: string
   /** Only when `facets` was asked for. See Facets below. */
-  facets?: { tag?: FacetValue[]; status?: FacetValue[]; collection?: FacetValue[] }
+  facets?: {
+    tag?: FacetValue[]
+    status?: FacetValue[]
+    collection?: FacetValue[]
+    /** Declared properties asked for, in the order asked; `value` goes after `<name>:`. */
+    properties?: { name: string; label: string; values: FacetValue[] }[]
+  }
 }
 
 interface FacetValue {
@@ -167,7 +175,7 @@ interface SearchHit {
 
 ### Facets
 
-`facets` is an optional comma-separated subset of `tag`, `status` and `collection` (for example `facets=tag,status`). Any other name, an empty value or a list that is not a list is `400` from schema validation. Absent, nothing is counted, `facets` is absent from the response, and the request costs what it always did. Asking for them on a later page is allowed; the counts do not change with the cursor.
+`facets` is an optional comma-separated list of `tag`, `status`, `collection` and the names of declared properties in effect whose `facet` is set, at most four of which are ever counted (for example `facets=tag,status,state`). A list that is not a list of names is `400` from schema validation; a name that is neither a built-in facet nor a declared, counted property is `400` `unknown_facet`. Absent, nothing is counted, `facets` is absent from the response, and the request costs what it always did. Asking for them on a later page is allowed; the counts do not change with the cursor.
 
 Each requested facet is an array of at most eight `FacetValue`s ordered by `count`, largest first, then by `label` in code-point order (not locale order). A facet requested and empty (a stranger, or nothing matched) is an empty array.
 
@@ -175,7 +183,7 @@ Each requested facet is an array of at most eight `FacetValue`s ordered by `coun
 - **Counts reflect the query as asked, filters included.** They answer "what is in these results". A value the query already filters on is still returned (`tag:area/billing` still lists `area/billing`); a client hides it.
 - **The strict match.** Counted are the documents every word of the query matches (and the same typo-tolerant titles an exact search includes), never the near misses the OR widening of a search with fewer than twenty results adds. So when a search widened, its facets describe the exact matches only.
 - **Tags** are tag paths and include every ancestor: a document tagged `area/billing/invoices` counts under `area`, `area/billing` and `area/billing/invoices`, so `tag:<value>` returns exactly `count` results. **Statuses** are the status the index holds. **Collections** are named by the collection's name and counted together when two collections share one (as `collection:<name>` matches them together); a document in no collection is not counted.
-- Only core facets exist: front-matter properties are not offered here.
+- Front-matter properties are counted only when declared and counted (`facet`), never otherwise. A property's values are the folded values the index holds, so a refinement's count is what `<name>:<value>` returns.
 
 Facets are answered by the same engine call for every client, and cost a statement per batch of workspaces when asked for; ADR-010's amendment of 2026-10-17 records the measured cost.
 

@@ -4,7 +4,8 @@ import { SearchPage } from '../../../../features/search/search-page.tsx'
 import { RouteNotice } from '../../../../features/workspaces/route-notice.tsx'
 import {
   queryTooLong,
-  RESULTS_FACETS,
+  resultsFacets,
+  searchPropertiesQueryOptions,
   searchResultsQueryOptions,
   workspaceQueryOptions,
 } from '../../../../lib/api/index.ts'
@@ -39,13 +40,21 @@ export const Route = createFileRoute('/_authenticated/w/$workspaceSlug/search')(
     )
     // Neither empty nor longer than the route will read: the page says so
     // itself, and prefetching either would only earn a refusal.
+    // The declarations decide which facets the page asks for, so the results
+    // are prefetched once they are known: both are small and the second is
+    // usually cached already.
+    const properties = context.queryClient
+      .ensureQueryData(searchPropertiesQueryOptions(context.apiClient, workspace.id))
+      .catch(() => [])
     if (deps.q.trim() !== '' && !queryTooLong(deps.q.trim())) {
-      void context.queryClient.prefetchInfiniteQuery(
-        searchResultsQueryOptions(context.apiClient, {
-          query: deps.q,
-          workspaceId: workspace.id,
-          facets: RESULTS_FACETS,
-        }),
+      void properties.then((declared) =>
+        context.queryClient.prefetchInfiniteQuery(
+          searchResultsQueryOptions(context.apiClient, {
+            query: deps.q,
+            workspaceId: workspace.id,
+            facets: resultsFacets(declared),
+          }),
+        ),
       )
     }
     return { q: deps.q }

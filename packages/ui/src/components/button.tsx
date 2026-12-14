@@ -24,6 +24,9 @@ export const buttonStyles = tv({
     'ease-standard focus-visible:outline-2 focus-visible:outline-offset-2',
     'focus-visible:outline-focus-ring',
     'disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress',
+    // Disabled with a reason (`docs/design/feedback.md`): it looks disabled
+    // but stays focusable and hoverable, so the reason can be reached.
+    'aria-disabled:cursor-default aria-disabled:opacity-50',
   ],
   variants: {
     variant: {

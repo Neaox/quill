@@ -1,4 +1,8 @@
-import { createGrant } from '@quill/application'
+import {
+  createGrant,
+  defaultOrganisationSettings,
+  defaultWorkspaceSettings,
+} from '@quill/application'
 import {
   collectionId as toCollectionId,
   groupId as toGroupId,
@@ -1142,5 +1146,124 @@ describe('tags, properties and facets', () => {
         status: 400,
       })
     }
+  })
+
+  /** Declared properties (ADR-010, amendment of 2026-12-14). */
+  describe('declared properties', () => {
+    const AUTHOR = { name: 'Test', email: 'test@example.com' }
+    interface PropertyFacet {
+      readonly name: string
+      readonly label: string
+      readonly values: readonly Facet[]
+    }
+
+    beforeAll(async () => {
+      harness.clock.advance(2 * 60 * 1000)
+      const organisation = await harness.deps.settings.readOrganisation()
+      await harness.deps.settings.writeOrganisation({
+        document: {
+          ...defaultOrganisationSettings(),
+          searchProperties: [
+            { name: 'severity', label: 'Severity', facet: true },
+            { name: 'owner-team', label: 'Owning team', facet: false },
+          ],
+        },
+        expectedRevision: organisation.kind === 'unset' ? null : organisation.revision,
+        author: AUTHOR,
+      })
+      await harness.deps.settings.writeWorkspace(marketing, {
+        document: {
+          ...defaultWorkspaceSettings(marketing),
+          searchProperties: [
+            { name: 'regions', label: 'Regions', facet: true },
+            { name: 'severity', label: 'Impact', facet: false },
+          ],
+        },
+        expectedRevision: null,
+        author: AUTHOR,
+      })
+    })
+
+    afterAll(async () => {
+      const organisation = await harness.deps.settings.readOrganisation()
+      await harness.deps.settings.writeOrganisation({
+        document: defaultOrganisationSettings(),
+        expectedRevision: organisation.kind === 'unset' ? null : organisation.revision,
+        author: AUTHOR,
+      })
+    })
+
+    it('reads a declared name as the property it stands for', async () => {
+      expect(await asked('zebra severity:high')).toEqual([retries, support, audit].toSorted())
+      expect(await asked('zebra -severity:high')).toEqual([invoices])
+      expect(await asked('zebra severity:high', viewer)).toEqual([retries, support].toSorted())
+    })
+
+    it("reads the workspace's declarations only when searching from it", async () => {
+      const fromMarketing = (query: string) =>
+        search(query, editor, { workspace: marketing }).then((response) =>
+          idsOf(response.json() as SearchResponse),
+        )
+      expect(await fromMarketing('zebra regions:us')).toEqual([retries])
+    })
+
+    it('says which properties are in effect, the organisation’s first and winning', async () => {
+      const properties = async (extra: Record<string, string> = {}) => {
+        const parameters = new URLSearchParams(extra)
+        const response = await harness.app.inject({
+          method: 'GET',
+          url: `/api/search/properties?${parameters.toString()}`,
+          cookies: viewer,
+        })
+        expect(response.statusCode).toBe(200)
+        return response.json() as { readonly properties: readonly unknown[] }
+      }
+      const organisation = [
+        { name: 'severity', label: 'Severity', facet: true },
+        { name: 'owner-team', label: 'Owning team', facet: false },
+      ]
+      expect(await properties()).toEqual({ properties: organisation })
+      expect(await properties({ workspace: tenancy.workspaceId })).toEqual({
+        properties: organisation,
+      })
+      const fromMarketing = await harness.app.inject({
+        method: 'GET',
+        url: `/api/search/properties?workspace=${marketing}`,
+        cookies: editor,
+      })
+      expect(fromMarketing.json()).toEqual({
+        properties: [...organisation, { name: 'regions', label: 'Regions', facet: true }],
+      })
+      const unsigned = await harness.app.inject({ method: 'GET', url: '/api/search/properties' })
+      expect(unsigned.statusCode).toBe(401)
+    })
+
+    it('counts a declared, faceted property beside the built-in facets', async () => {
+      const body = (await search('zebra', editor, { facets: 'status,severity' })).json() as {
+        readonly facets?: {
+          readonly status?: unknown
+          readonly properties?: readonly PropertyFacet[]
+        }
+      }
+      expect(body.facets?.properties).toEqual([
+        {
+          name: 'severity',
+          label: 'Severity',
+          values: [
+            { value: 'high', label: 'high', count: 3 },
+            { value: 'low', label: 'low', count: 1 },
+          ],
+        },
+      ])
+      expect(body.facets?.status).toBeDefined()
+    })
+
+    it('refuses a facet that is not declared, or declared without counting', async () => {
+      for (const facets of ['regions', 'owner-team', 'tag,nothing']) {
+        const response = await search('zebra', editor, { facets })
+        expect({ facets, status: response.statusCode }).toEqual({ facets, status: 400 })
+        expect(response.json()).toMatchObject({ error: { code: 'unknown_facet' } })
+      }
+    })
   })
 })

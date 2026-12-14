@@ -17,6 +17,7 @@ import {
 import {
   readEffectiveSettings,
   readOrganisationSettings,
+  readSearchProperties,
   readWorkspaceSettings,
   SETTINGS_AUDIT_EVENTS,
   updateOrganisationSettings,
@@ -380,5 +381,31 @@ describe('effective settings', () => {
   it('report an unreadable organisation file, because nothing can be resolved without it', async () => {
     settings.place('organisation', encodeSettings({ ...defaultOrganisationSettings(), name: '' }))
     expect(await readEffectiveSettings(deps, WORKSPACE)).toMatchObject({ kind: 'unreadable' })
+  })
+})
+
+describe('declared search properties (ADR-010, 2026-12-14)', () => {
+  const state = { name: 'state', label: 'State', facet: true }
+  const area = { name: 'area', label: 'Area', facet: true }
+
+  it("read the organisation's, then the workspace's", async () => {
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([])
+    await updateOrganisationSettings(
+      deps,
+      command({ ...defaultOrganisationSettings(), searchProperties: [state] }),
+    )
+    await updateWorkspaceSettings(
+      deps,
+      WORKSPACE,
+      command({ ...defaultWorkspaceSettings(WORKSPACE), searchProperties: [area] }),
+    )
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([state, area])
+    expect(await readSearchProperties(deps, null)).toEqual([state])
+  })
+
+  it('are what can be read when a file cannot: a search never fails for its settings', async () => {
+    settings.place(WORKSPACE, 'not: [valid\n')
+    settings.place('organisation', encodeSettings({ ...defaultOrganisationSettings(), name: '' }))
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([])
   })
 })

@@ -19,24 +19,21 @@ import {
   withLinkSettings,
 } from './link-settings-model.ts'
 import type { LinkSettings, PatternProblem } from './link-settings-model.ts'
-import { SettingsActionBar } from './settings-action-bar.tsx'
-import { SettingsActions, SettingsSection } from './settings-frame.tsx'
+import { SettingsGroup, SettingsSection } from './settings-frame.tsx'
+import { SettingsDisclosure } from './settings-notes.tsx'
 import { SettingsFormFeedback } from './settings-form-feedback.tsx'
-import { SettingsSaveButton } from './settings-save-button.tsx'
+import { SettingsSave } from './settings-save.tsx'
 import { ToggleField } from './toggle-field.tsx'
 import { UnsavedChangesGuard } from './unsaved-changes-guard.tsx'
 import { useSettingsDraft } from './use-settings-draft.ts'
 
 const pageStyles = tv({
   slots: {
-    field: 'flex flex-col gap-1.5',
-    label: 'text-xs font-medium text-foreground',
-    hint: 'text-2xs leading-normal text-muted',
+    field: 'flex flex-col items-start gap-2',
+    label: 'text-sm font-medium text-foreground',
+    hint: 'text-xs leading-normal text-muted',
     lists: 'grid grid-cols-[minmax(0,1fr)] items-start gap-6 @4xl:grid-cols-2',
-    syntax: 'rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground-soft',
-    summary: 'cursor-pointer font-medium text-foreground',
-    examples: 'mt-2 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1',
-    status: 'text-xs text-muted',
+    examples: 'grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1',
   },
 })
 
@@ -134,9 +131,8 @@ function PatternList({ label, description, lines, onLinesChange, disabled }: Pat
 function PatternSyntax() {
   const styles = pageStyles()
   return (
-    <details className={styles.syntax()}>
-      <summary className={styles.summary()}>How patterns work</summary>
-      <p className="mt-2">
+    <SettingsDisclosure summary="How patterns work">
+      <p>
         One pattern to a line. A pattern names a site, and optionally a part of it. It is never a
         regular expression, and it is checked against every address {BRAND.name} contacts for a
         link, including the pages a link redirects to and the images it points at.
@@ -163,11 +159,11 @@ function PatternSyntax() {
         </dt>
         <dd>A trailing * is allowed and means the same as without it.</dd>
       </dl>
-      <p className="mt-2">
+      <p>
         A scheme (<code>https://</code>) is ignored. A port, a login, a wildcard anywhere else, a ?
         or a # is refused. If a site is on both lists, blocking wins.
       </p>
-    </details>
+    </SettingsDisclosure>
   )
 }
 
@@ -195,7 +191,6 @@ export function LinkSettingsPage() {
   const server = linkSettingsOf(loaded.data.settings)
   const valid =
     patternProblems(links.allow).length === 0 && patternProblems(links.block).length === 0
-  const ready = draft.dirty && valid
   const previewsOff = links.mode === 'off'
 
   function update(next: Partial<LinkSettings>) {
@@ -213,27 +208,26 @@ export function LinkSettingsPage() {
     )
   }
 
-  const saveButton = (
-    <SettingsSaveButton compact={compact} dirty={ready} pending={save.isPending} onSave={submit} />
-  )
-
   return (
     <>
       <UnsavedChangesGuard dirty={draft.dirty} what="link settings" />
-      {compact ? undefined : <SettingsActions>{saveButton}</SettingsActions>}
+      <SettingsSave
+        label="Link settings actions"
+        compact={compact}
+        dirty={draft.dirty}
+        valid={valid}
+        pending={save.isPending}
+        onSave={submit}
+        onDiscard={() => {
+          draft.reset(loaded.data.settings, loaded.data.revision)
+          save.reset()
+        }}
+      />
 
       <SettingsSection
         title="Links"
-        description={`How ${BRAND.name} describes the links in your documents. A preview is made by ${BRAND.name} fetching the linked page on your behalf, which tells that site the link was shared.`}
+        description={`How links in documents are previewed. To build a preview, ${BRAND.name} fetches the linked page, which tells that site the link was shared.`}
       >
-        {ready ? undefined : (
-          <p className={styles.status()}>
-            {draft.dirty
-              ? 'Some patterns are not valid yet, so there is nothing to save.'
-              : 'Nothing has changed yet, so there is nothing to save.'}
-          </p>
-        )}
-
         <SettingsFormFeedback
           error={save.error}
           noun="link settings"
@@ -254,6 +248,7 @@ export function LinkSettingsPage() {
             legend="Link previews"
             describedBy={modeHint}
             segments={MODES}
+            className="w-fit"
             value={links.mode}
             onValueChange={(mode) => {
               update({ mode })
@@ -270,36 +265,37 @@ export function LinkSettingsPage() {
             legend="Default display"
             describedBy={displayHint}
             segments={DISPLAYS}
+            className="w-fit"
             value={links.defaultDisplay}
             onValueChange={(defaultDisplay) => {
               update({ defaultDisplay })
             }}
           />
           <p id={displayHint} className={styles.hint()}>
-            {DISPLAY_SENTENCES[links.defaultDisplay]} It applies to a link whose author chose
-            nothing, in documents, on the public site and in share links. An author can always
-            choose another for one link.
+            {DISPLAY_SENTENCES[links.defaultDisplay]} Authors can change it for any one link.
           </p>
         </div>
 
-        <ToggleField
-          label="Show previews on the public site and share links"
-          description={
-            previewsOff
-              ? 'Previews are off, so every link is plain everywhere.'
-              : 'Off, the public site and share links draw plain links. Readers there are strangers, and a preview shows them what a third-party site said.'
-          }
-          checked={links.publicSite && !previewsOff}
-          disabled={previewsOff}
-          onCheckedChange={(publicSite) => {
-            update({ publicSite })
-          }}
-        />
+        <SettingsGroup>
+          <ToggleField
+            label="Show previews on the public site and share links"
+            description={
+              previewsOff
+                ? 'Turn link previews on to choose this.'
+                : 'Off, readers without an account see plain links.'
+            }
+            checked={links.publicSite && !previewsOff}
+            disabled={previewsOff}
+            onCheckedChange={(publicSite) => {
+              update({ publicSite })
+            }}
+          />
+        </SettingsGroup>
       </SettingsSection>
 
       <SettingsSection
         title="Sites"
-        description={`Which sites ${BRAND.name} may contact to describe a link. A link to a site that is not allowed still works as a link; ${BRAND.name} just does not ask that site about it.`}
+        description={`Which sites ${BRAND.name} may fetch to build a preview. Links to other sites still work, without a preview.`}
         level={2}
         wide
       >
@@ -307,7 +303,8 @@ export function LinkSettingsPage() {
         <div className={styles.lists()}>
           <PatternList
             label="Only these sites"
-            description={`Leave empty to allow any public site. Otherwise ${BRAND.name} contacts only the sites listed.`}
+            description="One per line. Leave empty to allow any public site."
+
             lines={links.allow}
             disabled={previewsOff}
             onLinesChange={(allow) => {
@@ -316,7 +313,8 @@ export function LinkSettingsPage() {
           />
           <PatternList
             label="Never these sites"
-            description={`${BRAND.name} never contacts these sites, whatever the list on the left says.`}
+            description="One per line. Blocking wins over allowing."
+
             lines={links.block}
             disabled={previewsOff}
             onLinesChange={(block) => {
@@ -325,15 +323,6 @@ export function LinkSettingsPage() {
           />
         </div>
       </SettingsSection>
-
-      {compact ? (
-        <SettingsActionBar label="Link settings actions">
-          <p className="min-w-0 grow truncate text-xs text-muted">
-            {draft.dirty ? 'Unsaved changes' : 'Nothing to save'}
-          </p>
-          {saveButton}
-        </SettingsActionBar>
-      ) : undefined}
     </>
   )
 }

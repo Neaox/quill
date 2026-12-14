@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import type { FieldFilterKey } from '@quill/search/query'
 import { PillButton, tv } from '@quill/ui'
 
-import type { SearchFacets, SearchResults } from '../../lib/api/index.ts'
+import type { SearchFacets, SearchPropertyDeclaration, SearchResults } from '../../lib/api/index.ts'
 import { refinements, type RefinementGroup } from './refinements.ts'
 
 export const refineFacetsStyles = tv({
@@ -28,6 +28,8 @@ export interface RefineFacetsProps {
   /** The query that was asked: what it already filters on is not offered again. */
   readonly query: string
   readonly onRefine: (key: FieldFilterKey, value: string) => void
+  /** The declared properties in effect: what the query already filters on is read with them. */
+  readonly properties?: readonly SearchPropertyDeclaration[]
   readonly className?: string | undefined
 }
 
@@ -74,10 +76,16 @@ function Group({
  * Nothing at all when nothing is left to offer, rather than a heading over an
  * empty region.
  */
-export function RefineFacets({ facets, query, onRefine, className }: RefineFacetsProps) {
+export function RefineFacets({
+  facets,
+  query,
+  onRefine,
+  properties,
+  className,
+}: RefineFacetsProps) {
   const headingId = useId()
   const styles = refineFacetsStyles()
-  const groups = refinements(facets, query)
+  const groups = refinements(facets, query, properties)
   if (groups.length === 0) return undefined
 
   return (

@@ -6,7 +6,13 @@ import { useApiClient } from './client-context.tsx'
 import { ApiError } from './errors.ts'
 import { request } from './http.ts'
 import { queryKeys } from './query-keys.ts'
-import type { FacetName, SearchResults, SearchSuggestionField, SearchSuggestions } from './types.ts'
+import type {
+  FacetName,
+  SearchPropertyDeclaration,
+  SearchResults,
+  SearchSuggestionField,
+  SearchSuggestions,
+} from './types.ts'
 
 /**
  * `GET /api/search`, for both surfaces that read it: the command palette,
@@ -43,6 +49,48 @@ export const RESULTS_LIMIT = 20
  */
 export const RESULTS_FACETS: readonly FacetName[] = ['tag', 'status', 'collection']
 
+/** The facets the results page asks for: the built-in ones, then each declared property counted. */
+export function resultsFacets(properties: readonly SearchPropertyDeclaration[]): readonly string[] {
+  return [
+    ...RESULTS_FACETS,
+    ...properties.filter((property) => property.facet).map(({ name }) => name),
+  ]
+}
+
+/** Declarations change when an administrator saves settings: rarely, and never mid-search. */
+const PROPERTIES_STALE_MS = 5 * 60 * 1000
+
+/**
+ * `GET /api/search/properties`: the declared properties a search from this
+ * workspace reads (ADR-010, amendment of 2026-12-14), so the chips and the
+ * facets read the text as the server does.
+ */
+export function searchPropertiesQueryOptions(client: ApiClient, workspaceId: string | null) {
+  return {
+    queryKey: queryKeys.searchProperties(workspaceId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (
+        await request(
+          client.GET('/api/search/properties', {
+            signal,
+            params: { query: workspaceId === null ? {} : { workspace: workspaceId } },
+          }),
+        )
+      ).properties,
+    staleTime: PROPERTIES_STALE_MS,
+  }
+}
+
+/** The declarations in effect; none until they have arrived, which reads the text as plain words. */
+export function useSearchProperties(
+  workspaceId: string | null,
+): readonly SearchPropertyDeclaration[] {
+  const client = useApiClient()
+  return useQuery(searchPropertiesQueryOptions(client, workspaceId)).data ?? NO_PROPERTIES
+}
+
+const NO_PROPERTIES: readonly SearchPropertyDeclaration[] = []
+
 export interface SearchInput {
   /** Exactly what was typed. Trimmed here, so a trailing space is not a new search. */
   readonly query: string
@@ -62,7 +110,7 @@ export interface SearchResultsInput extends SearchInput {
    * counting is extra work for the server, and the palette has no room to show
    * the answer.
    */
-  readonly facets?: readonly FacetName[] | undefined
+  readonly facets?: readonly string[] | undefined
 }
 
 /**
@@ -78,7 +126,7 @@ function fetchPage(
   input: SearchInput,
   cursor: string | undefined,
   signal: AbortSignal,
-  facets: readonly FacetName[] = [],
+  facets: readonly string[] = [],
 ): Promise<SearchResults> {
   return request(
     client.GET('/api/search', {

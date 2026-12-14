@@ -1,6 +1,10 @@
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import { listVisibleWorkspaces, suggestSearchValues } from '@quill/application'
-import type { VisibleWorkspace } from '@quill/application'
+import {
+  listVisibleWorkspaces,
+  readSearchProperties,
+  suggestSearchValues,
+} from '@quill/application'
+import type { SearchProperty, VisibleWorkspace } from '@quill/application'
 import type { CollectionId, WorkspaceId } from '@quill/domain'
 import type { FacetCounts } from '@quill/application'
 import type { QueryParseError, SearchServiceResults } from '@quill/search'
@@ -10,7 +14,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { authorizerFor, isInstanceAdmin } from '../application/authorization.ts'
 import { resolveWorkspaceId } from '../application/references.ts'
 import type { AppDependencies } from '../dependencies.ts'
-import { notFound, unprocessable } from '../errors.ts'
+import { AppError, notFound, unprocessable } from '../errors.ts'
 import { decodeSearchCursor } from '../infrastructure/search/cursor.ts'
 import { sessionRateLimit } from '../plugins/rate-limit.ts'
 import {
@@ -63,10 +67,29 @@ const SearchQuerystringSchema = Type.Object({
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
   cursor: Type.Optional(Type.String({ maxLength: 1024 })),
   /**
-   * Which facets to count, comma-separated from `tag`, `status`, `collection`.
-   * Absent means none and costs nothing; anything else is a `400`.
+   * Which facets to count, comma-separated: `tag`, `status`, `collection`, and
+   * the declared properties in effect whose `facet` is set. Absent means none
+   * and costs nothing; anything else is a `400`.
    */
-  facets: Type.Optional(Type.String({ pattern: FACETS_PATTERN })),
+  facets: Type.Optional(Type.String({ pattern: FACETS_PATTERN, maxLength: 512 })),
+})
+
+const PropertiesQuerystringSchema = Type.Object({
+  /** The workspace the caller is in, by id or slug: its declarations join the organisation's. */
+  workspace: Type.Optional(Type.String({ minLength: 1 })),
+})
+
+const PropertiesResponseSchema = Type.Object({
+  /** The declared properties in effect, the organisation's first (ADR-010, amendment of 2026-12-14). */
+  properties: Type.Array(
+    Type.Object({
+      /** The front-matter key and the filter's name: `<name>:<value>`. */
+      name: Type.String(),
+      label: Type.String(),
+      /** Whether `GET /api/search` counts it when it is named in `facets`. */
+      facet: Type.Boolean(),
+    }),
+  ),
 })
 
 const SUGGESTION_FIELDS = ['by', 'team', 'tag', 'collection', 'in', 'status'] as const
@@ -118,9 +141,10 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
           seesEverything: await isInstanceAdmin(deps, request),
         })
 
-        refuseUnsearchableQuery(request.query.q)
-
         const currentWorkspaceId = await resolveCurrent(deps, request.query.workspace, readable)
+        const properties = await readSearchProperties(deps, currentWorkspaceId)
+        refuseUnsearchableQuery(request.query.q, properties)
+
         const cursor = request.query.cursor
         if (cursor !== undefined && decodeSearchCursor(cursor) === null) {
           throw unprocessable('invalid_cursor', 'That cursor did not come from a search here')
@@ -130,8 +154,18 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
           readable.workspaces.map((visible) => visible.workspace.id as WorkspaceId),
           identities,
         )
-        const facetNames =
-          request.query.facets === undefined ? [] : facetNamesFrom(request.query.facets)
+        const selection =
+          request.query.facets === undefined
+            ? { kind: 'facets' as const, facets: [], properties: [] }
+            : facetNamesFrom(request.query.facets, properties)
+        if (selection.kind === 'unknown') {
+          throw new AppError(
+            400,
+            'unknown_facet',
+            `"${selection.name}" is not a facet, or a property declared to be counted`,
+          )
+        }
+        const counted = selection.facets.length + selection.properties.length > 0
 
         // The counts and the page are independent questions over the same
         // set, so they are asked together; the caller's visibility is worked
@@ -142,20 +176,25 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
             queryText: request.query.q,
             filter,
             visibility,
+            properties,
             ...(currentWorkspaceId === null ? {} : { currentWorkspaceId }),
             ...(request.query.limit === undefined ? {} : { limit: request.query.limit }),
             ...(cursor === undefined ? {} : { cursor }),
           }),
-          facetNames.length === 0
-            ? undefined
-            : deps.search.facets({
+          counted
+            ? deps.search.facets({
                 queryText: request.query.q,
                 filter,
                 visibility,
+                properties,
                 ...(currentWorkspaceId === null ? {} : { currentWorkspaceId }),
-                facets: facetNames,
+                facets: selection.facets,
+                ...(selection.properties.length === 0
+                  ? {}
+                  : { propertyFacets: selection.properties.map(({ name }) => name) }),
                 limit: FACET_VALUE_LIMIT,
-              }),
+              })
+            : undefined,
         ])
 
         const page = answered(results)
@@ -166,7 +205,40 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
         )
         return facets === undefined
           ? response
-          : { ...response, facets: await describeFacets(deps, answered(facets)) }
+          : {
+              ...response,
+              facets: await describeFacets(deps, answered(facets), selection.properties),
+            }
+      },
+    )
+
+    /**
+     * `GET /api/search/properties`: the declared properties a search from a
+     * workspace reads (ADR-010, amendment of 2026-12-14), so the search box,
+     * its chips and the facets read the text as the server will.
+     *
+     * Names and labels an administrator chose, for anybody signed in who may
+     * read the workspace: the same people who can search from it. It shares
+     * the search rate-limit bucket, since the same page asks for both.
+     */
+    app.get(
+      '/api/search/properties',
+      {
+        preHandler: app.requireSession,
+        config: sessionRateLimit('search', deps.config.searchRateLimitMax),
+        schema: {
+          querystring: PropertiesQuerystringSchema,
+          response: { 200: PropertiesResponseSchema },
+        },
+      },
+      async (request) => {
+        const authorizer = authorizerFor(deps, request)
+        const readable = await listVisibleWorkspaces(deps, {
+          identities: await authorizer.identities(),
+          seesEverything: await isInstanceAdmin(deps, request),
+        })
+        const currentWorkspaceId = await resolveCurrent(deps, request.query.workspace, readable)
+        return { properties: [...(await readSearchProperties(deps, currentWorkspaceId))] }
       },
     )
 
@@ -243,7 +315,11 @@ function answered<Value>(
  * The engine's counts as the response, with the collections named from one
  * lookup for all of them (rule 13: never one per value).
  */
-async function describeFacets(deps: AppDependencies, counts: FacetCounts): Promise<FacetsResponse> {
+async function describeFacets(
+  deps: AppDependencies,
+  counts: FacetCounts,
+  properties: readonly SearchProperty[],
+): Promise<FacetsResponse> {
   const collectionIds = (counts.collection ?? []).map((entry) => entry.value as CollectionId)
   const collections =
     collectionIds.length === 0 ? [] : await deps.uow.repos.collections.listByIds(collectionIds)
@@ -251,6 +327,7 @@ async function describeFacets(deps: AppDependencies, counts: FacetCounts): Promi
     counts,
     new Map(collections.map((collection) => [collection.id, collection.name])),
     FACET_VALUE_LIMIT,
+    properties,
   )
 }
 
@@ -263,8 +340,8 @@ async function describeFacets(deps: AppDependencies, counts: FacetCounts): Promi
  * keep one grammar: the route decides what it will accept, `createSearchService`
  * owns the pipeline, and neither has a second reading of the language.
  */
-function refuseUnsearchableQuery(queryText: string): void {
-  const refusal = unsearchable(queryText)
+function refuseUnsearchableQuery(queryText: string, properties: readonly SearchProperty[]): void {
+  const refusal = unsearchable(queryText, { properties })
   if (refusal === null) return
   if (refusal.kind === 'unparsed') {
     throw unprocessable('invalid_query', refusal.error.message, {

@@ -33,7 +33,7 @@ The filters in the **applied** query (the address, not what is being typed) are 
 
 In the palette the chips belong to the live query and sit between the field and the list. Radix's dialog keeps focus inside the panel, so the palette hands the chip row a way back into the field (`renderFilters`' `focusField`).
 
-A custom property reads as "Property: severity=high" (`prop:severity=high`); it is typed, never suggested, so it is not in the "Add a filter" row.
+A custom property reads as "Property: severity=high" (`prop:severity=high`); it is typed, never suggested, so it is not in the "Add a filter" row. A declared property (ADR-010, amendment of 2026-12-14) is called by its label and its value, "State: proposed", however it was typed, and a refinement adds it as people would type it, `state:proposed`. Its counts sit after Tag, Status and Collection under its label.
 
 Words, phrases and exclusions stay in the field; only filters become chips. A query the parser cannot read has no chips; the field's own notice says what is wrong with it.
 

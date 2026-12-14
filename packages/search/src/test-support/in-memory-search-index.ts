@@ -164,19 +164,36 @@ const FACET_VALUES: Record<FacetName, (doc: IndexableDocument) => readonly strin
 }
 
 function countFacets(matching: readonly IndexableDocument[], options: FacetsOptions): FacetCounts {
-  return Object.fromEntries(
+  const countBy = (valuesOf: (doc: IndexableDocument) => readonly string[]) => {
+    const counts = new Map<string, number>()
+    for (const doc of matching) {
+      addCounts(
+        counts,
+        valuesOf(doc).map((value) => ({ value, count: 1 })),
+      )
+    }
+    return counts
+  }
+  const facets = Object.fromEntries(
     options.facets.map((facet) => {
-      const counts = new Map<string, number>()
-      for (const doc of matching) {
-        addCounts(
-          counts,
-          FACET_VALUES[facet](doc).map((value) => ({ value, count: 1 })),
-        )
-      }
+      const counts = countBy(FACET_VALUES[facet])
       // Collections come back whole: the application merges the ones that share a name.
       return [facet, rankFacetCounts(counts, facet === 'collection' ? counts.size : options.limit)]
     }),
   )
+  if (options.properties === undefined) return facets
+  return {
+    ...facets,
+    properties: Object.fromEntries(
+      options.properties.map((key) => [
+        key,
+        rankFacetCounts(
+          countBy((doc) => doc.properties[key] ?? []),
+          options.limit,
+        ),
+      ]),
+    ),
+  }
 }
 
 interface ScoredDocument {

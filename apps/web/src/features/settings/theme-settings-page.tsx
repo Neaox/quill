@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 
-import { Button, Callout, Input, tv } from '@quill/ui'
+import { Button, Input, tv } from '@quill/ui'
 
 import {
   BUILTIN_THEMES,
@@ -28,8 +28,9 @@ import { COMPACT_EDITOR_QUERY, useMediaQuery } from '../layout/use-media-query.t
 import { ColourControl } from './colour/colour-control.tsx'
 import { ToneControl } from './colour/tone-control.tsx'
 import { RangeField } from './range-field.tsx'
-import { SettingsActions, SettingsSection } from './settings-frame.tsx'
+import { SettingsSection } from './settings-frame.tsx'
 import { SettingsFormFeedback } from './settings-form-feedback.tsx'
+import { SettingsSave } from './settings-save.tsx'
 import { SettingsSaveButton } from './settings-save-button.tsx'
 import { UnsavedChangesGuard } from './unsaved-changes-guard.tsx'
 import { focusDoctorGroup, ThemeDoctor } from './theme-doctor.tsx'
@@ -186,19 +187,26 @@ export function ThemeSettingsPage() {
   return (
     <>
       <UnsavedChangesGuard dirty={draft.dirty} what="theme" />
-      {compact ? undefined : <SettingsActions>{saveButton}</SettingsActions>}
+      {/* On a phone Save is on the preview bar, which is always there. */}
+      {compact ? undefined : (
+        <SettingsSave
+          label="Theme actions"
+          compact={false}
+          dirty={draft.dirty}
+          pending={save.isPending}
+          onSave={submit}
+          onDiscard={() => {
+            draft.reset(server, loaded.data.revision)
+            save.reset()
+          }}
+        />
+      )}
 
       <SettingsSection
         title="Theme"
-        description="The organisation’s identity: its colour seeds, its reading face, its shape. Every workspace inherits it and none may change it."
+        description="The organisation’s colours, type and shape. Every workspace uses it."
         wide
       >
-        {draft.dirty ? undefined : (
-          <p className="text-xs text-muted">
-            Nothing has changed yet, so there is nothing to save.
-          </p>
-        )}
-
         <SettingsFormFeedback
           error={save.error}
           noun="theme settings"
@@ -224,27 +232,17 @@ export function ThemeSettingsPage() {
          * TODO(M3): the guided flow — a logo, the three questions, and a
          * suggested built-in — is the entry point ADR-028 describes and is
          * built on a later branch. `suggestBase` and `extractSeedsFromColours`
-         * in `@quill/theme` are the pieces it needs; what is below is the same
-         * choice with the questions left out, which is why this is a note and
-         * not a control that would do nothing (docs/design/feedback.md).
+         * in `@quill/theme` are the pieces it needs. Until then "Start from"
+         * below is the same choice with the questions left out; nothing on
+         * screen announces a flow that is not there (docs/design/feedback.md).
          */}
-        <Callout
-          tone="info"
-          title="Setting this up for the first time?"
-          className="max-w-(--layout-content)"
-        >
-          The guided flow — upload a logo, answer three questions, see the suggestion on a real
-          document — is not built yet. Until it is, start from the built-in that fits best and
-          adjust the levers.
-        </Callout>
 
         <div className={styles.columns()}>
           <div className={styles.levers()}>
             <fieldset className="flex flex-col gap-2 border-0 p-0">
               <legend className="text-sm font-medium text-foreground">Start from</legend>
               <p className="text-xs text-muted">
-                Each built-in is complete as it is. Choosing one replaces every lever below with its
-                values and keeps it as the base this theme can be reset to.
+                Choosing a built-in replaces every setting below. You can reset to it later.
               </p>
               <div className={styles.baseList()}>
                 {OFFERED_THEME_IDS.map((id) => (

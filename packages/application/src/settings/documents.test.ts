@@ -232,3 +232,52 @@ describe('secret names', () => {
     expect(matches('')).toBe(false)
   })
 })
+
+describe('declared search properties in settings (ADR-010, 2026-12-14)', () => {
+  const state = { name: 'state', label: 'State', facet: true }
+
+  it('are optional in both documents, and kept when given', () => {
+    const declared = { ...defaultOrganisationSettings(), searchProperties: [state] }
+    expect(validateOrganisationSettings(declared)).toEqual({
+      valid: true,
+      document: declared,
+    })
+    const workspace = { ...defaultWorkspaceSettings('w'), searchProperties: [state] }
+    expect(validateWorkspaceSettings(workspace)).toEqual({ valid: true, document: workspace })
+    expect(validateWorkspaceSettings(defaultWorkspaceSettings('w')).valid).toBe(true)
+  })
+
+  it('refuses a name declared twice, naming where', () => {
+    for (const validation of [
+      validateOrganisationSettings({
+        ...defaultOrganisationSettings(),
+        searchProperties: [state, { ...state, label: 'Lifecycle' }],
+      }),
+      validateWorkspaceSettings({
+        ...defaultWorkspaceSettings('w'),
+        searchProperties: [state, state],
+      }),
+    ]) {
+      expect(validation).toEqual({
+        valid: false,
+        issues: [
+          {
+            path: '/searchProperties/1/name',
+            message: '"state" is already declared',
+            rule: 'search-property-unique',
+          },
+        ],
+      })
+    }
+  })
+
+  it('refuses a built-in filter name and a name the language cannot read', () => {
+    for (const name of ['tag', 'State']) {
+      const validation = validateWorkspaceSettings({
+        ...defaultWorkspaceSettings('w'),
+        searchProperties: [{ ...state, name }],
+      })
+      expect({ name, valid: validation.valid }).toEqual({ name, valid: false })
+    }
+  })
+})
