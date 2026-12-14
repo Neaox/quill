@@ -15,7 +15,7 @@ import {
   type BackedUpFile,
   type BackupManifest,
 } from './manifest.ts'
-import { postgresEnvironment, withClient, type RunProgram } from './postgres.ts'
+import { databaseNameOf, postgresEnvironment, withClient, type RunProgram } from './postgres.ts'
 
 export interface RestoreOptions {
   /** A directory `createBackup` made. */
@@ -80,6 +80,7 @@ export async function restoreBackup(options: RestoreOptions): Promise<BackupMani
       '--exit-on-error',
       '--single-transaction',
       ...(options.replaceDatabase ? ['--clean', '--if-exists'] : []),
+      `--dbname=${databaseNameOf(options.databaseUrl)}`,
       join(options.backup, manifest.database.file),
     ],
     postgresEnvironment(options.databaseUrl),

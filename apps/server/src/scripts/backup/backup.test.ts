@@ -168,6 +168,7 @@ describe('backup and restore', () => {
       await readFile(join(target.blobs, blob.slice(0, 2), blob.slice(2, 4), blob), 'utf8'),
     ).toBe(blobText)
     expect(calls.at(-1)?.args).toContain('--clean')
+    expect(calls.at(-1)?.args).toContain(`--dbname=${database.name}`)
   })
 
   it('refuses a content directory that already holds workspaces', async () => {
