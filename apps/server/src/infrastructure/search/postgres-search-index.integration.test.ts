@@ -897,6 +897,41 @@ describe('the PostgreSQL search index', () => {
     await fixture.index.remove(current)
   })
 
+  it('leaves the status off a hit whose status this release does not know', async () => {
+    const stranger = toDocumentId('00000000-0000-4000-8000-0000000009f1')
+    await fixture.uow.repos.documents.create({
+      id: stranger,
+      shortId: stranger.slice(-10) as ShortId,
+      workspaceId: fixture.engineering,
+      collectionId: fixture.guides,
+      parentId: null,
+      slug: 'quixotic-f1',
+      path: 'guides/09f1.md',
+      title: 'Quixotic handbook',
+      status: 'published',
+      templateId: null,
+      templateVersion: null,
+      now: NOW,
+    })
+    const entry = toIndexable(
+      {
+        id: stranger,
+        workspaceId: fixture.engineering,
+        collectionId: fixture.guides,
+        title: 'Quixotic handbook',
+        body: 'Written by a later release.',
+      },
+      fixture.engineering,
+      fixture.guides,
+    )
+    await fixture.index.index({ ...entry, status: 'archived-later' as DocumentStatus })
+
+    const found = await search('quixotic', asMember(fixture.engineering))
+    expect(found.hits.map((hit) => hit.status)).toEqual([undefined])
+
+    await fixture.index.remove(stranger)
+  })
+
   it('removes an entry, and removing one that is not there is not an error', async () => {
     await fixture.index.remove(CAMPAIGN)
     expect((await search('campaign', asMember(fixture.marketing))).hits).toEqual([])
@@ -1697,6 +1732,19 @@ describe('the PostgreSQL search index: one visibility resolution per request', (
     expect(resolve).toHaveBeenCalledTimes(1)
   })
 
+  it('shares one walk when the callers name no workspace to put first', async () => {
+    const { counted, resolve } = countedIndex()
+    const filter = asMember(fixture.catalogue)
+    const visibility = shareVisibility(filter)
+
+    await Promise.all([
+      counted.search(query('tag:area'), filter, DEFAULT_RANKING_PROFILE, { limit: 10, visibility }),
+      counted.facets(query('tag:area'), filter, { facets: ['tag'], limit: 8, visibility }),
+    ])
+
+    expect(resolve).toHaveBeenCalledTimes(1)
+  })
+
   it('still walks once per call when nothing is shared', async () => {
     const { counted, resolve } = countedIndex()
     const filter = asMember(fixture.catalogue)
@@ -1912,6 +1960,44 @@ describe('the PostgreSQL search index: document lists (ADR-058)', () => {
       since.facets['severity']?.map((c) => [c.value, c.count]) ?? [],
     )
     expect(counted).toEqual({ high: 2, low: 1 })
+  })
+
+  it('lists one collection, or one type of page, and counts only what it holds', async () => {
+    const inBeta = await list({ collectionId: fixture.beta, limit: 50 })
+    expect(inBeta.rows.map((row) => row.title)).toContain('Support escalation')
+    expect(inBeta.rows.map((row) => row.title)).not.toContain('Invoice retries')
+    expect(inBeta.total).toBe(inBeta.rows.length)
+
+    await database.pool.query(
+      `UPDATE document_search SET properties = '{"type": ["guide"]}' WHERE title = 'Untagged page'`,
+    )
+    try {
+      const guides = await list({ type: 'guide', limit: 50 })
+      expect(guides.rows.map((row) => row.title)).toEqual(['Untagged page'])
+      expect(guides.total).toBe(1)
+    } finally {
+      await database.pool.query(
+        `UPDATE document_search SET properties = '{}' WHERE title = 'Untagged page'`,
+      )
+    }
+  })
+
+  it('counts the rows before a page that starts at a cursor, and none before the first', async () => {
+    const one = await list()
+    expect(one.first).toBe(1)
+    const two = await list(one.next === undefined ? {} : { after: one.next })
+    const three = await list(two.next === undefined ? {} : { after: two.next })
+    expect(three.first).toBe(7)
+    const back = await list(three.previous === undefined ? {} : { before: three.previous })
+    expect(back.first).toBe(4)
+    expect(back.previous).toBeDefined()
+    expect(back.next).toBeDefined()
+  })
+
+  it('answers no facets when none are asked for', async () => {
+    const page = await list({ facets: [] })
+    expect(page.facets).toEqual({})
+    expect(page.rows.length).toBeGreaterThan(0)
   })
 
   it('lists nothing for somebody who may read nothing in the workspace', async () => {

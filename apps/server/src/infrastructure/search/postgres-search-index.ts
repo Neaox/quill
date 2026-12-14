@@ -28,6 +28,7 @@ import {
 import { eq, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
+import { requireRow } from '../db/rows.ts'
 import { documentSearch } from '../db/schema.ts'
 import type { DrizzleClient } from '../db/types.ts'
 import { decodeSearchCursor, encodeSearchCursor } from './cursor.ts'
@@ -1135,7 +1136,7 @@ async function listPage(
   const first = ordered[0]
   const last = ordered.at(-1)
 
-  const [{ rows: totals }, ...grouped] = await Promise.all([
+  const [{ rows: totalRows }, ...grouped] = await Promise.all([
     deps.db.execute<{ matched: number; total: number }>(sql`
       SELECT count(*) FILTER (WHERE ${narrowed})::int AS matched, count(*)::int AS total
       FROM ${documentSearch} WHERE ${scope}
@@ -1159,9 +1160,10 @@ async function listPage(
       WHERE ${scope} AND ${narrowed}
         AND (${sortKey} COLLATE "C", ${id} COLLATE "C") ${listDescending ? sql`>` : sql`<`} (${first.sort_key}::text COLLATE "C", ${first.document_id}::text COLLATE "C")
     `)
-    position = Number(rows[0]?.before ?? 0) + 1
+    position = Number(requireRow(rows[0], 'list: count(*) returned no row').before) + 1
   }
 
+  const totals = requireRow(totalRows[0], 'list: count(*) returned no row')
   const hasNext = backwards ? first !== undefined : more
   const hasPrevious = backwards ? more : request.after !== undefined
   return {
@@ -1175,8 +1177,8 @@ async function listPage(
         ),
       ),
     })),
-    matched: Number(totals[0]?.matched ?? 0),
-    total: Number(totals[0]?.total ?? 0),
+    matched: Number(totals.matched),
+    total: Number(totals.total),
     first: first === undefined ? 0 : position,
     ...(last !== undefined && hasNext
       ? { next: encodeListCursor({ key: last.sort_key, id: last.document_id }) }
@@ -1187,7 +1189,10 @@ async function listPage(
     facets: Object.fromEntries(
       request.facets.map((key, at) => [
         key,
-        rankFacetCounts(countsOf(grouped[at]?.rows ?? []), LIST_FACET_LIMIT),
+        rankFacetCounts(
+          countsOf(requireRow(grouped[at], 'list: a facet had no grouping').rows),
+          LIST_FACET_LIMIT,
+        ),
       ]),
     ),
   }
