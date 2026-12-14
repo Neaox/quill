@@ -135,6 +135,7 @@ export function DocumentBody({
     slot.className = 'page-actions'
     return slot
   })
+  const hasActions = pageActions !== undefined
   const mounted = useEffectEvent(() => {
     onMounted?.()
   })
@@ -170,7 +171,9 @@ export function DocumentBody({
     article.replaceChildren(...blocksOf(html, article.ownerDocument))
     addEyebrow(article, eyebrow)
     article.querySelector(':scope > h1')?.after(titleSlot)
-    article.prepend(actionsSlot)
+    // First in the article, where the page's actions are drawn from (`byline.css`); only when
+    // there are some, so a body with none keeps its own first block first.
+    if (hasActions) article.prepend(actionsSlot)
 
     const disposers = [
       enhanceCodeBlocks(article, { languageLabel }),
@@ -225,7 +228,7 @@ export function DocumentBody({
       attached = false
       for (const dispose of [...disposers, ...afterDrawing].toReversed()) dispose()
     }
-  }, [html, eyebrow, enhance, expandImages, titleSlot, actionsSlot])
+  }, [html, eyebrow, enhance, expandImages, titleSlot, actionsSlot, hasActions])
 
   return (
     <div ref={host} className={cx(className)}>

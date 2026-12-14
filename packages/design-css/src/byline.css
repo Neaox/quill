@@ -560,6 +560,14 @@ dl.byline-facts {
   color: var(--color-danger);
 }
 
+/*
+ * The group is the grid's first child and takes no part in the flow's
+ * spacing: the block after it keeps the top edge the group's absence gave it.
+ */
+.layout-grid:has(> .page-actions) > :nth-child(2) {
+  margin-top: 0;
+}
+
 @container grid (min-width: 40rem) {
   .layout-grid:has(> .page-actions) {
     position: relative;
