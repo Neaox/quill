@@ -1606,6 +1606,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 1rem 2.5rem;
+  container: figure-row / inline-size;
 }
 
 .prose .figure-described > figure {
@@ -1616,9 +1617,19 @@
 
 .prose .figure-description {
   flex: 1 1 18rem;
-  max-width: 25rem;
   min-width: 0;
   font-family: var(--font-sans);
+}
+
+/*
+ * Beside the figure the words keep a reading measure; wrapped under it they take the column,
+ * so the Copy button sits at the column's edge and not partway along. The row wraps when the
+ * figure's 32rem, the gap and the description's 18rem no longer fit.
+ */
+@container figure-row (width >= 52.5rem) {
+  .prose .figure-description {
+    max-width: 25rem;
+  }
 }
 
 .prose figure.diagram-figure {

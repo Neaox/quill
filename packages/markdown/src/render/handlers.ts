@@ -526,6 +526,27 @@ export function createHandlers(options: HandlerOptions): Handlers {
       state.wrap(state.all(node), true),
     )
 
+  /**
+   * A drawing on its own line is a figure of its own, and inside a titled figure that is a
+   * figure in a figure: the frame the zoom is drawn on is the figure's own child, so the
+   * drawing's wrapper goes and its title survives only when the directive has no caption.
+   */
+  const unwrapDrawings = (content: ElementContent[], model: Figure): ElementContent[] =>
+    model.title === undefined && model.description === undefined
+      ? content
+      : content.flatMap((child) =>
+          child.type === 'element' &&
+          child.tagName === 'figure' &&
+          child.properties['className'] === undefined
+            ? child.children.filter(
+                (inner) =>
+                  inner.type !== 'element' ||
+                  inner.tagName !== 'figcaption' ||
+                  model.caption.length === 0,
+              )
+            : [child],
+        )
+
   const figureBlock = (state: State, node: ContainerDirective): Element => {
     const model = figureDirective.parse(node)
     // A figure of one table and its caption is a captioned table: the caption
@@ -540,7 +561,7 @@ export function createHandlers(options: HandlerOptions): Handlers {
         captionContent(state, node, model.caption),
       )
     }
-    const subject = state.all({ ...node, children: model.subject })
+    const subject = unwrapDrawings(state.all({ ...node, children: model.subject }), model)
     const caption =
       model.caption.length === 0
         ? []

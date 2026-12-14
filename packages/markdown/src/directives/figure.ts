@@ -29,7 +29,7 @@ export interface Figure {
  * it shows, in plain Markdown. A `[Title]` names it above the drawing, and a nested
  * `:::description` (the figure then takes four colons) says what the drawing says, in a list
  * or paragraphs, kept out of the caption. A figure of paragraphs alone has nothing to
- * caption and is all subject. Outside Quill the wrapper disappears and the
+ * caption and is all subject; an image on a line of its own is a subject, not a paragraph. Outside Quill the wrapper disappears and the
  * caption reads as the prose under the block, which is what it is.
  */
 export const figureDirective: DirectiveDefinition<Figure, ContainerDirective> = {
@@ -39,7 +39,7 @@ export const figureDirective: DirectiveDefinition<Figure, ContainerDirective> = 
   parse(node: ContainerDirective): Figure {
     const described = descriptionOf(node)
     const body = bodyOf(node).filter((child) => child !== described)
-    const split = body.findLastIndex((child) => child.type !== 'paragraph') + 1
+    const split = body.findLastIndex((child) => !isCaptionLine(child)) + 1
     const text = label(node)
     return {
       ...(text === undefined ? {} : { title: text }),
@@ -86,6 +86,14 @@ export const figureDirective: DirectiveDefinition<Figure, ContainerDirective> = 
       ],
     }
   },
+}
+
+/** A paragraph that is not an image on its own line: that is a drawing, the thing captioned. */
+function isCaptionLine(child: DirectiveContent[number]): boolean {
+  return (
+    child.type === 'paragraph' &&
+    !(child.children.length === 1 && child.children[0]?.type === 'image')
+  )
 }
 
 /** The nested `:::description`, when the figure has one. */
