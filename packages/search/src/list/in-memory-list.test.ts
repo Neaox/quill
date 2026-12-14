@@ -65,7 +65,12 @@ async function seeded() {
 describe('listing documents', () => {
   it('lists the type, newest first, with the columns asked for', async () => {
     const page = await (await seeded()).list(request(), FILTER)
-    expect(page.rows.map((row) => row.properties['number']?.[0])).toEqual(['0010', '0009', '0008', '0007'])
+    expect(page.rows.map((row) => row.properties['number']?.[0])).toEqual([
+      '0010',
+      '0009',
+      '0008',
+      '0007',
+    ])
     expect(page.rows[0]?.properties).toEqual({ number: ['0010'], state: ['superseded'] })
     expect(page).toMatchObject({ matched: 10, total: 10, first: 1 })
     expect(page.previous).toBeUndefined()
@@ -75,13 +80,23 @@ describe('listing documents', () => {
     const index = await seeded()
     const one = await index.list(request(), FILTER)
     const two = await index.list(request({ after: one.next }), FILTER)
-    expect(two.rows.map((row) => row.properties['number']?.[0])).toEqual(['0006', '0005', '0004', '0003'])
+    expect(two.rows.map((row) => row.properties['number']?.[0])).toEqual([
+      '0006',
+      '0005',
+      '0004',
+      '0003',
+    ])
     expect(two.first).toBe(5)
     const three = await index.list(request({ after: two.next }), FILTER)
     expect(three.rows).toHaveLength(2)
     expect(three.next).toBeUndefined()
     const back = await index.list(request({ before: three.previous }), FILTER)
-    expect(back.rows.map((row) => row.properties['number']?.[0])).toEqual(['0006', '0005', '0004', '0003'])
+    expect(back.rows.map((row) => row.properties['number']?.[0])).toEqual([
+      '0006',
+      '0005',
+      '0004',
+      '0003',
+    ])
     expect(back.first).toBe(5)
   })
 
@@ -91,11 +106,16 @@ describe('listing documents', () => {
     expect(byText.rows).toHaveLength(1)
     const byTitle = await index.list(request({ text: 'decision 3' }), FILTER)
     expect(byTitle.rows).toHaveLength(1)
-    const proposed = await index.list(request({ where: { state: 'proposed' }, since: { key: 'decided', from: '2026-12-08' } }), FILTER)
+    const proposed = await index.list(
+      request({ where: { state: 'proposed' }, since: { key: 'decided', from: '2026-12-08' } }),
+      FILTER,
+    )
     expect(proposed.rows.map((row) => row.title)).toEqual(['Decision 8'])
     expect(proposed.matched).toBe(1)
     expect(proposed.total).toBe(10)
-    const counts = Object.fromEntries(proposed.facets['state']?.map((c) => [c.value, c.count]) ?? [])
+    const counts = Object.fromEntries(
+      proposed.facets['state']?.map((c) => [c.value, c.count]) ?? [],
+    )
     expect(counts).toEqual({ proposed: 1, superseded: 2 })
     const unfiltered = await index.list(request({ where: { state: 'proposed' } }), FILTER)
     expect(unfiltered.facets['state']?.find((c) => c.value === 'current')?.count).toBe(6)
@@ -121,8 +141,6 @@ describe('listing documents', () => {
     const index = await seeded()
     const other = collectionId('55555555-5555-4555-8555-555555555555')
     expect((await index.list(request({ collectionId: other }), FILTER)).rows).toEqual([])
-    expect(
-      (await index.list(request(), { workspaceIds: [], principalKeys: [] })).rows,
-    ).toEqual([])
+    expect((await index.list(request(), { workspaceIds: [], principalKeys: [] })).rows).toEqual([])
   })
 })

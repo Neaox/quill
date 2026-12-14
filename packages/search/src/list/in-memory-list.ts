@@ -3,10 +3,7 @@ import type { DocumentId } from '@quill/domain'
 import type { IndexableDocument } from '../document/indexable-document.ts'
 import { expandTagPaths, normaliseTag } from '../document/tags.ts'
 import { addCounts, rankFacetCounts } from '../facets/facet-counts.ts'
-import type {
-  DocumentListPage,
-  DocumentListRequest,
-} from '../service/search-index.ts'
+import type { DocumentListPage, DocumentListRequest } from '../service/search-index.ts'
 import { decodeListCursor, encodeListCursor, listSortKey } from './list-order.ts'
 
 /** The most values one facet returns: a list of choices, not an index. */
@@ -23,7 +20,6 @@ function compareKeys(left: readonly [string, string], right: readonly [string, s
   if (left[1] !== right[1]) return left[1] < right[1] ? -1 : 1
   return 0
 }
-
 
 function matches(
   doc: IndexableDocument,
@@ -131,4 +127,3 @@ export function listDocuments(
     facets,
   }
 }
-

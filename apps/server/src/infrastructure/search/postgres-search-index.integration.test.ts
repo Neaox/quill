@@ -1822,11 +1822,11 @@ describe('the PostgreSQL search index: document lists (ADR-058)', () => {
   })
 
   it('never lists, counts or pages past a document the member is denied', async () => {
-    const asMember = await list({ limit: 50 })
-    const asAdmin = await list({ limit: 50 }, ADMIN)
-    expect(asMember.rows.map((row) => row.title)).not.toContain('Secret billing audit')
-    expect(asAdmin.rows.map((row) => row.title)).toContain('Secret billing audit')
-    expect(asAdmin.total).toBe(asMember.total + 1)
+    const memberList = await list({ limit: 50 })
+    const adminList = await list({ limit: 50 }, ADMIN)
+    expect(memberList.rows.map((row) => row.title)).not.toContain('Secret billing audit')
+    expect(adminList.rows.map((row) => row.title)).toContain('Secret billing audit')
+    expect(adminList.total).toBe(memberList.total + 1)
     const high = await list({ where: { severity: 'high' } })
     expect(high.matched).toBe(2)
     expect(high.facets['severity']?.find((c) => c.value === 'high')?.count).toBe(2)

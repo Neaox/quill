@@ -63,6 +63,13 @@ function replaceContent(slot: Element, nodes: readonly Node[]): void {
   }
 }
 
+function listen(type: string, handler: (event: Event) => void, target: EventTarget) {
+  target.addEventListener(type, handler, true)
+  return () => {
+    target.removeEventListener(type, handler, true)
+  }
+}
+
 export function fillDocumentListSlots(
   root: ParentNode,
   options: DocumentListSlotsOptions,
@@ -81,6 +88,7 @@ export function fillDocumentListSlots(
       if (query === undefined) continue
       const owner = slot.ownerDocument
       slot.setAttribute('aria-busy', 'true')
+      slot.setAttribute('data-enhanced', '')
       options
         .load(query, choices, signal)
         .then(({ html }) => {
@@ -153,12 +161,6 @@ export function fillDocumentListSlots(
   }
 
   if (slots.length === 0) return () => undefined
-  const listen = (type: string, handler: (event: Event) => void, target: EventTarget) => {
-    target.addEventListener(type, handler, true)
-    return () => {
-      target.removeEventListener(type, handler, true)
-    }
-  }
   const stops = [
     ...slots.flatMap((slot) => [
       listen('click', onClick, slot),

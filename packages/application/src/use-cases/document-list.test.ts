@@ -37,7 +37,13 @@ function ask(choices = {}, options = OPTIONS) {
 
 describe('listing documents for a block', () => {
   it('hands the index the block, the reader’s choices and the reader’s own filter', async () => {
-    const { list, answer } = ask({ text: '017', state: 'proposed', area: 'docs', decided: '30d', after: 'c' })
+    const { list, answer } = ask({
+      text: '017',
+      state: 'proposed',
+      area: 'docs',
+      decided: '30d',
+      after: 'c',
+    })
     await answer
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -1,6 +1,6 @@
 # ADR-058: Navigation blocks
 
-**Status:** Accepted
+**Status:** Accepted. Amended 14 December 2026: document lists (`::documents`) are built; see "Document lists".
 **Date:** 2026-10-17
 **Related:** ADR-002 (Markdown is canonical), ADR-012 (permissions), ADR-023 (public site), ADR-031 (render caching), ADR-032 (live blocks), ADR-033 (compatibility), ADR-036 (diagrams and reading blocks), ADR-039 (Markdown extensions), ADR-044 (deep links), ADR-046 (dead links), ADR-048 (details and accordions), [connectors idea](../../ideas/work-tracker-and-code-host-connectors.md)
 
@@ -122,6 +122,27 @@ Both are leaf directives, so they round-trip through the existing node byte for 
 
 Every change in the popover is one transaction, so one undo takes it back. The slash menu offers both in a **Navigation** group of their own, after References ("Table of contents", aliases `toc` and `contents`; "Child pages", aliases `children` and `subpages`), contributed through the registry.
 
+## Document lists
+
+`::documents` is the third block and the first to read other documents' front matter. It is a leaf directive and a slot like `::children`, with the same cache and permission rules, and the decision log of the table above is `::documents[Decisions]{type=decision columns=number,title,area,state,decided sort=-decided limit=12 noun=decision filters}`.
+
+```markdown
+::documents[Decisions]{type=decision columns=number,title,area,state,decided sort=-decided limit=12 noun=decision filters}
+```
+
+- **`type`, `tag`** choose the documents: the front matter's `type`, and a tag with the tags beneath it. Neither given lists every published page in the workspace.
+- **`columns`** are `title` and `updated` (the page's own) or front-matter keys. `number` is monospaced, `state` is a chip, `area` a tag-like chip, and `decided`, `updated` and any key holding a date read "Wed 9 Dec 2026 · 4 days ago". A row whose `state` is `superseded` and which has a `replacedBy` value shows "Replaced by" that number under its title.
+- **`sort`** is a column's key, `-` first for the highest first; the default is `-updated`. **`limit`** is rows to a page, 1 to 50, default 12. **`noun`** is what one row is called ("decision"): it names the title column and the summary.
+- **`filters`** offers the filter bar (a text box over title and number, state tabs with counts, an area select, a decided-time select, Clear filters), sortable `number`, `title`, `updated` and `decided` headings, and "Showing 5 to 8 of 163 / Previous / Next". Without it the block is a plain table of its first page.
+
+**The reader's choices are in the page's address**, not in the document: `?q=&state=&area=&decided=&sort=&after=&before=`. A filtered table is a link, a form `GET` and links do all of it with no script (the public site), and the application only makes it quicker (it changes the address and asks the server again). Values that are not well formed are ignored. Two filterable blocks on one page share the address's choices.
+
+**It is a slot.** The body carries `documents?columns=…&sort=…&limit=…[&type=][&tag=][&noun=][&filters]` and the page fills it: in the application from `GET /api/documents/:id/document-list`, on the public site while the page is assembled, at the site's own addresses and over its own collection. A page that holds a list depends on the address, so the public site does not cache it.
+
+**It reuses the search index rather than a second query path.** `SearchIndex.list` reads `document_search` (the declared properties' own storage, ADR-010) under the same `VisibilityFilter`, applied inside the statement: a title, a total or a state count never names a document the reader may not open. Pages are keyset, ordered by the column's text with all-digit values padded so numbers order as numbers, then by document id; a cursor is the last row's key and id. The counts on the state tabs and in the area select are each over the list narrowed by everything but their own filter. Index version 5 holds the front matter's `type` as a property, so a page indexed before needs `quill reindex` or its next publish to be listed by type; values are folded to lower case, so an area is shown capitalised and not as written.
+
+**Not yet.** The signed-in preview (`/preview/d/…`) keeps the fallback line. A column of tags or people, a decided range other than the four periods, and a block that lists across workspaces are not built.
+
 ## Alternatives considered
 
 - **Rendering the children list into the cached body.** Rejected: the body would then depend on other documents and on the reader, which breaks ADR-031 and would show one reader's private pages to another.
@@ -140,7 +161,7 @@ Every change in the popover is one transaction, so one undo takes it back. The s
 
 1. This ADR; `::toc` and `::children` in the renderer, sanitiser grant, corpus and editor; the children query, its cache and its events; the contents spy shared with the rail; specimens and the reading tour. **(Done, 17 October 2026.)**
 2. **Excerpt and include**, the next most asked for: `:::excerpt` marks the part of a page that stands for it (and becomes the page's summary when present), and `::include{doc=<id>}` or `::include{doc=<id> part=excerpt}` shows another page, or its excerpt, in place. A slot, permission-checked per reader, with the source page's title as its caption and a link to it; an include of an include is drawn one level deep only.
-3. **Document lists**: `::documents{tag=runbook sort=updated limit=10}` is Content by label and Recently updated; `columns=owner,status,review` makes it the Page properties report, reading front matter, which is where Quill's page properties already live. `type=decision` makes it the decision log. A slot, invalidated by the same events as `::children`.
+3. **Document lists** **(Done for `type`, `tag`, `columns`, `sort`, `limit`, `noun` and `filters`, 14 December 2026; see "Document lists" below)**: `::documents{tag=runbook sort=updated limit=10}` is Content by label and Recently updated; `columns=owner,status,review` makes it the Page properties report, reading front matter, which is where Quill's page properties already live. `type=decision` makes it the decision log. A slot, invalidated by the same events as `::children`.
 4. **Date** (`:date[…]`) and **mention** (`:mention[…]{id=…}`), the latter with comments in M4.
 5. **Task report**, once task items carry an owner and a due date.
 6. **Jira and other trackers**, as live blocks from the connectors (ADR-032).

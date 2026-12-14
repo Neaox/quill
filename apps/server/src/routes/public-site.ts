@@ -396,8 +396,8 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
           collectionId: site.collection.id as CollectionId,
           filter: visibilityFilter([site.collection.workspaceId], [PUBLIC_PRINCIPAL]),
           hrefOf: (id) => {
-            const path = site.pathById.get(id)
-            return path === undefined ? undefined : publicPageHref(site.siteSlug, path)
+            const listedPath = site.pathById.get(id)
+            return listedPath === undefined ? undefined : publicPageHref(site.siteSlug, listedPath)
           },
         })
       : filled
