@@ -61,6 +61,20 @@ export function installBrowserShims(): void {
   defineMissing(Element.prototype, 'scrollTo', () => {})
   defineMissing(document, 'elementFromPoint', () => null)
 
+  /*
+   * jsdom *defines* these two but reports every call as unimplemented: a run
+   * printed some 1,200 such lines, which buried the warnings that mean
+   * something. Replaced with exactly what jsdom then does, minus the report:
+   * no canvas context (the diagram and animation code already handles none),
+   * and a window that does not scroll. Not `defineMissing`, since they exist.
+   */
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    value: () => null,
+    writable: true,
+    configurable: true,
+  })
+  Object.defineProperty(window, 'scrollTo', { value: () => {}, writable: true, configurable: true })
+
   for (const name of ['hasPointerCapture', 'setPointerCapture', 'releasePointerCapture']) {
     defineMissing(Element.prototype, name, () => false)
   }
