@@ -1,5 +1,6 @@
 import {
   childPagesSlots,
+  documentListSlots,
   compareDocuments,
   compareLines,
   compareProperties,
@@ -203,7 +204,7 @@ export function createDocumentFormat(options: DocumentFormatOptions = {}): Docum
         // The slots a page fills as it is assembled (ADR-032): today the
         // child pages lists (ADR-058). The live-block registry adds its own
         // types in M5.
-        slots: childPagesSlots(ast),
+        slots: [...childPagesSlots(ast), ...documentListSlots(ast)],
         incompleteRequiredSections: incompleteRequiredSections(
           markdown,
           readStrings(frontMatter[REQUIRED_SECTIONS]),

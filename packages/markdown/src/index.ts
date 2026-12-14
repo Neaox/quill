@@ -304,3 +304,4 @@ export { mergeMarkdown } from './merge/merge-markdown.ts'
 
 // Navigation blocks: a table of contents, and the pages under this one (ADR-058)
 export * from './navigation/index.ts'
+export * from './documents/index.ts'
