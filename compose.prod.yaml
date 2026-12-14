@@ -1,0 +1,66 @@
+# A reference deployment: Quill and its PostgreSQL on one host. The runbook is
+# docs/operations/container.md, and backups are docs/operations/backup.md.
+#
+#   cp quill.env.example quill.env   # then edit it
+#   export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+#   export COMPOSE_FILE=compose.prod.yaml
+#   docker compose up -d
+#
+# docker-compose.yml, beside this file, is the development stack and holds
+# throwaway credentials; this one holds none. It is not named compose.yaml,
+# which Compose would pick over the development file. It needs an SMTP relay, which
+# `quill.env` names, and a reverse proxy in front for TLS (`APP_URL` and
+# `TRUST_PROXY` describe it).
+
+x-quill: &quill
+  image: quill
+  build: .
+  env_file: quill.env
+  environment:
+    DATABASE_URL: postgres://quill:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/quill
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: quill
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: quill
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U quill -d quill']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  quill:
+    <<: *quill
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '${QUILL_PORT:-3000}:3000'
+    volumes:
+      - quill-data:/data
+
+  # Not started by `up`. Run a backup or a restore with the server's own
+  # configuration, for example:
+  #   docker compose run --rm tools apps/server/src/scripts/backup/backup-cli.ts /backups
+  # `BACKUP_DIR` must be writable by uid 1000, the user the image runs as.
+  tools:
+    <<: *quill
+    profiles: [tools]
+    entrypoint: ['node']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - quill-data:/data
+      - ${BACKUP_DIR:-./backups}:/backups
+
+volumes:
+  postgres-data:
+  quill-data:

@@ -1,6 +1,6 @@
 # Running Quill from the container image
 
-One image holds the server and the built web app (`quill-plan.md` §25). It needs PostgreSQL and an SMTP relay; S3-compatible storage is optional. Backup, restore, the Helm chart and the upgrade guide are still M4 work: until they land, back up the database and the `/data` volume together, with the server stopped.
+One image holds the server and the built web app (`quill-plan.md` §25). It needs PostgreSQL and an SMTP relay; S3-compatible storage is optional. Backup and restore are in [backup.md](backup.md); the Helm chart and the upgrade guide are still M4 work.
 
 ## Build
 
@@ -14,7 +14,7 @@ The server runs its TypeScript sources directly, as it does in development, so t
 - their production dependencies, installed fresh rather than pruned, so no build tool, test runner or type checker is left behind, with type declarations, source maps and Markdown removed;
 - the web app's built files only: React, the editor and the diagram libraries are in its bundle and are never installed;
 - the migrations and their journal, without drizzle-kit's schema snapshots;
-- Alpine with Node's binary copied in, plus git for repository sources, and no npm, yarn or corepack.
+- Alpine with Node's binary copied in, plus git (2.49 or later, which the build checks) for repository sources and backups, `pg_dump` and `pg_restore` for backups, and no npm, yarn or corepack.
 
 The image is about 390 MB: Node is over a third of it, the application about a third, git and its libraries most of the rest. Node's binary is linked against the Alpine it was built on, so the Dockerfile names both images from one `ALPINE_VERSION`: the build stages use the Node image's `alpine<release>` tag and the runtime uses `alpine:<release>`. To move to a new Node or Alpine release, change `NODE_VERSION` or `ALPINE_VERSION`; a Node image not yet published for that Alpine fails the build rather than mismatching.
 
@@ -49,6 +49,19 @@ A deployment must set at least these; under `NODE_ENV=production` the server ref
 Everything else is in `.env.example` and `apps/server/README.md`.
 
 `/healthz` answers while the process runs; `/readyz` once it can serve. The image's health check reads `/readyz`.
+
+## Compose
+
+`compose.prod.yaml` is a reference deployment of Quill and PostgreSQL 17 on one host. It has no credentials of its own:
+
+```sh
+cp quill.env.example quill.env    # edit it: APP_URL, QUILL_MASTER_KEY, the SMTP relay
+export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+export COMPOSE_FILE=compose.prod.yaml    # or pass -f to every command; the default file is the development stack
+docker compose up -d
+```
+
+`POSTGRES_PASSWORD` must be set on every `docker compose` command that touches the stack, so keep it in the environment of whoever runs them. The data lives in the `postgres-data` and `quill-data` volumes. Put a reverse proxy in front for TLS; set `APP_URL` to its address and `TRUST_PROXY` to the number of proxies. `tools` is a profile that runs one command with the server's configuration: backups and the secrets command below.
 
 ## A workforce instance behind single sign-on
 
