@@ -3,6 +3,8 @@ import { documentListSlotKey, documentsDirective, parseDocumentListSlotKey } fro
 import { parseDocument } from '@quill/markdown'
 import type { DocumentId } from '@quill/domain'
 
+import { fillDocumentLists } from '../document-lists/fill.ts'
+import { visibilityFilter } from '@quill/search'
 import { createServerHarness } from '../test-support/harness.ts'
 import type { ServerHarness } from '../test-support/harness.ts'
 import { seedTenancy } from '../test-support/tenancy-fixture.ts'
@@ -225,5 +227,44 @@ describe('on the public site', () => {
     expect(proposed.body).toContain('1 of 4 decisions match.')
     expect((await page()).body).toContain('Showing 1 to 2 of 4')
     expect((await page('?state=nonsense&after=%00')).statusCode).toBe(200)
+  })
+})
+
+describe('a page assembled on the server', () => {
+  const asked = async (pathById: ReadonlyMap<DocumentId, string>, html?: string) => {
+    const rendered = await harness.app.inject({
+      method: 'GET',
+      url: `/api/documents/${host}/rendered`,
+      cookies: editor,
+    })
+    return await fillDocumentLists(harness.deps, {
+      html: html ?? rendered.json<{ html: string }>().html,
+      viewer: {},
+      workspaceId: tenancy.workspaceId,
+      filter: visibilityFilter([tenancy.workspaceId], [{ kind: 'user', userId: tenancy.editor }]),
+      pathById,
+      hrefOfPath: (path) => `/site/${path}`,
+    })
+  }
+
+  it('links each listed page at the address the surface gives it', async () => {
+    const named = await harness.deps.uow.repos.documents.listByCollection(tenancy.collectionId)
+    const paths = new Map(named.map((row) => [row.id, `page-${row.id}`] as const))
+    expect(await asked(paths)).toContain('/site/page-')
+  })
+
+  it('leaves out a page the surface has no address for, rather than guessing one', async () => {
+    const named = await harness.deps.uow.repos.documents.listByCollection(tenancy.collectionId)
+    const paths = new Map(named.map((row) => [row.id, `page-${row.id}`] as const))
+    const withheld = named.find((row) => row.title === 'D0177')
+    if (withheld === undefined) throw new Error('fixture page missing')
+    paths.delete(withheld.id)
+    const html = await asked(paths)
+    expect(html).toContain('D0176')
+    expect(html).not.toContain('D0177')
+  })
+
+  it('hands a body with no list back as it came', async () => {
+    expect(await asked(new Map(), '<p>No lists here.</p>')).toBe('<p>No lists here.</p>')
   })
 })

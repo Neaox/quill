@@ -1063,7 +1063,6 @@ async function listPage(
     { filter, currentWorkspaceId: request.workspaceId, from: 0 },
     undefined,
   )
-  if (!batch.workspaceIds.includes(request.workspaceId)) return empty
 
   const scope = andAll([
     ...visibilityPredicates(batch.visible, batch.workspaceIds),

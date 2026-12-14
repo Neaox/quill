@@ -254,6 +254,31 @@ describe('the pages that share its tags', () => {
     expect(((await relations(hub, editor)).json() as Relations).related).toHaveLength(5)
   })
 
+  it('leaves out a tag that names nothing, and offers what the others share', async () => {
+    const odd = await publish('Page with an empty tag', 'Body.', ['/', 'oddities'])
+    await publish('Page sharing the real tag', 'Body.', ['oddities'])
+    const body = (await relations(odd, editor)).json() as Relations
+    expect(titles(body.related)).toEqual(['Page sharing the real tag'])
+  })
+
+  it('has nothing to offer a page that only has an empty tag', async () => {
+    const empty = await publish('Page with only an empty tag', 'Body.', ['/'])
+    expect(((await relations(empty, editor)).json() as Relations).related).toEqual([])
+  })
+
+  it('has nothing to offer a page that was never published', async () => {
+    const created = await harness.app.inject({
+      method: 'POST',
+      url: `/api/workspaces/${tenancy.workspaceId}/documents`,
+      cookies: editor,
+      payload: { collectionId: tenancy.collectionId, title: 'Draft only' },
+    })
+    const draftOnly = created.json().document.id as DocumentId
+    const response = await relations(draftOnly, editor)
+    expect(response.statusCode).toBe(200)
+    expect((response.json() as Relations).related).toEqual([])
+  })
+
   it('has nothing to offer a page with no tags', async () => {
     const untagged = await publish('Untagged page', 'Body.')
     expect(((await relations(untagged, editor)).json() as Relations).related).toEqual([])

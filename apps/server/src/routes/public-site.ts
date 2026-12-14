@@ -427,19 +427,15 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
     // cached. They list the site's own collection to the public and nobody
     // else, at the site's own addresses.
     const hasLists = documentListQueries(filled).length > 0
-    const listed = hasLists
-      ? await fillDocumentLists(deps, {
-          html: filled,
-          viewer: parseDocumentListViewer(new URL(request.url, 'http://site.invalid').searchParams),
-          workspaceId: site.collection.workspaceId,
-          collectionId: site.collection.id as CollectionId,
-          filter: visibilityFilter([site.collection.workspaceId], [PUBLIC_PRINCIPAL]),
-          hrefOf: (id) => {
-            const listedPath = site.pathById.get(id)
-            return listedPath === undefined ? undefined : publicPageHref(site.siteSlug, listedPath)
-          },
-        })
-      : filled
+    const listed = await fillDocumentLists(deps, {
+      html: filled,
+      viewer: parseDocumentListViewer(new URL(request.url, 'http://site.invalid').searchParams),
+      workspaceId: site.collection.workspaceId,
+      collectionId: site.collection.id as CollectionId,
+      filter: visibilityFilter([site.collection.workspaceId], [PUBLIC_PRINCIPAL]),
+      pathById: site.pathById,
+      hrefOfPath: (listedPath) => publicPageHref(site.siteSlug, listedPath),
+    })
     // Links to other documents (`/d/<id>`, ADR-035) go to their address on
     // this site when they are on it, and are reduced to their words when
     // they are not: a stranger is never handed the id, workspace or title of

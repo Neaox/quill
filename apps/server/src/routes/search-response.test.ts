@@ -166,6 +166,13 @@ describe('a search response', () => {
       })
     })
 
+    it('points nowhere when the page was retired without a successor', () => {
+      expect(found({ lifecycle: 'deprecated', supersededOn: '2026-12-02' })).toEqual({
+        supersededOn: '2026-12-02',
+        replacement: null,
+      })
+    })
+
     it('is said of no other lifecycle', () => {
       expect(found({ lifecycle: 'verified' })).toBeNull()
       expect(found({ lifecycle: 'in-review' })).toBeNull()

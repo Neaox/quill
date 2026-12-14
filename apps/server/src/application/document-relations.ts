@@ -146,6 +146,8 @@ async function relatedPages(
   )
   return ranked.flatMap(([id]) => {
     const found = readable.get(id)
+    /* v8 ignore next -- the search already left out every page this reader may not open, and the
+       authorizer answers the same question from the same grants, so the two cannot disagree. */
     return found === undefined ? [] : [{ documentId: id, ...found }]
   })
 }

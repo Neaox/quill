@@ -14,7 +14,15 @@ export interface DocumentListScope {
   readonly hrefOf: (id: DocumentId) => string | undefined
 }
 
-export interface FillDocumentListsInput extends DocumentListScope {
+export interface FillDocumentListsInput extends Omit<DocumentListScope, 'hrefOf'> {
+  /**
+   * Where each page of the surface lives, as read when the request began. A
+   * document that arrived since is not in it, and is left out of the list
+   * rather than linked to an address the page was not drawn with.
+   */
+  readonly pathById: ReadonlyMap<DocumentId, string>
+  /** The address a path has on this surface. */
+  readonly hrefOfPath: (path: string) => string
   /** The cached body (ADR-031), with its slots. */
   readonly html: string
   readonly viewer: DocumentListViewer
@@ -79,8 +87,15 @@ export async function fillDocumentLists(
 ): Promise<string> {
   const queries = documentListQueries(input.html)
   if (queries.length === 0) return input.html
+  const scope: DocumentListScope = {
+    ...input,
+    hrefOf: (id) => {
+      const path = input.pathById.get(id)
+      return path === undefined ? undefined : input.hrefOfPath(path)
+    },
+  }
   const listed = await Promise.all(
-    queries.map((query) => documentListing(deps, input, query, input.viewer)),
+    queries.map((query) => documentListing(deps, scope, query, input.viewer)),
   )
   const answers = new Map(queries.map((query, at) => [documentListSlotKey(query), listed[at]]))
   return fillDocumentListSlots(
