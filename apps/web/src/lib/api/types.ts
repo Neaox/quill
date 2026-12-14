@@ -230,6 +230,9 @@ export type RenderedDocument = GetBody<'/api/documents/{id}/rendered'>
 /** `GET /documents/:id/children`: what fills a child pages slot, for this reader (ADR-058). */
 export type ChildPagesList = GetBody<'/api/documents/{id}/children'>
 
+/** `GET /documents/:id/document-list`: what fills a document list slot, for this reader (ADR-058). */
+export type DocumentList = GetBody<'/api/documents/{id}/document-list'>
+
 /** `GET /documents/:id/envelope`: everything that is a property of now, not of the revision. */
 export type DocumentEnvelope = GetBody<'/api/documents/{id}/envelope'>
 

@@ -15,6 +15,7 @@ import {
 import {
   ApiError,
   useChildPagesOf,
+  useDocumentListsOf,
   useDocumentLinksLoader,
   useRenderedDocument,
 } from '../../lib/api/index.ts'
@@ -122,6 +123,7 @@ function PublishedBody({
   const rendered = useRenderedDocument(documentId, revision)
   const styles = documentReaderStyles()
   const childPages = useChildPagesOf(documentId)
+  const documentLists = useDocumentListsOf(documentId)
   // A link in the body to another document moves within the app (ADR-035).
   const followLink = useFollowLink()
   const loadLinks = useDocumentLinksLoader()
@@ -237,6 +239,7 @@ function PublishedBody({
         label={title}
         eyebrow={eyebrow}
         loadChildPages={childPages}
+        loadDocumentLists={documentLists}
         onCreateChildPage={canCreateChild ? createChildPage : undefined}
         afterTitle={bodyHasTitle ? byline : undefined}
         onFollowLink={followLink}
