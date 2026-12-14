@@ -4,6 +4,7 @@ import type { DocumentId } from '@quill/domain'
 import type { IndexableDocument, IndexableHeading } from '../document/indexable-document.ts'
 import { expandTagPaths, normaliseTag } from '../document/tags.ts'
 import { addCounts, rankFacetCounts } from '../facets/facet-counts.ts'
+import { listDocuments } from '../list/in-memory-list.ts'
 import { parsePropertyFilter } from '../query/property-filter.ts'
 import type { FilterClause, PhraseClause, SearchQuery, TermClause } from '../query/query.ts'
 import {
@@ -131,6 +132,16 @@ export function createInMemorySearchIndex(
           matchesQuery(doc, query, people),
       )
       return countFacets(matching, facetOptions)
+    },
+
+    async list(request, filter) {
+      const workspaces = new Set(filter.workspaceIds)
+      return listDocuments(
+        [...documents.values()].filter(
+          (doc) => workspaces.has(doc.workspaceId) && isVisible(doc.documentId, grants, filter),
+        ),
+        request,
+      )
     },
 
     async search(query, filter, profile, queryOptions) {

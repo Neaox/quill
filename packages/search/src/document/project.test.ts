@@ -60,8 +60,8 @@ describe('projectIndexableDocument: who has published', () => {
     ])
   })
 
-  it('writes version 3 of the document', () => {
-    expect(project().version).toBe(4)
+  it('writes version 5 of the document', () => {
+    expect(project().version).toBe(5)
   })
 })
 
@@ -249,7 +249,7 @@ describe('projectIndexableDocument', () => {
       frontMatter: MINIMAL_FRONT_MATTER,
       ast,
     })
-    expect(result.version).toBe(4)
+    expect(result.version).toBe(5)
     expect(result.documentId).toBe(DOCUMENT_ID)
     expect(result.workspaceId).toBe(WORKSPACE_ID)
     expect(result.collectionId).toBe(COLLECTION_ID)

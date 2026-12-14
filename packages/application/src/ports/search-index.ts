@@ -205,7 +205,17 @@ export interface IndexableDocumentV4 extends Omit<IndexableDocumentV3, 'version'
   readonly aliases: readonly string[]
 }
 
-export type IndexableDocument = IndexableDocumentV4
+/**
+ * Version 5 indexes the front matter's `type` as a property (`prop:type=decision`),
+ * which `::documents{type=…}` lists by (ADR-058). The shape is version 4's; a row
+ * indexed before carries no `type` until it is next published or `quill reindex`
+ * runs.
+ */
+export interface IndexableDocumentV5 extends Omit<IndexableDocumentV4, 'version'> {
+  readonly version: 5
+}
+
+export type IndexableDocument = IndexableDocumentV5
 
 // ---------------------------------------------------------------------------
 // Ranking, as data
@@ -392,6 +402,65 @@ export interface SearchIndex {
   ): Promise<SearchHits>
   suggest(request: SuggestionRequest, filter: VisibilityFilter): Promise<readonly string[]>
   facets(query: SearchQuery, filter: VisibilityFilter, options: FacetsOptions): Promise<FacetCounts>
+  list(request: DocumentListRequest, filter: VisibilityFilter): Promise<DocumentListPage>
+}
+
+/**
+ * A page of documents ordered by what their front matter says, for `::documents`
+ * (ADR-058): the same index and the same visibility filter as a search, but
+ * ordered by a column and paged by keyset, because a list is read in order and
+ * not by relevance.
+ *
+ * It lists one workspace, and may be narrowed to one collection (a public site
+ * is one). The `filter` is applied inside the query, as for a search: a document
+ * the caller may not read is never listed, counted or paged past, so neither a
+ * title nor a total can name it.
+ */
+export interface DocumentListRequest {
+  readonly workspaceId: WorkspaceId
+  readonly collectionId?: CollectionId
+  /** The front matter's `type`, folded (version 5 of the index). */
+  readonly type?: string
+  /** A tag; the tags beneath it match too. */
+  readonly tag?: string
+  /** A word of the title, or of the start of one of `textProperties`. */
+  readonly text?: string
+  readonly textProperties: readonly string[]
+  /** Each front-matter key held to one value, both folded. */
+  readonly where: Readonly<Record<string, string>>
+  /** A date key at or after a day, `YYYY-MM-DD`. */
+  readonly since?: { readonly key: string; readonly from: string }
+  /** `title`, `updated`, or a front-matter key. */
+  readonly sort: { readonly key: string; readonly descending: boolean }
+  /** The front-matter keys each row carries. */
+  readonly columns: readonly string[]
+  /** Property keys to count, each over the list narrowed by everything but its own filter. */
+  readonly facets: readonly string[]
+  readonly limit: number
+  /** What a page's `next` or `previous` said; never both. */
+  readonly after?: string
+  readonly before?: string
+}
+
+export interface DocumentListRow {
+  readonly documentId: DocumentId
+  readonly title: string
+  readonly updatedAt: Date
+  /** Only the keys asked for in `columns`. */
+  readonly properties: Readonly<Record<string, readonly string[]>>
+}
+
+export interface DocumentListPage {
+  readonly rows: readonly DocumentListRow[]
+  /** How many documents the request's narrowing matches. */
+  readonly matched: number
+  /** How many the type, tag and collection match before any narrowing by the reader. */
+  readonly total: number
+  /** The position of the first row, from 1; 0 for none. */
+  readonly first: number
+  readonly next?: string
+  readonly previous?: string
+  readonly facets: Readonly<Record<string, readonly FacetCount[]>>
 }
 
 /** The facets a search can count (ADR-010, amendment of 2026-10-17). */

@@ -10,7 +10,7 @@ const UPDATED_AT = new Date('2026-01-01T00:00:00.000Z')
 const INDEXED_AT = new Date('2026-02-01T00:00:00.000Z')
 
 const INDEXABLE: IndexableDocument = {
-  version: 4,
+  version: 5,
   documentId: DOCUMENT,
   revision: REVISION,
   workspaceId: workspaceId('22222222-2222-4222-8222-222222222222'),

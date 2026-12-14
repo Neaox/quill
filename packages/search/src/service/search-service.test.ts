@@ -19,7 +19,7 @@ const REVISION = revisionId('a'.repeat(40))
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: DOCUMENT_ID,
     revision: REVISION,
     workspaceId: WORKSPACE_A,
@@ -122,6 +122,7 @@ describe('createSearchService', () => {
       search,
       suggest: vi.fn<SearchIndex['suggest']>(),
       facets: vi.fn<SearchIndex['facets']>(),
+      list: vi.fn<SearchIndex['list']>(),
     }
     const service = createSearchService(index)
 
@@ -145,6 +146,7 @@ describe('createSearchService', () => {
       search,
       suggest: vi.fn<SearchIndex['suggest']>(),
       facets: vi.fn<SearchIndex['facets']>(),
+      list: vi.fn<SearchIndex['list']>(),
     }
     const profile = { ...DEFAULT_RANKING_PROFILE, exactPhraseBoost: 5 }
     const service = createSearchService(index, profile)
@@ -176,6 +178,7 @@ describe('createSearchService', () => {
       search,
       suggest: vi.fn<SearchIndex['suggest']>(),
       facets: vi.fn<SearchIndex['facets']>(),
+      list: vi.fn<SearchIndex['list']>(),
     }
     const service = createSearchService(index)
 

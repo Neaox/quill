@@ -494,7 +494,7 @@ function toIndexable(
   collectionId: CollectionId,
 ): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: seedDocument.id,
     revision: REVISION,
     workspaceId,
