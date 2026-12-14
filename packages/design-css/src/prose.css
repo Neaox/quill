@@ -1785,7 +1785,7 @@
   padding-inline-start: 1.25rem;
 }
 
-.prose .figure-description-body li + li {
+.prose .figure-description-body li:not(:first-child) {
   margin-top: 0.625rem;
 }
 
