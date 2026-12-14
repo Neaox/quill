@@ -3,6 +3,7 @@ import { tv, type ListboxGroup } from '@quill/ui'
 import { useSearchSuggestions, type SearchSuggestionField } from '../../lib/api/index.ts'
 import {
   FILTERS,
+  acceptFilterName,
   acceptPropertyValue,
   acceptSuggestion,
   declaredToken,
@@ -10,7 +11,7 @@ import {
   tokenAt,
   type DeclaredProperty,
   type Edit,
-  type FilterDescription,
+  type KeySuggestion,
   type QueryToken,
 } from './search-filters.ts'
 import { useDebouncedValue } from './use-debounced-value.ts'
@@ -41,7 +42,7 @@ export const typeaheadStyles = tv({
 })
 
 /** What a filter is called in the list, and what it finds: "team: Anyone in a group or unit". */
-function FilterDetail({ filter }: { readonly filter: FilterDescription }) {
+function FilterDetail({ filter }: { readonly filter: KeySuggestion }) {
   const styles = typeaheadStyles()
   return (
     <span>
@@ -199,7 +200,7 @@ export function useFilterTypeahead({
     }
   }
 
-  const begun = isBareWord(token) ? keySuggestions(token.value) : []
+  const begun = isBareWord(token) ? keySuggestions(token.value, properties) : []
   if (begun.length === 0) return NOTHING
   return {
     groups: [
@@ -219,7 +220,7 @@ export function useFilterTypeahead({
     keepsOpen: (optionId) => optionId.startsWith(FILTER_OPTION),
     accept: (optionId) => {
       const chosen = begun.find((candidate) => `${FILTER_OPTION}${candidate.key}` === optionId)
-      return chosen === undefined ? undefined : acceptSuggestion(text, token, chosen.key, null)
+      return chosen === undefined ? undefined : acceptFilterName(text, token, chosen.key)
     },
   }
 }
