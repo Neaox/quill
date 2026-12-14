@@ -33,6 +33,13 @@ beforeEach(() => {
 })
 
 describe('ensureGroupGrants', () => {
+  it('does nothing when no group is named', async () => {
+    await makeGroup('00000000-0000-4000-8000-0000000000a1', 'Staff')
+
+    expect(await ensureGroupGrants(deps(), new Map())).toEqual({ granted: [], unmatched: [] })
+    expect(await instanceGrants()).toEqual([])
+  })
+
   it('gives a group its role over the instance', async () => {
     await makeGroup('00000000-0000-4000-8000-0000000000a1', 'Staff')
 
