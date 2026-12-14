@@ -135,7 +135,6 @@ function PublishedBody({
   const documentLists = useMemo(() => ({ client, documentId }), [client, documentId])
   // A link in the body to another document moves within the app (ADR-035).
   const followLink = useFollowLink()
-  const client = useApiClient()
   const loadLinks = useDocumentLinksLoader()
   const [creatingChild, setCreatingChild] = useState(false)
   const createChildPage = useCallback(() => {
