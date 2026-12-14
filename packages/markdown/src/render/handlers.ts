@@ -193,6 +193,28 @@ export interface HandlerOptions {
   readonly outline: () => readonly OutlineEntry[]
 }
 
+/**
+ * A drawing on its own line is a figure of its own, and inside a titled figure that is a
+ * figure in a figure: the frame the zoom is drawn on is the figure's own child, so the
+ * drawing's wrapper goes and its title survives only when the directive has no caption.
+ */
+function unwrapDrawings(content: ElementContent[], model: Figure): ElementContent[] {
+  return model.title === undefined && model.description === undefined
+    ? content
+    : content.flatMap((child) =>
+        child.type === 'element' &&
+        child.tagName === 'figure' &&
+        child.properties['className'] === undefined
+          ? child.children.filter(
+              (inner) =>
+                inner.type !== 'element' ||
+                inner.tagName !== 'figcaption' ||
+                model.caption.length === 0,
+            )
+          : [child],
+      )
+}
+
 function element(tagName: string, properties: Properties, children: ElementContent[]): Element {
   return { type: 'element', tagName, properties, children }
 }
@@ -525,27 +547,6 @@ export function createHandlers(options: HandlerOptions): Handlers {
       { className: [name], 'aria-label': label },
       state.wrap(state.all(node), true),
     )
-
-  /**
-   * A drawing on its own line is a figure of its own, and inside a titled figure that is a
-   * figure in a figure: the frame the zoom is drawn on is the figure's own child, so the
-   * drawing's wrapper goes and its title survives only when the directive has no caption.
-   */
-  const unwrapDrawings = (content: ElementContent[], model: Figure): ElementContent[] =>
-    model.title === undefined && model.description === undefined
-      ? content
-      : content.flatMap((child) =>
-          child.type === 'element' &&
-          child.tagName === 'figure' &&
-          child.properties['className'] === undefined
-            ? child.children.filter(
-                (inner) =>
-                  inner.type !== 'element' ||
-                  inner.tagName !== 'figcaption' ||
-                  model.caption.length === 0,
-              )
-            : [child],
-        )
 
   const figureBlock = (state: State, node: ContainerDirective): Element => {
     const model = figureDirective.parse(node)
