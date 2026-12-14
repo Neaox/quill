@@ -531,7 +531,7 @@ function pager(
     ]),
     link('Previous', listing.previous, 'before'),
     link(
-      `Next ${String(Math.min(query.limit, Math.max(remaining, 0)) || query.limit)}`,
+      listing.next === undefined ? 'Next' : `Next ${String(Math.min(query.limit, remaining))}`,
       listing.next,
       'after',
     ),
