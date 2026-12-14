@@ -72,6 +72,12 @@ Collection   [+ Runbooks 9] [+ Release notes 2]
 
 **Deliberately not there.** A facet for people (it would count every contributor by name, which is a directory by another route, and `by:` and `team:` already have typeahead); a per-facet "more" (eight values each is the server's cap, and a long tail is what typing a filter is for); counts broken down by workspace (the groups below already say where results are); and facets in the palette.
 
+## Archived pages, and pages that no longer apply
+
+- **Archived pages are left out.** They no longer describe how {brand} works, so a search that did not ask for them does not find them. The results page says how many were left out and offers them: "3 archived pages not shown. Show them" (singular: "1 archived page not shown. Show it"). The button adds `archived:include` to the query, as a person would type it, and the query then carries an "Archived: include" chip that removes it. When nothing else matched, the same line stands over the empty state. Nothing is said when none were left out, and the palette leaves archived pages out without a line (it is for finding one document).
+- **A page that no longer applies is marked where it is found.** A hit for a deprecated page carries a "Deprecated" chip and one line in the superseded banner's words: "No longer applies. Superseded on Wed 2 Dec 2026 by “Title”." The day is left out when the page gives none; the replacement is named only when the reader may open it, and otherwise the line says "No longer applies." The line is text, not a link, because the hit is already one.
+- **Kind and audience are refinements without being declared.** Beside Tag, Status and Collection the page counts Audience and Kind (the front matter `audience` and `type`), and `type:decision` and `audience:internal` are read as filters. An organisation or workspace declaration of either name takes over its label and whether it is counted.
+
 ## Typeahead
 
 Suggestions are for the **token the caret is in**:

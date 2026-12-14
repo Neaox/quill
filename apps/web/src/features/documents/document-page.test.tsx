@@ -221,6 +221,64 @@ describe('a page whose file left its repository', () => {
   })
 })
 
+const relations = (referencedBy: readonly object[], related: readonly object[]) => () =>
+  jsonResponse(200, { referencedBy, related })
+const linked = (n: number) => ({
+  documentId: `doc-${String(n)}`,
+  title: `Page ${String(n)}`,
+  href: `/w/acme/d/page-${String(n)}-k7m3q9v2x${String(n)}`,
+})
+
+describe('related pages and what links here', () => {
+  it('beside the contents, with the count, the first five and every one on request', async () => {
+    renderApp(
+      READING_PATH,
+      readingRoutes({
+        'GET /api/documents/{id}/relations': relations(
+          Array.from({ length: 7 }, (_, index) => linked(index + 1)),
+          [linked(8)],
+        ),
+      }),
+    )
+
+    const referenced = await screen.findByRole('navigation', { name: 'Referenced by · 7' })
+    expect(within(referenced).getAllByRole('link')).toHaveLength(5)
+    expect(screen.getByRole('navigation', { name: 'Related' })).toBeInTheDocument()
+    expect(within(referenced).getByRole('link', { name: 'Page 1' })).toHaveAttribute(
+      'href',
+      '/w/acme/d/page-1-k7m3q9v2x1',
+    )
+
+    await userEvent.click(within(referenced).getByRole('button', { name: 'Show all 7' }))
+    expect(within(referenced).getAllByRole('link')).toHaveLength(7)
+    await expectNoAccessibilityViolations(globalThis.document.body)
+  })
+
+  it('shows nothing, and no empty headings, when nothing links here and nothing is related', async () => {
+    renderApp(
+      READING_PATH,
+      readingRoutes({ 'GET /api/documents/{id}/relations': relations([], []) }),
+    )
+
+    await screen.findByRole('article', { name: 'Regional failover' })
+    await screen.findByRole('navigation', { name: 'On this page' })
+    expect(screen.queryByRole('navigation', { name: 'Related' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: /Referenced by/ })).not.toBeInTheDocument()
+  })
+
+  it('reads as it always did when the lists cannot be had', async () => {
+    renderApp(
+      READING_PATH,
+      readingRoutes({
+        'GET /api/documents/{id}/relations': () => errorResponse(500, 'internal', 'Boom'),
+      }),
+    )
+
+    expect(await screen.findByRole('article', { name: 'Regional failover' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Related' })).not.toBeInTheDocument()
+  })
+})
+
 describe('the reading view records that it was opened', () => {
   it('tells the server once, for the person’s own history', async () => {
     const opened: string[] = []

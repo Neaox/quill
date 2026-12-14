@@ -46,6 +46,9 @@ function filterFor(...workspaceIds: readonly WorkspaceId[]) {
   return visibilityFilter(workspaceIds, [])
 }
 
+const titles = (result: Awaited<ReturnType<SearchService['search']>>) =>
+  result.ok ? result.value.elsewhere.flatMap((group) => group.hits.map((hit) => hit.title)) : []
+
 describe('createSearchService', () => {
   it('returns a parse error for an unparseable query, without calling the index', async () => {
     const index = createInMemorySearchIndex({ now: () => UPDATED_AT })
@@ -440,9 +443,6 @@ describe('createSearchService', () => {
       return createSearchService(index)
     }
     const asking = (queryText: string) => ({ queryText, filter: filterFor(WORKSPACE_A) })
-    const titles = (result: Awaited<ReturnType<SearchService['search']>>) =>
-      result.ok ? result.value.elsewhere.flatMap((group) => group.hits.map((hit) => hit.title)) : []
-
     it('leaves them out of results unless the query says archived:include', async () => {
       const service = await serviceWithBoth()
       expect(titles(await service.search(asking('region')))).toEqual([

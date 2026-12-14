@@ -131,3 +131,14 @@ so an identity changes how the chrome looks without changing these rules.
 The writing surface has a second mode for templates, carried by the address, a
 band above the page, the page's edge, its own fields and panel, and how
 template blocks are drawn. The rules are in [`templates.md`](templates.md).
+
+## Related and Referenced by
+
+The complementary column of a page in the app carries two more lists under "On this page", in the same quiet voice (`.section-label` headings, muted links on a hairline): **Related**, up to five pages in the workspace that share the most tags with this one, and **Referenced by · N**, the pages whose published bodies link here, the first five and then "Show all N" (and "Show fewer"). Each is a `nav` named by its heading.
+
+- **Only what the reader may open.** The server filters by the reader's permission before it names or counts anything (ADR-012, ADR-046), so the count is of pages they can follow and nothing hints at one they cannot.
+- **Current pages only.** The page itself, archived pages and (for Related) deprecated pages are left out.
+- **A list with nothing in it is not there**, heading and all; a page that nobody links to and that shares no tag shows neither. While the lists are on their way, or if they cannot be had, the column is as it was.
+- **App only.** The public site and share-link pages do not show them: the first renders from one cached body for every reader, and neither has the reader's permission to filter by. Their column keeps "On this page".
+- **Its own chunk**, loaded after the page is read (quill-plan.md section 31).
+

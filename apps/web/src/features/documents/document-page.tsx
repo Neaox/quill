@@ -47,6 +47,12 @@ const ComparisonPage = lazy(async () => ({
   default: (await importOnDemand(() => import('./compare/comparison-page.tsx'))).ComparisonPage,
 }))
 
+// Related pages and what links here are read after the page is: their own
+// chunk, so the reading route carries none of it (quill-plan.md section 31).
+const DocumentRelationsPanel = lazy(async () => ({
+  default: (await importOnDemand(() => import('./document-relations-panel.tsx')))
+    .DocumentRelationsPanel,
+}))
 const AttachmentsPanel = lazy(async () => ({
   default: (await importOnDemand(() => import('./attachments-panel.tsx'))).AttachmentsPanel,
 }))
@@ -356,6 +362,9 @@ export function DocumentPage() {
           */}
             <div className="flex flex-col gap-9">
               <TableOfContents key={onScreen} outline={rendered.data?.body.outline ?? NO_OUTLINE} />
+              <Suspense fallback={undefined}>
+                <DocumentRelationsPanel documentId={documentId} />
+              </Suspense>
               <RevisionPanel
                 documentId={documentId}
                 workspaceSlug={workspaceSlug}

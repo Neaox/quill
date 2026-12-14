@@ -1277,6 +1277,11 @@ describe('tags, properties and facets', () => {
   })
 })
 
+const page = (lines: readonly string[], title: string) =>
+  ['---', ...lines, '---', '', `# ${title}`, '', 'The quokka handover covers every region.'].join(
+    '\n',
+  )
+
 describe('what a search leaves out, and what it says about a page that no longer applies', () => {
   interface Facet {
     readonly value: string
@@ -1299,11 +1304,6 @@ describe('what a search leaves out, and what it says about a page that no longer
       readonly replacement: { readonly title: string; readonly href: string } | null
     } | null
   }
-
-  const page = (lines: readonly string[], title: string) =>
-    ['---', ...lines, '---', '', `# ${title}`, '', 'The quokka handover covers every region.'].join(
-      '\n',
-    )
 
   let successor: DocumentId
   let replaced: DocumentId

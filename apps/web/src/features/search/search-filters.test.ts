@@ -22,6 +22,7 @@ describe('FILTERS', () => {
       'owner',
       'prop',
       'title',
+      'archived',
     ])
   })
 
@@ -30,6 +31,15 @@ describe('FILTERS', () => {
       expect(filter.label.length).toBeGreaterThan(0)
       expect(filter.hint.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('the archived filter', () => {
+  it('is written the way it is typed, and read back as a chip that can be removed', () => {
+    expect(withClause('failover', 'archived', 'include')).toBe('failover archived:include')
+    const chips = filterChips('failover archived:include')
+    expect(chips.map((chip) => chip.text)).toEqual(['Archived: include'])
+    expect(withoutClause('failover archived:include', chips[0]?.clause ?? -1)).toBe('failover')
   })
 })
 

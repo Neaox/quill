@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { expectNoAccessibilityViolations } from '@quill/ui/testing/axe'
 
+import type { SearchHit } from '../../lib/api/index.ts'
 import { searchHitFixture } from '../../lib/api/search-fixtures.ts'
 import { SearchHitDetail, contributorsPhrase } from './search-hit.tsx'
 
@@ -36,6 +37,11 @@ describe('contributorsPhrase', () => {
     )
   })
 })
+
+const deprecated = (overrides: Partial<NonNullable<SearchHit['deprecated']>> = {}) =>
+  searchHitFixture('Takeovers are entered on the form', {
+    deprecated: { supersededOn: null, replacement: null, ...overrides },
+  })
 
 describe('SearchHitDetail', () => {
   it('shows the matched words, where the document lives, and when it last changed', () => {
@@ -76,6 +82,68 @@ describe('SearchHitDetail', () => {
     render(<SearchHitDetail hit={searchHitFixture('Regional failover', { status: 'draft' })} />)
 
     expect(screen.getByText('draft')).toBeInTheDocument()
+  })
+
+  describe('a page that no longer applies', () => {
+    it('carries a chip and one line saying so, with the day and what replaced it', () => {
+      render(
+        <SearchHitDetail
+          hit={deprecated({
+            supersededOn: '2026-12-02',
+            replacement: { title: 'Takeovers come in through the move', href: '/w/e/d/x' },
+          })}
+        />,
+      )
+
+      expect(screen.getByText('Deprecated')).toBeInTheDocument()
+      const line = screen.getByText(/^No longer applies/)
+      expect(line).toHaveTextContent(
+        'No longer applies. Superseded on Wed 2 Dec 2026 by “Takeovers come in through the move”.',
+      )
+      expect(within(line).getByText('Wed 2 Dec 2026').tagName).toBe('TIME')
+      expect(within(line).getByText('Wed 2 Dec 2026')).toHaveAttribute('datetime', '2026-12-02')
+    })
+
+    it('leaves out the day when the page gives none, and the replacement when there is none to name', () => {
+      const { rerender } = render(
+        <SearchHitDetail
+          hit={deprecated({ replacement: { title: 'The move', href: '/w/e/d/x' } })}
+        />,
+      )
+      expect(screen.getByText(/^No longer applies/)).toHaveTextContent(
+        'No longer applies. Superseded by “The move”.',
+      )
+
+      rerender(<SearchHitDetail hit={deprecated({ supersededOn: '2026-12-02' })} />)
+      expect(screen.getByText(/^No longer applies/)).toHaveTextContent(
+        'No longer applies. Superseded on Wed 2 Dec 2026.',
+      )
+
+      rerender(<SearchHitDetail hit={deprecated()} />)
+      expect(screen.getByText(/^No longer applies/)).toHaveTextContent('No longer applies.')
+    })
+
+    it('is not said of a page that applies', () => {
+      render(<SearchHitDetail hit={searchHitFixture('Regional failover')} />)
+      expect(screen.queryByText('Deprecated')).not.toBeInTheDocument()
+      expect(screen.queryByText(/No longer applies/)).not.toBeInTheDocument()
+    })
+
+    it.each(['compact', 'comfortable'] as const)(
+      'has no accessibility violations (%s)',
+      async (density) => {
+        const { container } = render(
+          <SearchHitDetail
+            density={density}
+            hit={deprecated({
+              supersededOn: '2026-12-02',
+              replacement: { title: 'The move', href: '/w/e/d/x' },
+            })}
+          />,
+        )
+        await expectNoAccessibilityViolations(container)
+      },
+    )
   })
 
   it('credits the people who wrote it, and how many more there were', () => {
