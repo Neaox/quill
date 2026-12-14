@@ -455,6 +455,73 @@ describe('a document carved out of the site', () => {
   })
 })
 
+describe('the Markdown twin of a page', () => {
+  const page = `/s/${SITE}/architecture/rate-limits`
+  const twin = `${page}.md`
+
+  it('answers the published Markdown as text/markdown, title first, front matter removed', async () => {
+    const response = await get(twin)
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['content-type']).toContain('text/markdown')
+    expect(response.body.startsWith('# Rate limits\n')).toBe(true)
+    expect(response.body).toContain('A burst of twenty is allowed.')
+    expect(response.body).not.toContain('supersededBy')
+    expect(response.body).not.toContain('---')
+  })
+
+  it('is offered on the page as a link to it, which the reader script upgrades', async () => {
+    const body = (await get(page)).body
+    expect(body).toContain(`href="${page}.md"`)
+    expect(body).toContain('data-copy-markdown')
+    expect(body).toContain('Copy as Markdown')
+  })
+
+  it('is kept out of search indexes and out of the sitemap', async () => {
+    expect((await get(twin)).headers['x-robots-tag']).toBe('noindex')
+    expect((await get(`/s/${SITE}/sitemap.xml`)).body).not.toContain('.md')
+  })
+
+  it('is cached and validated like the page', async () => {
+    const first = await get(twin)
+    const etag = String(first.headers['etag'])
+    expect(etag).toMatch(/^"[0-9a-f]+"$/u)
+    expect(first.headers['cache-control']).toBe((await get(page)).headers['cache-control'])
+    const again = await get(twin, { 'if-none-match': etag })
+    expect(again.statusCode).toBe(304)
+  })
+
+  it('never carries a draft or presenter notes', async () => {
+    const id = await writePublished(
+      'Notes page',
+      '# Notes page\n\nShown to readers.\n\n:::notes\nSay this aloud.\n:::\n',
+    )
+    await writeDraft(id, '# Notes page\n\nA secret unpublished sentence.\n', 1)
+    await harness.drainOutbox()
+    const body = (await get(`/s/${SITE}/architecture/notes-page.md`)).body
+    expect(body).toContain('Shown to readers.')
+    expect(body).not.toContain('Say this aloud')
+    expect(body).not.toContain('secret unpublished')
+  })
+
+  it('does not exist for a page the site does not have, and answers as the page would', async () => {
+    const missing = await get(`/s/${SITE}/architecture/nothing-here.md`)
+    expect(missing.statusCode).toBe(404)
+    expect(missing.headers['content-type']).toContain('text/html')
+    expect(missing.body).toBe((await get(`/s/${SITE}/architecture/nothing-here`)).body)
+  })
+
+  it('is gone with the page once a deny carves the page out of the site', async () => {
+    const denied = await get(`/s/${SITE}/architecture/salaries.md`)
+    expect(denied.statusCode).toBe(404)
+    expect(denied.body).not.toContain('Not for the web')
+  })
+
+  it('answers the same with or without a session', async () => {
+    const signedIn = await harness.app.inject({ method: 'GET', url: twin, cookies: editor })
+    expect(signedIn.body).toBe((await get(twin)).body)
+  })
+})
+
 describe('an address that has moved', () => {
   it('answers 301 at the old path after a rename, and 200 at the new one', async () => {
     const renamed = await harness.app.inject({
