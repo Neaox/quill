@@ -21,7 +21,7 @@ function nextDocumentId(): DocumentId {
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: nextDocumentId(),
     revision: REVISION,
     workspaceId: WORKSPACE_A,

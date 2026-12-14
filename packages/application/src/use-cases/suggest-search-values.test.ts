@@ -34,6 +34,7 @@ beforeEach(async () => {
     search: vi.fn<SearchIndex['search']>(),
     suggest: vi.fn<SearchIndex['suggest']>().mockResolvedValue(['Ada Lovelace', 'Sam Taylor']),
     facets: vi.fn<SearchIndex['facets']>(),
+    list: vi.fn<SearchIndex['list']>(),
   }
 
   for (const [id, parentId, name] of [

@@ -1,3 +1,4 @@
+import type { ApiClient } from '@quill/api-client'
 import { enhanceAnimatedImages } from '@quill/design-css/animated-images'
 import { enhanceImages } from '@quill/design-css/image-viewer'
 import { enhanceDiagrams } from '@quill/design-css/lightbox'
@@ -32,10 +33,28 @@ import { drawDiagrams } from '../../lib/diagrams/draw-diagrams.ts'
  */
 export function enhanceAfterDrawing(
   article: HTMLElement,
-  { expandImages }: { readonly expandImages: boolean },
+  {
+    expandImages,
+    documentLists,
+  }: {
+    readonly expandImages: boolean
+    /** Where a list in the body is asked of; its code loads only for a body that holds one (ADR-058). */
+    readonly documentLists?: { readonly client: ApiClient; readonly documentId: string } | undefined
+  },
 ): readonly (() => void)[] {
   const { environment, rootOf } = createBrowserHighlighting(window)
+  const lists =
+    documentLists && article.querySelector('[data-live-block=documents]')
+      ? import('./document-list-slots.ts').then((slots) =>
+          slots.fillDocumentLists(article, documentLists),
+        )
+      : undefined
   return [
+    () =>
+      void lists?.then(
+        (stop) => stop(),
+        () => undefined,
+      ),
     ...applyHighlighting(rootOf(article), environment),
     drawDiagrams(article, createBrowserDiagrams(window, article)),
     enhanceDiagrams(article),

@@ -29,7 +29,6 @@ describe('extractProperties', () => {
     'id',
     'title',
     'description',
-    'type',
     'status',
     'owners',
     'tags',
@@ -39,6 +38,10 @@ describe('extractProperties', () => {
     'template',
   ])('never reads the core field %s as a property', (core) => {
     expect(extractProperties({ [core]: 'x' })).toEqual({})
+  })
+
+  it('reads type as a property, which ::documents lists by', () => {
+    expect(extractProperties({ type: 'Decision' })).toEqual({ type: ['decision'] })
   })
 
   it('drops objects, nulls, nested arrays and anything else that is not a scalar', () => {

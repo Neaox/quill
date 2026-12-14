@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createFakeClock, createFakeIdGenerator } from '@quill/application/test-support'
 import type { UnitOfWork } from '@quill/application'
 import type {
+  DocumentListRequest,
   IndexableDocument,
   SearchIndex,
   SharedVisibility,
@@ -494,7 +495,7 @@ function toIndexable(
   collectionId: CollectionId,
 ): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: seedDocument.id,
     revision: REVISION,
     workspaceId,
@@ -1754,5 +1755,85 @@ describe('the PostgreSQL search index: one visibility resolution per request', (
 
     expect(outcomes.map(({ status }) => status)).toEqual(['rejected', 'rejected'])
     expect(resolve).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the PostgreSQL search index: document lists (ADR-058)', () => {
+  const asked = (overrides: Partial<DocumentListRequest> = {}): DocumentListRequest => ({
+    workspaceId: fixture.catalogue,
+    textProperties: [],
+    where: {},
+    sort: { key: 'title', descending: false },
+    columns: ['severity'],
+    facets: ['severity'],
+    limit: 3,
+    ...overrides,
+  })
+  const list = (overrides: Partial<DocumentListRequest> = {}, user: UserId = MEMBER) =>
+    fixture.index.list(asked(overrides), asUser(user, fixture.catalogue))
+
+  it('orders by a column and pages both ways without skipping or repeating a row', async () => {
+    const everything = await list({ limit: 50 })
+    const names = everything.rows.map((row) => row.title)
+    expect(names).toEqual(names.toSorted((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)))
+    const one = await list()
+    const two = await list(one.next === undefined ? {} : { after: one.next })
+    expect(one.rows.map((row) => row.title)).toEqual(names.slice(0, 3))
+    expect(two.rows.map((row) => row.title)).toEqual(names.slice(3, 6))
+    expect(two.first).toBe(4)
+    const back = await list(two.previous === undefined ? {} : { before: two.previous })
+    expect(back.rows.map((row) => row.title)).toEqual(names.slice(0, 3))
+    expect(back.previous).toBeUndefined()
+    expect(everything.matched).toBe(everything.rows.length)
+  })
+
+  it('sorts the other way and by the front matter', async () => {
+    const newest = await list({ sort: { key: 'title', descending: true }, limit: 50 })
+    const oldest = await list({ limit: 50 })
+    expect(newest.rows.map((row) => row.title)).toEqual(
+      oldest.rows.map((row) => row.title).toReversed(),
+    )
+    const bySeverity = await list({ sort: { key: 'severity', descending: false }, limit: 50 })
+    expect(bySeverity.rows.length).toBeGreaterThan(0)
+  })
+
+  it('narrows by a value and counts a facet without its own filter', async () => {
+    const high = await list({ where: { severity: 'high' }, limit: 50 })
+    expect(high.rows.map((row) => row.title).toSorted()).toEqual([
+      'Invoice retries',
+      'Support escalation',
+    ])
+    expect(high.rows[0]?.properties).toEqual({ severity: ['high'] })
+    expect(high.matched).toBe(2)
+    expect(high.total).toBeGreaterThan(2)
+    const counted = Object.fromEntries(
+      high.facets['severity']?.map((c) => [c.value, c.count]) ?? [],
+    )
+    expect(counted).toEqual({ high: 2, low: 1 })
+  })
+
+  it('narrows by a word of the title and by a tag', async () => {
+    expect((await list({ text: 'INVOICE', limit: 50 })).rows).toHaveLength(2)
+    const tagged = await list({ tag: 'area/billing', limit: 50 })
+    expect(tagged.rows.map((row) => row.title).toSorted()).toEqual([
+      'Invoice archive',
+      'Invoice retries',
+    ])
+  })
+
+  it('never lists, counts or pages past a document the member is denied', async () => {
+    const memberList = await list({ limit: 50 })
+    const adminList = await list({ limit: 50 }, ADMIN)
+    expect(memberList.rows.map((row) => row.title)).not.toContain('Secret billing audit')
+    expect(adminList.rows.map((row) => row.title)).toContain('Secret billing audit')
+    expect(adminList.total).toBe(memberList.total + 1)
+    const high = await list({ where: { severity: 'high' } })
+    expect(high.matched).toBe(2)
+    expect(high.facets['severity']?.find((c) => c.value === 'high')?.count).toBe(2)
+  })
+
+  it('lists nothing in a workspace the filter does not name', async () => {
+    const page = await fixture.index.list(asked(), asUser(MEMBER, fixture.engineering))
+    expect(page).toEqual({ rows: [], matched: 0, total: 0, first: 0, facets: {} })
   })
 })

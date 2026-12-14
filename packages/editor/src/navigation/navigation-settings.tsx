@@ -1,8 +1,14 @@
 import { AnchoredPopover, Input, inputStyles, tv } from '@quill/ui'
 import type { PopoverAnchor } from '@quill/ui'
-import { CHILD_PAGES_DEPTHS, CHILD_PAGES_SORTS, HEADING_LEVELS } from '@quill/markdown'
+import {
+  CHILD_PAGES_DEPTHS,
+  CHILD_PAGES_SORTS,
+  documentListFrom,
+  HEADING_LEVELS,
+} from '@quill/markdown'
 import type {
   ChildPagesBlock,
+  DocumentListBlock,
   ChildPagesSort,
   HeadingLevel,
   TableOfContents,
@@ -254,6 +260,153 @@ export function ChildPagesSettings({ model, onChange }: ChildPagesSettingsProps)
         checked={model.icons}
         onChange={(icons) => {
           onChange({ ...model, icons })
+        }}
+      />
+    </div>
+  )
+}
+
+/** A text option, written when the field is left or Enter is pressed, as the title is. */
+function TextField({
+  label,
+  description,
+  value,
+  placeholder,
+  onCommit,
+}: {
+  readonly label: string
+  readonly description?: string
+  readonly value: string
+  readonly placeholder?: string
+  onCommit(value: string): void
+}) {
+  const [draft, setDraft] = useState(value)
+  const commit = (): void => {
+    const trimmed = draft.trim()
+    if (trimmed !== value) onCommit(trimmed)
+  }
+  return (
+    <Input
+      label={label}
+      {...(description === undefined ? {} : { description })}
+      {...(placeholder === undefined ? {} : { placeholder })}
+      value={draft}
+      onChange={(event) => {
+        setDraft(event.target.value)
+      }}
+      onBlur={commit}
+      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          commit()
+        }
+      }}
+    />
+  )
+}
+
+const ROW_OPTIONS = [6, 12, 25, 50].map((rows) => ({ value: rows, label: String(rows) }))
+
+export interface DocumentListSettingsProps {
+  readonly model: DocumentListBlock
+  onChange(model: DocumentListBlock): void
+}
+
+/**
+ * The options of a document list. A value that is not a key, a word or a
+ * number is not written: the model is read back through the directive's own
+ * parser, so what is saved is what the reader will be shown.
+ */
+export function DocumentListSettings({ model, onChange }: DocumentListSettingsProps) {
+  const reread = (attributes: Record<string, string>): void => {
+    onChange(documentListFrom({ ...attributes }, model.title ?? ''))
+  }
+  const current = (): Record<string, string> => ({
+    ...(model.type === undefined ? {} : { type: model.type }),
+    ...(model.tag === undefined ? {} : { tag: model.tag }),
+    columns: model.columns.join(','),
+    sort: `${model.sort.descending ? '-' : ''}${model.sort.key}`,
+    limit: String(model.limit),
+    ...(model.noun === undefined ? {} : { noun: model.noun }),
+    ...(model.filters ? { filters: '' } : {}),
+  })
+  const set = (name: string, value: string): void => {
+    const next = current()
+    if (value === '') delete next[name]
+    else next[name] = value
+    reread(next)
+  }
+  return (
+    <div className={styles.form()}>
+      <TitleField
+        title={model.title}
+        placeholder="Decisions"
+        onCommit={(title) => {
+          onChange({ ...model, title })
+        }}
+      />
+      <div className={styles.row()}>
+        <TextField
+          label="Type"
+          description="The type in each page’s front matter."
+          value={model.type ?? ''}
+          placeholder="decision"
+          onCommit={(value) => {
+            set('type', value)
+          }}
+        />
+        <TextField
+          label="Tag"
+          value={model.tag ?? ''}
+          onCommit={(value) => {
+            set('tag', value)
+          }}
+        />
+      </div>
+      <TextField
+        label="Columns"
+        description="Front matter keys, separated by commas. title and updated are the page’s own."
+        value={model.columns.join(',')}
+        placeholder="number,title,area,state,decided"
+        onCommit={(value) => {
+          set('columns', value)
+        }}
+      />
+      <div className={styles.row()}>
+        <TextField
+          label="Order by"
+          description="A column. Start with - for the highest first."
+          value={`${model.sort.descending ? '-' : ''}${model.sort.key}`}
+          onCommit={(value) => {
+            set('sort', value)
+          }}
+        />
+        <SelectField
+          label="Rows to a page"
+          value={model.limit}
+          options={
+            ROW_OPTIONS.some((option) => option.value === model.limit)
+              ? ROW_OPTIONS
+              : [...ROW_OPTIONS, { value: model.limit, label: String(model.limit) }]
+          }
+          onChange={(limit) => {
+            set('limit', String(limit))
+          }}
+        />
+      </div>
+      <TextField
+        label="What a row is called"
+        value={model.noun ?? ''}
+        placeholder="decision"
+        onCommit={(value) => {
+          set('noun', value)
+        }}
+      />
+      <CheckField
+        label="Offer filters, sorting and pages"
+        checked={model.filters}
+        onChange={(filters) => {
+          onChange({ ...model, filters })
         }}
       />
     </div>

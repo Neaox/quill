@@ -13,13 +13,19 @@ import {
   surfaceReplacement,
 } from '@quill/application'
 import type { DocumentRow, PublicSite } from '@quill/application'
-import { readerMarkdown, rewriteLinks } from '@quill/markdown'
+import {
+  documentListQueries,
+  parseDocumentListViewer,
+  readerMarkdown,
+  rewriteLinks,
+} from '@quill/markdown'
 import { PUBLIC_PRINCIPAL, tagQuery } from '@quill/domain'
 import type { CollectionId, DocumentId, WorkspaceId } from '@quill/domain'
 import { visibilityFilter } from '@quill/search'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 
 import { fillChildPages } from '../child-pages/fill.ts'
+import { fillDocumentLists } from '../document-lists/fill.ts'
 import {
   fillLinksForPublic,
   internalLinks,
@@ -416,13 +422,31 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
       /* v8 ignore next -- every document in the collection is in the path table. */
       hrefOf: (child) => publicPageHref(site.siteSlug, site.pathById.get(child.id) ?? ''),
     })
+    // The document lists (ADR-058) depend on the reader's address (`?state=`,
+    // `?after=`), so a page holding one is answered per request and never
+    // cached. They list the site's own collection to the public and nobody
+    // else, at the site's own addresses.
+    const hasLists = documentListQueries(filled).length > 0
+    const listed = hasLists
+      ? await fillDocumentLists(deps, {
+          html: filled,
+          viewer: parseDocumentListViewer(new URL(request.url, 'http://site.invalid').searchParams),
+          workspaceId: site.collection.workspaceId,
+          collectionId: site.collection.id as CollectionId,
+          filter: visibilityFilter([site.collection.workspaceId], [PUBLIC_PRINCIPAL]),
+          hrefOf: (id) => {
+            const listedPath = site.pathById.get(id)
+            return listedPath === undefined ? undefined : publicPageHref(site.siteSlug, listedPath)
+          },
+        })
+      : filled
     // Links to other documents (`/d/<id>`, ADR-035) go to their address on
     // this site when they are on it, and are reduced to their words when
     // they are not: a stranger is never handed the id, workspace or title of
     // a page the site does not show (ADR-046), nor a link into the app. The
     // previews drawn above are links like any other, so they are readdressed too.
     const bodyHtml = rewriteLinks(
-      filled,
+      listed,
       surfaceLinkRewriter(
         site.pages.values(),
         /* v8 ignore next -- every page of the site is in the path table. */
@@ -492,7 +516,7 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
         query: null,
       }),
     )
-    deps.publicSiteCache.rememberPage(site.siteSlug, path, page)
+    if (!hasLists) deps.publicSiteCache.rememberPage(site.siteSlug, path, page)
     return sendPage(request, reply, page)
   }
 

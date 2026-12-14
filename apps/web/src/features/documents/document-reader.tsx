@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 
 import {
   Block,
@@ -131,6 +131,8 @@ function PublishedBody({
   const rendered = useRenderedDocument(documentId, revision)
   const styles = documentReaderStyles()
   const childPages = useChildPagesOf(documentId)
+  const client = useApiClient()
+  const documentLists = useMemo(() => ({ client, documentId }), [client, documentId])
   // A link in the body to another document moves within the app (ADR-035).
   const followLink = useFollowLink()
   const client = useApiClient()
@@ -255,6 +257,7 @@ function PublishedBody({
         label={title}
         eyebrow={eyebrow}
         loadChildPages={childPages}
+        documentLists={documentLists}
         onCreateChildPage={canCreateChild ? createChildPage : undefined}
         afterTitle={bodyHasTitle ? byline : undefined}
         pageActions={copyMarkdown}

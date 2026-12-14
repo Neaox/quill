@@ -1,5 +1,15 @@
-import { renderTableOfContents, tableOfContentsEntries } from '@quill/markdown'
-import type { ChildPagesBlock, ChildPagesQuery, TableOfContents } from '@quill/markdown'
+import {
+  describeSort,
+  pluralise,
+  renderTableOfContents,
+  tableOfContentsEntries,
+} from '@quill/markdown'
+import type {
+  ChildPagesBlock,
+  ChildPagesQuery,
+  DocumentListBlock,
+  TableOfContents,
+} from '@quill/markdown'
 import { buttonClassName, tv } from '@quill/ui'
 import type { PopoverAnchor } from '@quill/ui'
 import type { Node as PMNode } from '@tiptap/pm/model'
@@ -10,12 +20,18 @@ import type { ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 
-import { childPagesOf, setNavigationBlock, tableOfContentsOf } from './navigation-commands.ts'
+import {
+  childPagesOf,
+  documentListOf,
+  setNavigationBlock,
+  tableOfContentsOf,
+} from './navigation-commands.ts'
 import type { NavigationBlockName } from './navigation-commands.ts'
 import { isNavigationOutlineSpec } from './navigation-outline.ts'
 import type { EditorHeading } from './navigation-outline.ts'
 import {
   ChildPagesSettings,
+  DocumentListSettings,
   NavigationSettingsPanel,
   TableOfContentsSettings,
 } from './navigation-settings.tsx'
@@ -57,6 +73,7 @@ let blocks = 0
 const NAMES: Readonly<Record<NavigationBlockName, string>> = {
   toc: 'Table of contents',
   children: 'Child pages',
+  documents: 'Document list',
 }
 
 function paragraph(className: string, words: string): HTMLParagraphElement {
@@ -75,6 +92,13 @@ function describeChildPages(model: ChildPagesBlock): string {
         ? 'by title'
         : 'most recently updated first'
   return `The pages under this one, ${levels} deep, ${order}, are listed here.`
+}
+
+function describeDocumentList(model: DocumentListBlock): string {
+  const noun = pluralise(model.noun ?? 'document', 2)
+  const kind = model.type === undefined ? noun : `${noun} of type ${model.type}`
+  const tagged = model.tag === undefined ? '' : `, tagged ${model.tag}`
+  return `The ${kind}${tagged} are listed here as a table of ${model.columns.join(', ')}, ${describeSort(model.sort).replace(/\.$/, '').toLowerCase()}, ${String(model.limit)} to a page.`
 }
 
 export class NavigationBlockView implements NodeView {
@@ -172,7 +196,7 @@ export class NavigationBlockView implements NodeView {
     return { x: box.x, y: box.y, width: box.width, height: box.height }
   }
 
-  private write(model: TableOfContents | ChildPagesBlock): void {
+  private write(model: TableOfContents | ChildPagesBlock | DocumentListBlock): void {
     const pos = this.getPos()
     /* v8 ignore next -- a view that has been taken out of the document has no settings open. */
     if (pos === undefined) return
@@ -188,12 +212,19 @@ export class NavigationBlockView implements NodeView {
               this.write(model)
             },
           })
-        : createElement(ChildPagesSettings, {
-            model: childPagesOf(this.node),
-            onChange: (model: ChildPagesBlock) => {
-              this.write(model)
-            },
-          })
+        : this.name === 'documents'
+          ? createElement(DocumentListSettings, {
+              model: documentListOf(this.node),
+              onChange: (model: DocumentListBlock) => {
+                this.write(model)
+              },
+            })
+          : createElement(ChildPagesSettings, {
+              model: childPagesOf(this.node),
+              onChange: (model: ChildPagesBlock) => {
+                this.write(model)
+              },
+            })
     this.panel.render(
       createElement(
         NavigationSettingsPanel,
@@ -225,6 +256,7 @@ export class NavigationBlockView implements NodeView {
     if (key === this.drawn) return
     this.drawn = key
     if (this.name === 'toc') this.renderContents()
+    else if (this.name === 'documents') this.renderDocumentList()
     else this.renderChildPages()
     if (this.open) this.renderPanel()
   }
@@ -242,6 +274,17 @@ export class NavigationBlockView implements NodeView {
       title.id = `editor-toc-${String(this.ordinal)}`
       nav.setAttribute('aria-labelledby', title.id)
     }
+  }
+
+  /** In words: the table needs the reader's permissions and the index, which an author's draft has not got. */
+  private renderDocumentList(): void {
+    const model = documentListOf(this.node)
+    const section = document.createElement('section')
+    section.className = 'document-list'
+    section.setAttribute('aria-label', 'Document list preview')
+    if (model.title !== undefined) section.append(paragraph('document-list-title', model.title))
+    section.append(paragraph('document-list-fallback', describeDocumentList(model)))
+    this.preview.replaceChildren(section)
   }
 
   private renderChildPages(): void {

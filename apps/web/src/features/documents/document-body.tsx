@@ -11,6 +11,7 @@ import { cx, onDemand, Prose, SHELL_HEADER_HEIGHT_PX } from '@quill/ui'
 import { readableBodyLinks, routeBodyLinks } from './body-links.ts'
 import type { DocumentLinksLoader } from './body-links.ts'
 import { fillChildPageSlots } from './child-pages-slots.ts'
+import type { ApiClient } from '@quill/api-client'
 import type { ChildPagesSlotsOptions } from './child-pages-slots.ts'
 import type { CopyMarkdownProps } from './copy-markdown-button.tsx'
 import { LinkPeek } from './link-peek/link-peek.tsx'
@@ -39,6 +40,12 @@ export interface DocumentBodyProps {
    * stable: a new function asks again.
    */
   readonly loadChildPages?: ChildPagesSlotsOptions['load'] | undefined
+  /**
+   * Answers the body's document list slots for this reader and this address
+   * (ADR-058). Omitted, the slots keep their fallback line.
+   */
+  /** The client and document a list in the body is asked of; the code that does it loads on demand. */
+  readonly documentLists?: { readonly client: ApiClient; readonly documentId: string } | undefined
   /** Offered in an empty child pages list to someone who can write here. Keep it stable. */
   readonly onCreateChildPage?: (() => void) | undefined
   /**
@@ -113,6 +120,7 @@ export function DocumentBody({
   eyebrow,
   enhance,
   loadChildPages,
+  documentLists,
   onCreateChildPage,
   afterTitle,
   pageActions,
@@ -140,7 +148,7 @@ export function DocumentBody({
   const mounted = useEffectEvent(() => {
     onMounted?.()
   })
-  const childPages = useRef({ loadChildPages, onCreateChildPage, loadLinks })
+  const childPages = useRef({ loadChildPages, documentLists, onCreateChildPage, loadLinks })
   const followLink = useRef(onFollowLink)
   /* Synchronises the box the mounted body's link listener reads with the
      latest prop, so a new function from the caller costs no remount. */
@@ -151,8 +159,8 @@ export function DocumentBody({
      outside React, with the latest props: read when a body is mounted and
      when a list arrives, so permissions arriving later cause no remount. */
   useEffect(() => {
-    childPages.current = { loadChildPages, onCreateChildPage, loadLinks }
-  }, [loadChildPages, onCreateChildPage, loadLinks])
+    childPages.current = { loadChildPages, documentLists, onCreateChildPage, loadLinks }
+  }, [loadChildPages, documentLists, onCreateChildPage, loadLinks])
 
   /* Synchronises the DOM with eight things React does not render: the
      server's rendered HTML, every code block's copy button and every code
@@ -216,14 +224,21 @@ export function DocumentBody({
     if (deferred === undefined) {
       deferredEnhancements.load().then(
         (arrived) => {
-          if (attached) afterDrawing = arrived.enhanceAfterDrawing(article, { expandImages })
+          if (attached)
+            afterDrawing = arrived.enhanceAfterDrawing(article, {
+              expandImages,
+              documentLists: childPages.current.documentLists,
+            })
         },
         // Without the chunk the body still reads; it is asked for again on
         // the next mount.
         () => undefined,
       )
     } else {
-      afterDrawing = deferred.enhanceAfterDrawing(article, { expandImages })
+      afterDrawing = deferred.enhanceAfterDrawing(article, {
+        expandImages,
+        documentLists: childPages.current.documentLists,
+      })
     }
     return () => {
       attached = false

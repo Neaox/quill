@@ -55,6 +55,8 @@ import { HEADING_ID_PREFIX, headingId } from './slug.ts'
 import type { Handlers, State } from './hast-state.ts'
 import { createTableRenderer } from './table-block.ts'
 import type { TableShape } from './table-block.ts'
+import { documentsDirective } from '../documents/documents.ts'
+import { documentListSlotElement } from '../documents/render.ts'
 import { childrenDirective } from '../navigation/children.ts'
 import { childPagesSlotElement, tableOfContentsElement } from '../navigation/render.ts'
 import { tableOfContentsEntries, tocDirective } from '../navigation/toc.ts'
@@ -718,6 +720,7 @@ export function createHandlers(options: HandlerOptions): Handlers {
    */
   let contents = 0
   let childPages = 0
+  let documentLists = 0
 
   /**
    * The navigation blocks (ADR-058): a table of contents drawn from the
@@ -737,6 +740,10 @@ export function createHandlers(options: HandlerOptions): Handlers {
     if (claims(childrenDirective, node)) {
       childPages += 1
       return childPagesSlotElement(childrenDirective.parse(node), childPages)
+    }
+    if (claims(documentsDirective, node)) {
+      documentLists += 1
+      return documentListSlotElement(documentsDirective.parse(node), documentLists)
     }
     return undefined
   }
