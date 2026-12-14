@@ -287,15 +287,50 @@ export function acceptPropertyValue(
   return replaceToken(text, token, `${sign}${written}`)
 }
 
+/** A filter offered for a half-typed name: a built-in one, or a property the search declares. */
+export interface KeySuggestion {
+  readonly key: string
+  /** What it is called to a person. */
+  readonly label: string
+  /** One line on what it finds. */
+  readonly hint: string
+}
+
 /**
  * The filters a half-typed word begins ("te" offers Team), so discovering a
- * filter does not mean knowing its name. Nothing for an empty word, which would
- * list every filter on every space, and nothing for a word that already is one.
+ * filter does not mean knowing its name: the built-in filters first, then the
+ * declared properties. Nothing for an empty word, which would list every filter
+ * on every space, and nothing for a word that already is one.
  */
-export function keySuggestions(word: string): readonly FilterDescription[] {
+export function keySuggestions(
+  word: string,
+  properties: readonly DeclaredProperty[] = [],
+): readonly KeySuggestion[] {
   const needle = word.toLowerCase()
   if (needle === '') return []
-  return FILTERS.filter((filter) => filter.key.startsWith(needle) && filter.key !== needle)
+  const builtIn = FILTERS.filter((filter) => filter.key.startsWith(needle) && filter.key !== needle)
+  const taken = new Set<string>(FILTERS.map((filter) => filter.key))
+  const declared = properties
+    .filter(
+      (property) =>
+        property.name.startsWith(needle) && property.name !== needle && !taken.has(property.name),
+    )
+    .map((property): KeySuggestion => ({
+      key: property.name,
+      label: property.label,
+      hint: `Pages by their ${property.label.toLowerCase()}`,
+    }))
+  return [...builtIn, ...declared]
+}
+
+/** The text with `token` replaced by a filter's name and its colon, the caret after it, so its values are offered next. */
+export function acceptFilterName(text: string, token: QueryToken, name: string): Edit {
+  const replacement = `${token.negated ? '-' : ''}${name}:`
+  const before = text.slice(0, token.start)
+  return {
+    text: `${before}${replacement}${text.slice(token.end)}`,
+    caret: before.length + replacement.length,
+  }
 }
 
 export interface Edit {

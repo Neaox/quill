@@ -98,6 +98,17 @@ describe('useFilterTypeahead: a declared property', () => {
     expect(result.current.accept('value:0')?.text).toBe('state:"in review" ')
   })
 
+  it('offers a declared property among the filters a word begins, and writes it on choosing', () => {
+    const { result } = typeahead('foo sta', 7, states(), declared)
+
+    expect(result.current.groups[0]?.options.map((option) => option.id)).toEqual([
+      'filter:status',
+      'filter:state',
+    ])
+    expect(result.current.keepsOpen('filter:state')).toBe(true)
+    expect(result.current.accept('filter:state')).toEqual({ text: 'foo state:', caret: 10 })
+  })
+
   it('reads a name that is not declared as a plain word', () => {
     const fake = states()
     expect(typeahead('state:pro', 9, fake, []).result.current.groups).toEqual([])

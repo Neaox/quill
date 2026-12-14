@@ -157,3 +157,5 @@ Three things so that people can narrow a search without remembering how a docume
 - *Write the manifest's declarations into the workspace's settings file.* Rejected: it overwrites what a person saved there and makes a revision for a sync's every change. A layer read in order does neither.
 
 **Consequences.** The 27 questions are a test (`reader-questions.integration.test.ts`) against PostgreSQL, with pages carrying `kind`, `area`, `state` and `audience`. A page that stops answering its question fails it, and the fix is the page's title, its `aliases` or its words. Each widened query costs one `@@` per question word per candidate document, over the documents the first arm already selected. A layout recorded before this amendment reads as declaring none until its next sync.
+
+*Addition, same day.* The search box also offers a declared property's name as a half-typed word is read (`sta` offers Status, then State), after the built-in filters and never under the name of one the language already has. Choosing it writes `state:`, and its values are offered next.
