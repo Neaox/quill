@@ -1,4 +1,4 @@
-import { documentListSlotKey, parseDocumentListSlotKey } from '@quill/markdown/document-list-slot'
+import { parseDocumentListSlotKey } from '@quill/markdown/document-list-slot'
 import { renderDocumentList } from '@quill/markdown'
 import { expectNoAccessibilityViolations } from '@quill/ui/testing/axe'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -74,7 +74,7 @@ describe('filling document list slots', () => {
     const stop = fillDocumentListSlots(article, { load })
     const slot = article.querySelector('section')
     expect(slot?.getAttribute('aria-busy')).toBe('true')
-    expect(documentListSlotKey(load.mock.calls[0]?.[0] ?? query)).toBe(KEY)
+    expect(load.mock.calls[0]?.[0]).toBe(KEY)
     expect(load.mock.calls[0]?.[1].get('state')).toBe('current')
     expect(load.mock.calls[0]?.[1].get('q')).toBe('hook')
     await settle()

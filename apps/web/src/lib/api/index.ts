@@ -320,11 +320,6 @@ export type {
 } from './types.ts'
 
 export { useChildPagesLoader, useChildPagesOf, type ChildPagesLoader } from './child-pages.ts'
-export {
-  useDocumentListLoader,
-  useDocumentListsOf,
-  type DocumentListLoader,
-} from './document-lists.ts'
 export { useDocumentLinksLoader } from './document-links.ts'
 export {
   applyLiveMessage,

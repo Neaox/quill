@@ -44,6 +44,7 @@ export const PUBLIC_SITE_STYLESHEETS = [
   'layout.css',
   'prose.css',
   'byline.css',
+  'document-list.css',
 ] as const
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))

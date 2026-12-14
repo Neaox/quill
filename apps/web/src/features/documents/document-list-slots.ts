@@ -1,5 +1,6 @@
+import type { ApiClient } from '@quill/api-client'
+import '@quill/design-css/document-list.css'
 import { DOCUMENT_LIST_BLOCK, parseDocumentListSlotKey } from '@quill/markdown/document-list-slot'
-import type { DocumentListQuery } from '@quill/markdown/document-list-slot'
 
 /**
  * Fills the document list slots of a mounted body, and keeps them working as
@@ -22,10 +23,37 @@ import type { DocumentListQuery } from '@quill/markdown/document-list-slot'
 
 export interface DocumentListSlotsOptions {
   load(
-    query: DocumentListQuery,
+    slotKey: string,
     choices: URLSearchParams,
     signal: AbortSignal,
   ): Promise<{ readonly html: string; readonly count: number }>
+}
+
+/** Fills the body's lists from `GET /api/documents/:id/document-list`; returns what undoes it. */
+export function fillDocumentLists(
+  article: HTMLElement,
+  { client, documentId }: { readonly client: ApiClient; readonly documentId: string },
+): () => void {
+  return fillDocumentListSlots(article, { load: documentListLoader(client, documentId) })
+}
+
+function documentListLoader(
+  client: ApiClient,
+  documentId: string,
+): DocumentListSlotsOptions['load'] {
+  return async (slot, choices, signal) => {
+    const query: { slot: string } & Record<string, string> = { slot }
+    for (const name of ['q', 'state', 'area', 'decided', 'sort', 'after', 'before']) {
+      const value = choices.get(name)
+      if (value !== null && value !== '') query[name] = value
+    }
+    const { data, error } = await client.GET('/api/documents/{id}/document-list', {
+      params: { path: { id: documentId }, query },
+      signal,
+    })
+    if (data === undefined) throw new Error(JSON.stringify(error))
+    return data
+  }
 }
 
 export const DOCUMENT_LIST_UNAVAILABLE = 'The documents could not be loaded.'
@@ -84,13 +112,14 @@ export function fillDocumentListSlots(
     const { signal } = controller
     const choices = new URLSearchParams(window.location.search)
     for (const slot of slots) {
-      const query = parseDocumentListSlotKey(slot.getAttribute('data-live-key') ?? '')
-      if (query === undefined) continue
+      const slotKey = slot.getAttribute('data-live-key') ?? ''
+      // Only a key the server would accept is sent to it.
+      if (parseDocumentListSlotKey(slotKey) === undefined) continue
       const owner = slot.ownerDocument
       slot.setAttribute('aria-busy', 'true')
       slot.setAttribute('data-enhanced', '')
       options
-        .load(query, choices, signal)
+        .load(slotKey, choices, signal)
         .then(({ html }) => {
           if (!signal.aborted) replaceContent(slot, contentOf(html, owner))
         })
