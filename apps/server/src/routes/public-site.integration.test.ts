@@ -58,6 +58,7 @@ const RATE_LIMITS_MARKDOWN = [
   '---',
   'status: deprecated',
   'supersededBy: OVERVIEW_ID',
+  'supersededOn: 2026-12-02',
   'owners: [editor@example.com]',
   'tags: [api, On call]',
   '---',
@@ -333,10 +334,17 @@ describe('a document page', () => {
     expect(body).not.toContain('editor@example.com')
   })
 
-  it('says a deprecated page is deprecated, and leads to its replacement on this site', async () => {
+  it('says a deprecated page no longer applies, above its title, and leads to its replacement on this site', async () => {
     const body = (await get(path)).body
-    expect(body).toMatch(/<div\s+role="note"\s+class="lifecycle-notice"/u)
-    expect(body).toContain(`Use <a href="/s/${SITE}/architecture/overview">Overview</a> instead.`)
+    expect(body).toMatch(/<div\s+role="note"\s+class="superseded-banner"/u)
+    expect(body).toContain('<time datetime="2026-12-02">Wed 2 Dec 2026</time>')
+    expect(body).toContain(`href="/s/${SITE}/architecture/overview"`)
+    expect(body).toMatch(/>Open Overview</u)
+    // Above the article, so before the title and the eyebrow over it.
+    expect(body.indexOf('superseded-banner')).toBeLessThan(body.indexOf('<h1'))
+    expect(body.indexOf('superseded-banner')).toBeLessThan(body.indexOf('site-eyebrow'))
+    // Not under the byline any more.
+    expect(body).not.toContain('lifecycle-notice')
   })
 
   it('carries the canonical link, the description and the Open Graph tags a crawler reads', async () => {

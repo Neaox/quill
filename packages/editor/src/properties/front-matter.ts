@@ -89,6 +89,7 @@ const HANDLED_KEYS: ReadonlySet<string> = new Set([
   'status',
   'verified',
   'supersededBy',
+  'supersededOn',
   'owners',
   'tags',
   'review',
@@ -236,6 +237,8 @@ function lifecycleField(frontMatter: Readonly<Record<string, unknown>>): Propert
 function lifecycleFacts(frontMatter: Readonly<Record<string, unknown>>): readonly PropertyField[] {
   const verified = frontMatter['verified']
   const supersededBy = asText(frontMatter['supersededBy'])
+  const supersededOn =
+    calendarDate(frontMatter['supersededOn']) ?? asText(frontMatter['supersededOn'])
   return [
     ...(verified === undefined
       ? []
@@ -249,6 +252,18 @@ function lifecycleFacts(frontMatter: Readonly<Record<string, unknown>>): readonl
                   .filter((part) => part !== '')
                   .join(', ')
               : asText(verified),
+          } satisfies PropertyField,
+        ]),
+    // The day belongs to a deprecated page; written beside any other state it
+    // is kept in the file and shown nowhere (AGENTS.md rule 7).
+    ...(supersededOn === '' || frontMatter['status'] !== 'deprecated'
+      ? []
+      : [
+          {
+            key: 'supersededOn',
+            label: 'Superseded on',
+            kind: 'readonly',
+            value: supersededOn,
           } satisfies PropertyField,
         ]),
     ...(supersededBy === ''
@@ -520,7 +535,7 @@ export interface LifecycleStamp {
  *   review, so a document whose review was overdue is not verified and lapsed
  *   in the same moment.
  * - Leaving a state takes away what it carried: a verification, a
- *   replacement.
+ *   replacement and the day it was superseded.
  * - A move the lifecycle refuses (`canMoveLifecycle`) returns the record as
  *   it came, unchanged.
  */
@@ -544,6 +559,9 @@ export function writeLifecycle(
   } else {
     record = writeValue(record, 'verified', undefined)
   }
-  if (next !== 'deprecated') record = writeValue(record, 'supersededBy', undefined)
+  if (next !== 'deprecated') {
+    record = writeValue(record, 'supersededBy', undefined)
+    record = writeValue(record, 'supersededOn', undefined)
+  }
   return record
 }

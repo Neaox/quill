@@ -137,6 +137,7 @@ const deprecated = (
   title: string,
   parentId: DocumentId | null,
   supersededBy?: DocumentId,
+  supersededOn?: string,
 ): Promise<DocumentId> =>
   publishDocumentIn(
     { on: harness, as: editor, tenancy },
@@ -146,6 +147,7 @@ const deprecated = (
       '---',
       'status: deprecated',
       ...(supersededBy === undefined ? [] : [`supersededBy: ${supersededBy}`]),
+      ...(supersededOn === undefined ? [] : [`supersededOn: ${supersededOn}`]),
       '---',
       '',
       `# ${title}`,
@@ -474,6 +476,20 @@ describe('reading through a share link', () => {
       expect(facts.lifecycle.replacement.title).toBe('New login flow')
       expect(facts.lifecycle.replacement.href).toMatch(
         new RegExp(`^/share/${link.token}/d/[^/]+$`, 'u'),
+      )
+    })
+
+    it('gives the day it was superseded, and none when the page does not say', async () => {
+      const root = await publishedDocument('Current guide', null)
+      const dated = await deprecated('Dated guide', root, root, '2026-12-02')
+      const undated = await deprecated('Undated guide', root, root)
+      const link = await createLink(root, { scope: 'subtree' })
+
+      expect((await followChild(link.token, dated)).json().facts.lifecycle.supersededOn).toBe(
+        '2026-12-02',
+      )
+      expect((await followChild(link.token, undated)).json().facts.lifecycle).not.toHaveProperty(
+        'supersededOn',
       )
     })
 

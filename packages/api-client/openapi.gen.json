@@ -13324,6 +13324,10 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "supersededOn": {
+                                  "format": "date",
+                                  "type": "string"
                                 }
                               }
                             }
@@ -17308,6 +17312,10 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "supersededOn": {
+                                  "format": "date",
+                                  "type": "string"
                                 }
                               }
                             }
@@ -17511,6 +17519,10 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "supersededOn": {
+                                  "format": "date",
+                                  "type": "string"
                                 }
                               }
                             }

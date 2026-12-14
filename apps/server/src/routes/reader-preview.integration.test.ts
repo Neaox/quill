@@ -112,11 +112,12 @@ afterAll(async () => {
 })
 
 /** A deprecated page, replaced by `supersededBy` when it is given. */
-const deprecated = (supersededBy: string | undefined, title: string) =>
+const deprecated = (supersededBy: string | undefined, title: string, supersededOn?: string) =>
   [
     '---',
     'status: deprecated',
     ...(supersededBy === undefined ? [] : [`supersededBy: ${supersededBy}`]),
+    ...(supersededOn === undefined ? [] : [`supersededOn: ${supersededOn}`]),
     '---',
     '',
     `# ${title}`,
@@ -343,11 +344,15 @@ describe('the reader preview', () => {
   describe('a deprecated page', () => {
     it('leads to its replacement, opening the replacement’s own preview', async () => {
       const { id } = await createDocument('Old overview')
-      await writeAndPublish(id, deprecated(overview, 'Old overview'))
+      await writeAndPublish(id, deprecated(overview, 'Old overview', '2026-12-02'))
 
       const body = (await preview(id, editor)).body
-      expect(body).toMatch(/<div\s+role="note"\s+class="lifecycle-notice"/u)
-      expect(body).toMatch(/Use <a href="\/preview\/d\/[^"]+">Overview<\/a> instead\./u)
+      expect(body).toMatch(/<div\s+role="note"\s+class="superseded-banner"/u)
+      expect(body).toContain('<time datetime="2026-12-02">Wed 2 Dec 2026</time>')
+      expect(body).toMatch(
+        /<a class="superseded-banner-action" href="\/preview\/d\/[^"]+"\s*>Open Overview</u,
+      )
+      expect(body.indexOf('superseded-banner')).toBeLessThan(body.indexOf('<h1'))
     })
 
     it('names no replacement that is not among the pages the preview shows', async () => {
@@ -355,16 +360,17 @@ describe('the reader preview', () => {
       await writeAndPublish(id, deprecated('00000000-0000-4000-8000-0000000009ff', 'Orphaned page'))
 
       const body = (await preview(id, editor)).body
-      expect(body).toContain('It is kept for reference and may be out of date.')
+      expect(body).toContain('It is kept for reference.')
     })
 
-    it('says only that it is deprecated when nothing replaces it', async () => {
+    it('says only that it no longer applies when nothing replaces it', async () => {
       const { id } = await createDocument('Retired page')
       await writeAndPublish(id, deprecated(undefined, 'Retired page'))
 
       const body = (await preview(id, editor)).body
-      expect(body).toMatch(/<div\s+role="note"\s+class="lifecycle-notice"/u)
-      expect(body).toContain('It is kept for reference and may be out of date.')
+      expect(body).toMatch(/<div\s+role="note"\s+class="superseded-banner"/u)
+      expect(body).toContain('It is kept for reference.')
+      expect(body).not.toContain('<time datetime="2026-12-02">')
     })
   })
 

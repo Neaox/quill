@@ -42,7 +42,7 @@ const OBJECTS_BUT_TABLES =
   'figure, pre, blockquote, .table-scroll, .callout, .code-block, .code-group, .details, .accordion'
 const BODY_OBJECTS = 'figure, pre, blockquote, .table-block, .callout, .code-block, .code-group'
 const BODY_OBJECTS_BUT_TABLES = 'figure, pre, blockquote, .callout, .code-block, .code-group'
-const BYLINES = '.prose > :is(.byline, [data-byline-slot], .lifecycle-notice)'
+const BYLINES = '.prose > :is(.byline, [data-byline-slot])'
 const TABLE_ACTIVE =
   '.prose > :is(.table-block:has(> .table-editor[data-active]), .table-block.table-editor[data-active])'
 
@@ -50,7 +50,7 @@ const FOLLOWER =
   'the follower takes back what the block before it left below it; the subject is a heading, a rule, the footnotes or an object other than a table, and only those restyle'
 const BEFORE_TABLE =
   'a table restyles its whole body, so it is never the subject of a pair: the block before it asks about it instead'
-const BYLINE = 'the byline and the deprecation notice are never blocks of the editor'
+const BYLINE = 'the byline is never a block of the editor'
 
 /** Every sibling relation that stays, by file, with the reason it may. */
 const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -105,8 +105,6 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
       'not rhythm: the dot between the parts of one byline sentence',
     '.byline-review-part + .byline-review-part::before':
       'not rhythm: the dot between the parts of one byline sentence',
-    '.byline + .lifecycle-notice': BYLINE,
-    '.prose > .byline + .lifecycle-notice': BYLINE,
     '.prose > h1 + :is(.byline, [data-byline-slot])': BYLINE,
     [`${BYLINES}:has(+ .table-block)`]: BYLINE,
     [`${BYLINES} + :where(h2, h3, h4, h5, h6, hr, ${OBJECTS_BUT_TABLES}), ${BYLINES} + .footnotes`]:

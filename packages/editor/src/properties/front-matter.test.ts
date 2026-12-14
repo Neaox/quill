@@ -35,6 +35,10 @@ function field(key: string, frontMatter = FRONT_MATTER): PropertyField {
   return found
 }
 
+function supersededField(frontMatter: Record<string, unknown>) {
+  return readProperties(frontMatter).fields.find((entry) => entry.key === 'supersededOn')
+}
+
 describe('the fields a document offers', () => {
   it('shows the properties a writer edits, in the order the byline reads them', () => {
     expect(readProperties(FRONT_MATTER).fields.map((entry) => entry.key)).toEqual([
@@ -115,6 +119,18 @@ describe('the fields a document offers', () => {
       ),
     ).toMatchObject({ kind: 'readonly', label: 'Replaced by', value: 'doc-2' })
     expect(readProperties({ verified: { by: 'x' }, supersededBy: 'y' }).other).toEqual([])
+  })
+
+  it('shows the day a page was superseded only on a deprecated page', () => {
+    expect(supersededField({ status: 'deprecated', supersededOn: '2026-12-02' })).toMatchObject({
+      kind: 'readonly',
+      label: 'Superseded on',
+      value: '2026-12-02',
+    })
+    expect(supersededField({ status: 'deprecated' })).toBeUndefined()
+    expect(supersededField({ status: 'verified', supersededOn: '2026-12-02' })).toBeUndefined()
+    expect(supersededField({ supersededOn: '2026-12-02' })).toBeUndefined()
+    expect(readProperties({ supersededOn: '2026-12-02' }).other).toEqual([])
   })
 
   it('shows a verification written by hand, as a plain word, as it is written', () => {
@@ -397,9 +413,15 @@ describe('choosing a lifecycle', () => {
   it('takes away what the previous state carried', () => {
     const verified = writeLifecycle(FRONT_MATTER, 'verified', stamp)
     expect(Object.hasOwn(writeLifecycle(verified, 'in-review', stamp), 'verified')).toBe(false)
-    const deprecated = { ...FRONT_MATTER, status: 'deprecated', supersededBy: 'doc-2' }
+    const deprecated = {
+      ...FRONT_MATTER,
+      status: 'deprecated',
+      supersededBy: 'doc-2',
+      supersededOn: '2026-12-02',
+    }
     const next = writeLifecycle(deprecated, undefined, stamp)
     expect(Object.hasOwn(next, 'supersededBy')).toBe(false)
+    expect(Object.hasOwn(next, 'supersededOn')).toBe(false)
     expect(Object.hasOwn(next, 'status')).toBe(false)
   })
 

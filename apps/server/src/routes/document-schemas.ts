@@ -125,6 +125,8 @@ const InReviewSchema = Type.Object({ state: Type.Literal('in-review') })
 const DeprecatedSchema = Type.Object({
   state: Type.Literal('deprecated'),
   replacement: Type.Optional(ReplacementSchema),
+  /** The day it was superseded, when the page says. */
+  supersededOn: Type.Optional(Type.String({ format: 'date' })),
 })
 
 /**
@@ -556,7 +558,11 @@ function lifecycleResponse(
     case 'in-review':
       return { state: 'in-review' }
     case 'deprecated':
-      return { state: 'deprecated', ...(replacement === undefined ? {} : { replacement }) }
+      return {
+        state: 'deprecated',
+        ...(replacement === undefined ? {} : { replacement }),
+        ...(lifecycle.supersededOn === undefined ? {} : { supersededOn: lifecycle.supersededOn }),
+      }
     case 'verified':
       return {
         state: 'verified',

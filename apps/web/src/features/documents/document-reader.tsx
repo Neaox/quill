@@ -62,6 +62,11 @@ export interface DocumentReaderProps {
     | undefined
   /** The document's facts, under its title (`docs/design/properties.md`). */
   readonly byline?: ReactNode
+  /**
+   * Above everything else on the page, when the page no longer applies
+   * (`SupersededBanner`). It brings its own room; absent, there is none.
+   */
+  readonly banner?: ReactNode
 }
 
 /** What a reader calls a revision, falling back to its short hash. */
@@ -90,6 +95,7 @@ export function DocumentReader({
   eyebrow,
   placement,
   byline,
+  banner,
 }: DocumentReaderProps) {
   return (
     <PublishedBody
@@ -103,6 +109,7 @@ export function DocumentReader({
       eyebrow={eyebrow}
       placement={placement}
       byline={byline}
+      banner={banner}
     />
   )
 }
@@ -118,6 +125,7 @@ function PublishedBody({
   eyebrow,
   placement,
   byline,
+  banner,
 }: DocumentReaderProps) {
   const rendered = useRenderedDocument(documentId, revision)
   const styles = documentReaderStyles()
@@ -196,6 +204,8 @@ function PublishedBody({
 
   return (
     <>
+      {banner}
+
       {isOlder ? (
         <LayoutGrid className="pt-8">
           <Block>

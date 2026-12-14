@@ -1452,6 +1452,8 @@ export interface paths {
                                     };
                                     /** @enum {string} */
                                     state: "deprecated";
+                                    /** Format: date */
+                                    supersededOn?: string;
                                 };
                                 owners: {
                                     label: string;
@@ -4005,6 +4007,8 @@ export interface paths {
                                     };
                                     /** @enum {string} */
                                     state: "deprecated";
+                                    /** Format: date */
+                                    supersededOn?: string;
                                 };
                                 /** @enum {string} */
                                 status?: "draft" | "published" | "archived";
@@ -4089,6 +4093,8 @@ export interface paths {
                                     };
                                     /** @enum {string} */
                                     state: "deprecated";
+                                    /** Format: date */
+                                    supersededOn?: string;
                                 };
                                 /** @enum {string} */
                                 status?: "draft" | "published" | "archived";

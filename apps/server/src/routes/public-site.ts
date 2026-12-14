@@ -32,7 +32,6 @@ import { GITHUB_SERVICE } from '../infrastructure/link-preview/connectors/github
 import { linkPreviewUserAgent } from '../infrastructure/link-preview/user-agent.ts'
 import { DEFAULT_RATE_LIMITS } from '../infrastructure/link-preview/rate-limits.ts'
 import type { CachedPage } from '../public-site/cache.ts'
-import { html as markup } from '../public-site/html.ts'
 import {
   articleStructuredData,
   firstParagraph,
@@ -52,7 +51,7 @@ import { cachedHeaderMenu, cachedPublicSiteLoader } from '../public-site/menu.ts
 import { createSchemeScript } from '../public-site/scheme-script.ts'
 import { ASSET_MAX_AGE_SECONDS } from '../public-site/stylesheet.ts'
 import { renderByline } from '../public-site/templates/byline.ts'
-import { renderLifecycleNotice } from '../public-site/templates/lifecycle-notice.ts'
+import { renderSupersededBanner } from '../public-site/templates/superseded-banner.ts'
 import { navigationSection } from '../public-site/templates/navigation.ts'
 import { renderPage } from '../public-site/templates/page.ts'
 import { pageLayoutAttributes } from '../theme/page-attributes.ts'
@@ -403,25 +402,26 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
     const searchHref = `${publicSiteHref(site.siteSlug)}/search`
     // A deprecated page names its replacement only when this site shows it,
     // by the rule a link in its body follows (ADR-046).
-    const notice =
+    const banner =
       facts?.lifecycle?.state === 'deprecated'
-        ? renderLifecycleNotice(
-            surfaceReplacement(
+        ? renderSupersededBanner({
+            supersededOn: facts.lifecycle.supersededOn,
+            replacement: surfaceReplacement(
               facts.lifecycle.supersededBy,
               site.pages.values(),
               /* v8 ignore next -- every page of the site is in the path table. */
               (page) => publicPageHref(site.siteSlug, site.pathById.get(page.id) ?? ''),
             ),
-          )
-        : markup``
+          })
+        : undefined
     /* v8 ignore next -- the page was just rendered from its published source, which has facts. */
     const byline =
       facts === null
         ? undefined
-        : markup`${renderByline({
+        : renderByline({
             facts,
             tagHref: (tag) => `${searchHref}?q=${encodeURIComponent(tagQuery(tag))}`,
-          })}${notice}`
+          })
 
     const stamps = await publishedAt(deps, [document])
     /* v8 ignore next -- `publishedAt` answers for every document it is given. */
@@ -443,6 +443,7 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
           bodyHtml,
           rules: site.organisation.layout.default.rules,
           byline,
+          banner,
         }),
         updatedAt,
         structuredData: articleStructuredData({

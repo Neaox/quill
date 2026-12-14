@@ -155,6 +155,14 @@ describe('validateFrontMatter', () => {
       }).valid,
     ).toBe(true)
     expect(validateFrontMatter({ id: ID, status: 'deprecated', supersededBy: ID }).valid).toBe(true)
+    expect(
+      validateFrontMatter({
+        id: ID,
+        status: 'deprecated',
+        supersededBy: ID,
+        supersededOn: '2026-12-02',
+      }).valid,
+    ).toBe(true)
   })
 
   it('still accepts the statuses earlier releases wrote', () => {
@@ -167,6 +175,9 @@ describe('validateFrontMatter', () => {
     expect(validateFrontMatter({ id: ID, status: 'approved' }).valid).toBe(false)
     expect(validateFrontMatter({ id: ID, verified: { at: 'last week' } }).issues[0]?.path).toBe(
       'verified.at',
+    )
+    expect(validateFrontMatter({ id: ID, supersededOn: 'last week' }).issues[0]?.path).toBe(
+      'supersededOn',
     )
   })
 

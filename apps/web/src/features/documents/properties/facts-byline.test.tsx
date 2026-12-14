@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PlainLink } from '@quill/ui'
 import { expectNoAccessibilityViolations } from '@quill/ui/testing/axe'
 
-import { FactsByline, PublicFactsByline } from './facts-byline.tsx'
+import { FactsBanner, FactsByline, PublicFactsBanner, PublicFactsByline } from './facts-byline.tsx'
 
 const NOW = new Date(Date.UTC(2026, 9, 17, 9))
 
@@ -59,7 +59,10 @@ describe('the byline a member reads', () => {
       <FactsByline
         workspaceSlug="engineering"
         facts={{
-          lifecycle: { state: 'verified', verifiedBy: { label: 'Grace Hopper', person: true } },
+          lifecycle: {
+            state: 'verified',
+            verifiedBy: { label: 'Grace Hopper', person: true },
+          },
           owners: [],
           tags: [],
         }}
@@ -73,32 +76,71 @@ describe('the byline a member reads', () => {
     expect(container).not.toHaveTextContent('Grace Hopper')
   })
 
-  it('puts a deprecated page’s notice under it, leading to the replacement', async () => {
+  it('puts a deprecated page’s banner above it, leading to the replacement', async () => {
     const { container } = render(
-      <FactsByline
-        workspaceSlug="engineering"
+      <FactsBanner
         facts={{
           lifecycle: {
             state: 'deprecated',
-            replacement: { href: '/w/engineering/d/setup-k7m3q9v2rt', title: 'Setting up' },
+            supersededOn: '2026-12-02',
+            replacement: {
+              href: '/w/engineering/d/setup-k7m3q9v2rt',
+              title: 'Setting up',
+            },
           },
           owners: [],
           tags: [],
         }}
+        linkComponent={PlainLink}
+      />,
+    )
+    expect(screen.getByRole('note', { name: 'No longer applies' })).toHaveTextContent(
+      'This page no longer applies. It was superseded on Wed 2 Dec 2026 by “Setting up”.',
+    )
+    expect(screen.getByRole('link', { name: 'Open Setting up' })).toHaveAttribute(
+      'href',
+      '/w/engineering/d/setup-k7m3q9v2rt',
+    )
+    await expectNoAccessibilityViolations(container)
+  })
+
+  it('draws no banner, and takes no room, for a page that still applies', () => {
+    const { container } = render(
+      <FactsBanner
+        facts={{ lifecycle: { state: 'verified' }, owners: [], tags: [] }}
+        linkComponent={PlainLink}
+      />,
+    )
+    expect(container).toBeEmptyDOMElement()
+    expect(render(<FactsBanner facts={undefined} />).container).toBeEmptyDOMElement()
+  })
+
+  it('does not draw the banner in the byline', () => {
+    render(
+      <FactsByline
+        workspaceSlug="engineering"
+        facts={{ lifecycle: { state: 'deprecated' }, owners: [], tags: [] }}
         review={null}
         updatedAt={undefined}
         now={NOW}
         linkComponent={PlainLink}
       />,
     )
-    expect(screen.getByRole('note', { name: 'Deprecated' })).toHaveTextContent(
-      'This page is deprecated. Use Setting up instead.',
+    expect(screen.queryByRole('note')).toBeNull()
+    expect(screen.getByText('Deprecated')).toBeInTheDocument()
+  })
+
+  it('says a share link’s page is kept for reference when the link does not reach its replacement', () => {
+    render(
+      <PublicFactsBanner
+        facts={{ lifecycle: { state: 'deprecated' }, tags: [] }}
+        linkComponent={PlainLink}
+      />,
     )
-    expect(screen.getByRole('link', { name: 'Setting up' })).toHaveAttribute(
-      'href',
-      '/w/engineering/d/setup-k7m3q9v2rt',
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'This page no longer applies. It is kept for reference.',
     )
-    await expectNoAccessibilityViolations(container)
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('says nothing while there is nothing to say', () => {

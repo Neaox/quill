@@ -40,6 +40,29 @@ describe('the document page', () => {
     expect(main.value).not.toContain('<article><h1>')
   })
 
+  it('puts the superseded banner above the article, so above the eyebrow and the title', () => {
+    const banner = raw('<div class="superseded-banner">gone</div>')
+    const main = renderDocumentMain({
+      collectionName: 'Guides',
+      title: 'Rate limits',
+      bodyHtml: '<article><h1>Rate limits</h1><p>Body</p></article>',
+      rules: 'hairline',
+      banner,
+    }).value
+    expect(main).toMatch(
+      /^<div class="layout-grid superseded-banner-region"><div class="superseded-banner">gone<\/div><\/div>\s*<article class="layout-grid prose"/u,
+    )
+    expect(main.indexOf('superseded-banner')).toBeLessThan(main.indexOf('site-eyebrow'))
+    expect(
+      renderDocumentMain({
+        collectionName: 'Guides',
+        title: 'Rate limits',
+        bodyHtml: '<article><h1>Rate limits</h1></article>',
+        rules: 'hairline',
+      }).value,
+    ).not.toContain('superseded-banner')
+  })
+
   it('puts the byline directly under the title, whoever supplied the title', () => {
     const byline = raw('<div class="byline">facts</div>')
     const authored = renderDocumentMain({

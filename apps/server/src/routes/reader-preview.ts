@@ -34,9 +34,8 @@ import {
 import { createReaderScript } from '../public-site/reader-script.ts'
 import { cachedHeaderMenu } from '../public-site/menu.ts'
 import { createSchemeScript } from '../public-site/scheme-script.ts'
-import { html } from '../public-site/html.ts'
 import { renderByline } from '../public-site/templates/byline.ts'
-import { renderLifecycleNotice } from '../public-site/templates/lifecycle-notice.ts'
+import { renderSupersededBanner } from '../public-site/templates/superseded-banner.ts'
 import { navigationSection } from '../public-site/templates/navigation.ts'
 import { renderPage } from '../public-site/templates/page.ts'
 import { renderPreviewBanner } from '../public-site/templates/preview-banner.ts'
@@ -206,10 +205,13 @@ export function readerPreviewRoutes(deps: AppDependencies): FastifyPluginAsync {
       content === null || shown.draft
         ? null
         : await readPublicFacts(deps, document, deps.clock.now())
-    const notice =
+    const banner =
       facts?.lifecycle?.state === 'deprecated'
-        ? renderLifecycleNotice(await previewReplacement(preview, facts.lifecycle.supersededBy))
-        : html``
+        ? renderSupersededBanner({
+            supersededOn: facts.lifecycle.supersededOn,
+            replacement: await previewReplacement(preview, facts.lifecycle.supersededBy),
+          })
+        : undefined
     const publicHref =
       preview.publicAddress === null
         ? null
@@ -259,10 +261,8 @@ export function readerPreviewRoutes(deps: AppDependencies): FastifyPluginAsync {
               title: shown.title,
               bodyHtml,
               rules: organisation.layout.default.rules,
-              byline:
-                facts === null
-                  ? undefined
-                  : html`${renderByline({ facts, tagHref: null })}${notice}`,
+              byline: facts === null ? undefined : renderByline({ facts, tagHref: null }),
+              banner,
             })
           : renderUnpublishedMain({ collectionName: collection.name, title: shown.title }),
       updatedAt,

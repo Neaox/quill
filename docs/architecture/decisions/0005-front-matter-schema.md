@@ -49,11 +49,12 @@ verified:
 ```yaml
 status: deprecated
 supersededBy: 0b9c4f1e-…  # the replacement's id (decision D17, AGENTS.md rule 8); optional
+supersededOn: 2026-12-02  # the day it stopped applying, YYYY-MM-DD; optional, additive
 ```
 
 - **Verified records who and when.** Choosing it stamps the signed-in person and today, and counts as a review: when the document has a review cycle, `review.lastReviewed` is set to today in the same change, so a page is never verified and lapsed in the same moment.
 - **Verification lapses on its own.** When the review it promised falls overdue, every surface says "Verification lapsed" instead of "Verified" (`verificationLapsed`). Nothing is rewritten: the file still says `verified` and who and when, and a review brings it back.
-- **Deprecated changes the page.** Readers get a notice under the byline, "This page is deprecated.", with a link to the replacement when they may open it; search ranks it lower (`RankingProfile.deprecatedPenalty`, ADR-010); and it cannot go straight to Verified (`canMoveLifecycle`), which is offered disabled with the reason.
+- **Deprecated changes the page.** Readers get a banner above the title, "This page no longer applies.", with the day it was superseded when `supersededOn` says and a button to the replacement when they may open it; search ranks it lower (`RankingProfile.deprecatedPenalty`, ADR-010); and it cannot go straight to Verified (`canMoveLifecycle`), which is offered disabled with the reason.
 - **"Needs update" is freshness, not a value.** It is computed from `review`: "Review due" in the fortnight before the date (`REVIEW_DUE_SOON_DAYS`), "Review overdue" after it.
 - **Each change is one edit.** Choosing a lifecycle writes `status` and what it carries, and removes what the previous state carried, as one change of the front matter block, so one undo step (`writeLifecycle`).
 

@@ -16,6 +16,14 @@ const ABSOLUTE = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 })
 
+const WEEKDAY_DATE = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
 const RELATIVE = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
 const DAY = 24 * 60 * 60 * 1000
@@ -23,6 +31,18 @@ const DAY = 24 * 60 * 60 * 1000
 /** `1 Mar 2026`. */
 export function absoluteDate(date: Date): string {
   return ABSOLUTE.format(date)
+}
+
+/**
+ * `Wed 2 Dec 2026`, as the superseded banner says a day: weekday first and no
+ * comma. `day` is a `YYYY-MM-DD` somebody wrote; the server's `weekdayDate`
+ * in `@quill/domain` says it the same way for the public site.
+ */
+export function weekdayDate(day: string): string {
+  const parts = new Map<string, string>(
+    WEEKDAY_DATE.formatToParts(new Date(`${day}T00:00:00Z`)).map((part) => [part.type, part.value]),
+  )
+  return ['weekday', 'day', 'month', 'year'].map((type) => parts.get(type)).join(' ')
 }
 
 /** The instant a date's UTC day starts. */

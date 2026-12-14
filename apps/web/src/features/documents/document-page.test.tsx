@@ -95,9 +95,19 @@ const renderedAt = (request: Request) =>
 function envelope(overrides: Record<string, unknown> = {}) {
   return () =>
     jsonResponse(200, {
-      permissions: { view: true, comment: true, edit: true, publish: true, manage: false },
+      permissions: {
+        view: true,
+        comment: true,
+        edit: true,
+        publish: true,
+        manage: false,
+      },
       lock: null,
-      lastPublished: { revision: 'b'.repeat(40), author: 'Ada', at: '2026-02-03T00:00:00.000Z' },
+      lastPublished: {
+        revision: 'b'.repeat(40),
+        author: 'Ada',
+        at: '2026-02-03T00:00:00.000Z',
+      },
       review: null,
       health: [],
       ...overrides,
@@ -179,7 +189,11 @@ describe('a page whose file left its repository', () => {
       readingRoutes({
         'GET /api/documents/{id}': (_request, params) =>
           String(params['id']).endsWith(KEY)
-            ? removed({ id: 'doc-2', shortId: 'n3wsetup01', title: 'New setup' })
+            ? removed({
+                id: 'doc-2',
+                shortId: 'n3wsetup01',
+                title: 'New setup',
+              })
             : jsonResponse(200, {
                 id: 'doc-2',
                 shortId: 'n3wsetup01',
@@ -255,20 +269,27 @@ describe('the reading view', () => {
   it('renders the published body on the reading grid, with breakout widths intact', async () => {
     renderApp(READING_PATH, readingRoutes())
 
-    const article = await screen.findByRole('article', { name: 'Regional failover' })
+    const article = await screen.findByRole('article', {
+      name: 'Regional failover',
+    })
     // The renderer's own `article` wrapper is dropped: the blocks are direct
     // children of the reading grid, which is what ADR-027's named lines need.
     expect(article.querySelector(':scope > article')).toBeNull()
     expect(article.querySelector(':scope > .layout-wide')).not.toBeNull()
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Regional failover/ }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: /Regional failover/,
+      }),
     ).toBeInTheDocument()
   })
 
   it('highlights code blocks from the ranges the server packed (ADR-030)', async () => {
     renderApp(READING_PATH, readingRoutes())
 
-    const article = await screen.findByRole('article', { name: 'Regional failover' })
+    const article = await screen.findByRole('article', {
+      name: 'Regional failover',
+    })
     const code = article.querySelector('code')
 
     // jsdom has no `CSS.highlights`, so the client takes the ADR's markup
@@ -280,7 +301,9 @@ describe('the reading view', () => {
   it('keeps the renderer’s labelled, keyboard-reachable scroll region round a table', async () => {
     renderApp(READING_PATH, readingRoutes())
 
-    const article = await screen.findByRole('article', { name: 'Regional failover' })
+    const article = await screen.findByRole('article', {
+      name: 'Regional failover',
+    })
     const region = article.querySelector('.table-scroll')
 
     expect(region).toHaveAttribute('role', 'group')
@@ -291,7 +314,9 @@ describe('the reading view', () => {
   it('lists the document’s own sections, without repeating its title', async () => {
     renderApp(READING_PATH, readingRoutes())
 
-    const contents = await screen.findByRole('navigation', { name: 'On this page' })
+    const contents = await screen.findByRole('navigation', {
+      name: 'On this page',
+    })
     const links = within(contents).getAllByRole('link')
 
     expect(links.map((link) => link.textContent)).toEqual(['Steps', 'Afterwards'])
@@ -299,7 +324,9 @@ describe('the reading view', () => {
 
   it('follows the reader down the page', async () => {
     renderApp(READING_PATH, readingRoutes())
-    const contents = await screen.findByRole('navigation', { name: 'On this page' })
+    const contents = await screen.findByRole('navigation', {
+      name: 'On this page',
+    })
 
     act(() => {
       for (const observer of intersectionObservers) {
@@ -387,7 +414,13 @@ describe('the reading view', () => {
       READING_PATH,
       readingRoutes({
         'GET /api/documents/{id}/envelope': envelope({
-          permissions: { view: true, comment: false, edit: false, publish: false, manage: false },
+          permissions: {
+            view: true,
+            comment: false,
+            edit: false,
+            publish: false,
+            manage: false,
+          },
         }),
       }),
     )
@@ -418,7 +451,9 @@ describe('the reading view', () => {
     expect(await within(bar).findByRole('button', { name: 'Share' })).toBeInTheDocument()
     expect(within(bar).getByRole('button', { name: /^Rename/ })).toBeInTheDocument()
     await userEvent.click(
-      within(bar).getByRole('button', { name: 'More actions for Regional failover' }),
+      within(bar).getByRole('button', {
+        name: 'More actions for Regional failover',
+      }),
     )
     const items = within(await screen.findByRole('menu'))
       .getAllByRole('menuitem')
@@ -453,7 +488,9 @@ describe('the reading view', () => {
     expect(await within(bar).findByRole('button', { name: 'Share' })).toBeInTheDocument()
     expect(within(bar).queryByRole('button', { name: /^Rename/ })).not.toBeInTheDocument()
     await userEvent.click(
-      within(bar).getByRole('button', { name: 'More actions for Regional failover' }),
+      within(bar).getByRole('button', {
+        name: 'More actions for Regional failover',
+      }),
     )
     const items = within(await screen.findByRole('menu'))
       .getAllByRole('menuitem')
@@ -472,7 +509,9 @@ describe('the reading view', () => {
       }),
     )
 
-    const notice = await screen.findByRole('group', { name: 'Note: You have unpublished changes' })
+    const notice = await screen.findByRole('group', {
+      name: 'Note: You have unpublished changes',
+    })
 
     expect(within(notice).getByText(/Readers still see the published page/u)).toBeInTheDocument()
     expect(within(notice).getByRole('link', { name: 'Resume editing' })).toHaveAttribute(
@@ -490,6 +529,37 @@ describe('the reading view', () => {
     expect(saved).toHaveAttribute('title')
   })
 
+  it('puts the superseded banner above the title of a page that no longer applies', async () => {
+    renderApp(
+      READING_PATH,
+      readingRoutes({
+        'GET /api/documents/{id}/envelope': envelope({
+          facts: {
+            lifecycle: {
+              state: 'deprecated',
+              supersededOn: '2026-12-02',
+              replacement: {
+                href: `/w/eng/d/setup-${KEY}`,
+                title: 'Setting up',
+              },
+            },
+            owners: [],
+            tags: [],
+          },
+        }),
+      }),
+    )
+
+    const banner = await screen.findByRole('note', {
+      name: 'No longer applies',
+    })
+    expect(banner).toHaveTextContent('It was superseded on Wed 2 Dec 2026 by “Setting up”.')
+    const article = await screen.findByRole('article', { name: 'Regional failover' })
+    const title = within(article).getByRole('heading', { level: 1 })
+    expect(banner.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('has nothing to say when there are no unpublished changes', async () => {
     renderApp(READING_PATH, readingRoutes())
 
@@ -503,7 +573,13 @@ describe('the reading view', () => {
       READING_PATH,
       readingRoutes({
         'GET /api/documents/{id}/envelope': envelope({
-          permissions: { view: true, comment: false, edit: false, publish: false, manage: false },
+          permissions: {
+            view: true,
+            comment: false,
+            edit: false,
+            publish: false,
+            manage: false,
+          },
           draft: { savedAt: '2026-02-04T09:30:00.000Z' },
         }),
       }),
@@ -523,7 +599,9 @@ describe('the reading view', () => {
         }),
       }),
     )
-    await screen.findByRole('group', { name: 'Note: You have unpublished changes' })
+    await screen.findByRole('group', {
+      name: 'Note: You have unpublished changes',
+    })
 
     await expectNoAccessibilityViolations(container)
   })
@@ -637,11 +715,15 @@ describe('the reading view', () => {
       })
 
       expect(
-        within(note).getByRole('link', { name: /^Preview\s+your unpublished changes/u }),
+        within(note).getByRole('link', {
+          name: /^Preview\s+your unpublished changes/u,
+        }),
       ).toHaveAttribute('href', `/preview/d/regional-failover-${KEY}?draft`)
       // There is no published page for readers to still be seeing.
       expect(
-        screen.queryByRole('group', { name: 'Note: You have unpublished changes' }),
+        screen.queryByRole('group', {
+          name: 'Note: You have unpublished changes',
+        }),
       ).not.toBeInTheDocument()
     })
 
@@ -655,7 +737,10 @@ describe('the reading view', () => {
               type: 'containerDirective',
               name: 'guidance',
               children: [
-                { type: 'paragraph', children: [text('Say why in two or three sentences.')] },
+                {
+                  type: 'paragraph',
+                  children: [text('Say why in two or three sentences.')],
+                },
               ],
             },
             { type: 'heading', depth: 2, children: [text('Decision')] },
@@ -663,7 +748,9 @@ describe('the reading view', () => {
         }),
       )
 
-      const note = await screen.findByRole('group', { name: 'Note: Nothing written yet' })
+      const note = await screen.findByRole('group', {
+        name: 'Note: Nothing written yet',
+      })
 
       expect(note).toHaveTextContent('Your draft has 2 sections and no writing in them yet')
       expect(within(note).getByRole('link', { name: 'Start writing' })).toBeInTheDocument()
@@ -674,12 +761,20 @@ describe('the reading view', () => {
         READING_PATH,
         unpublished({
           'GET /api/documents/{id}/envelope': envelope({
-            permissions: { view: true, comment: false, edit: false, publish: false, manage: false },
+            permissions: {
+              view: true,
+              comment: false,
+              edit: false,
+              publish: false,
+              manage: false,
+            },
           }),
         }),
       )
 
-      const note = await screen.findByRole('group', { name: 'Note: Nothing published yet' })
+      const note = await screen.findByRole('group', {
+        name: 'Note: Nothing published yet',
+      })
 
       expect(note).toHaveTextContent('has not been published yet')
       expect(note).not.toHaveTextContent('write something')
@@ -697,7 +792,9 @@ describe('the reading view', () => {
     )
 
     expect(
-      await screen.findByRole('group', { name: "Danger: Couldn't load this document" }),
+      await screen.findByRole('group', {
+        name: "Danger: Couldn't load this document",
+      }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
@@ -740,7 +837,13 @@ describe('reading an older revision', () => {
     renderApp(`${READING_PATH}?rev=${'a'.repeat(40)}`, {
       ...readingRoutes(),
       'GET /api/documents/{id}/envelope': envelope({
-        permissions: { view: true, comment: true, edit: true, publish: false, manage: false },
+        permissions: {
+          view: true,
+          comment: true,
+          edit: true,
+          publish: false,
+          manage: false,
+        },
       }),
     })
 
@@ -823,7 +926,12 @@ const comparison = () =>
       },
     ],
     sections: [
-      { id: 'regional-failover', depth: 1, title: 'Regional failover', changes: 1 },
+      {
+        id: 'regional-failover',
+        depth: 1,
+        title: 'Regional failover',
+        changes: 1,
+      },
       { id: 'afterwards', depth: 2, title: 'Afterwards', changes: 1 },
     ],
     properties: [{ name: 'status', before: 'draft', after: 'published' }],
@@ -871,7 +979,10 @@ describe('comparing two revisions', () => {
     })
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Changes between v1 and v2' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Changes between v1 and v2',
+      }),
     ).toBeInTheDocument()
     const summary = await screen.findByRole('region', {
       name: 'Summary of Changes between v1 and v2',
@@ -885,10 +996,14 @@ describe('comparing two revisions', () => {
     expect(summary).toHaveClass('focus:outline-hidden')
     expect(within(summary).getByText('draft')).toBeInTheDocument()
 
-    const article = await screen.findByRole('article', { name: 'Changes between v1 and v2' })
+    const article = await screen.findByRole('article', {
+      name: 'Changes between v1 and v2',
+    })
     expect(within(article).getAllByText(/Removed:/)).toHaveLength(1)
     expect(
-      await within(article).findByRole('button', { name: 'Show 5 unchanged paragraphs' }),
+      await within(article).findByRole('button', {
+        name: 'Show 5 unchanged paragraphs',
+      }),
     ).toBeInTheDocument()
     // No Git: nothing on the page names a hunk, a path or a hash.
     expect(container.textContent).not.toMatch(/@@|runbooks\/failover\.md|[0-9a-f]{40}/)
@@ -896,7 +1011,10 @@ describe('comparing two revisions', () => {
   })
 
   it('steps through the changes with the buttons and with n and p', async () => {
-    renderApp(COMPARING, { ...readingRoutes(), 'GET /api/documents/{id}/compare': comparison })
+    renderApp(COMPARING, {
+      ...readingRoutes(),
+      'GET /api/documents/{id}/compare': comparison,
+    })
     const summary = await screen.findByRole('region', { name: /^Summary/ })
     await screen.findByRole('button', { name: /unchanged paragraphs/ })
 
@@ -915,7 +1033,10 @@ describe('comparing two revisions', () => {
   })
 
   it('lists the changes beside the page, and marks the sections that have them', async () => {
-    renderApp(COMPARING, { ...readingRoutes(), 'GET /api/documents/{id}/compare': comparison })
+    renderApp(COMPARING, {
+      ...readingRoutes(),
+      'GET /api/documents/{id}/compare': comparison,
+    })
 
     const list = await screen.findByRole('navigation', { name: 'Changes (2)' })
     const added = within(list).getByRole('button', { name: /Added Paragraph/ })
@@ -929,11 +1050,17 @@ describe('comparing two revisions', () => {
   })
 
   it('chooses the versions from the pickers, and swaps them', async () => {
-    renderApp(COMPARING, { ...readingRoutes(), 'GET /api/documents/{id}/compare': comparison })
+    renderApp(COMPARING, {
+      ...readingRoutes(),
+      'GET /api/documents/{id}/compare': comparison,
+    })
 
     await userEvent.click(await screen.findByRole('button', { name: 'Swap the two versions' }))
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Changes between v2 and v1' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Changes between v2 and v1',
+      }),
     ).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /^To: v1/ }))
@@ -944,7 +1071,10 @@ describe('comparing two revisions', () => {
     )
     await userEvent.click(within(menu).getByRole('menuitemradio', { name: /^Your draft/ }))
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Changes between v2 and your draft' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Changes between v2 and your draft',
+      }),
     ).toBeInTheDocument()
   })
 
@@ -971,11 +1101,16 @@ describe('comparing two revisions', () => {
     })
 
     expect(
-      await screen.findByRole('link', { name: 'Compare v2 with the previous version' }),
+      await screen.findByRole('link', {
+        name: 'Compare v2 with the previous version',
+      }),
     ).toBeInTheDocument()
     await userEvent.click(screen.getByRole('link', { name: 'Compare versions' }))
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Changes between v1 and v2' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Changes between v1 and v2',
+      }),
     ).toBeInTheDocument()
   })
 })
@@ -1039,7 +1174,12 @@ describe('comparing the published page with the draft', () => {
         },
       ],
       sections: [
-        { id: 'regional-failover', depth: 1, title: 'Regional failover', changes: 1 },
+        {
+          id: 'regional-failover',
+          depth: 1,
+          title: 'Regional failover',
+          changes: 1,
+        },
         { id: 'afterwards', depth: 2, title: 'Afterwards', changes: 2 },
       ],
       properties: [],
@@ -1048,7 +1188,10 @@ describe('comparing the published page with the draft', () => {
   function draftRoutes(extra: FakeRoutes = {}): FakeRoutes {
     return readingRoutes({
       'GET /api/documents/{id}/compare': withDraftChanges,
-      'GET /api/documents/{id}/draft': draftOf({ type: 'paragraph', children: [text('Draft.')] }),
+      'GET /api/documents/{id}/draft': draftOf({
+        type: 'paragraph',
+        children: [text('Draft.')],
+      }),
       ...extra,
     })
   }
@@ -1057,7 +1200,9 @@ describe('comparing the published page with the draft', () => {
     renderApp(COMPARING_DRAFT, draftRoutes())
 
     const list = await screen.findByRole('navigation', { name: 'Changes (3)' })
-    const changed = within(list).getByRole('button', { name: /^Edited Paragraph/u })
+    const changed = within(list).getByRole('button', {
+      name: /^Edited Paragraph/u,
+    })
     expect(changed).toHaveTextContent('Ada ·')
     expect(within(changed).getByRole('time')).toHaveAttribute(
       'datetime',
@@ -1069,7 +1214,9 @@ describe('comparing the published page with the draft', () => {
     renderApp(COMPARING_DRAFT, draftRoutes())
 
     const list = await changeList()
-    const moved = within(list).getByRole('button', { name: /^Revert: Moved Paragraph/u })
+    const moved = within(list).getByRole('button', {
+      name: /^Revert: Moved Paragraph/u,
+    })
     expect(moved).toHaveAttribute('aria-disabled', 'true')
     expect(moved).toHaveAccessibleDescription(/A move can’t be reverted/u)
     expect(moved).toHaveAttribute('title', expect.stringMatching(/only its place differs/u))
@@ -1089,7 +1236,10 @@ describe('comparing the published page with the draft', () => {
       draftRoutes({
         'POST /api/documents/{id}/draft/revert': async (request) => {
           bodies.push(await request.json())
-          return jsonResponse(200, { draftVersion: 4, previous: { version: 1, kept: true } })
+          return jsonResponse(200, {
+            draftVersion: 4,
+            previous: { version: 1, kept: true },
+          })
         },
         'POST /api/documents/{id}/draft/revert/undo': async (request) => {
           undone.push(await request.json())
@@ -1124,13 +1274,18 @@ describe('comparing the published page with the draft', () => {
       draftRoutes({
         'POST /api/documents/{id}/draft/revert': async (request) => {
           bodies.push(await request.json())
-          return jsonResponse(200, { draftVersion: 4, previous: { version: 1 } })
+          return jsonResponse(200, {
+            draftVersion: 4,
+            previous: { version: 1 },
+          })
         },
       }),
     )
 
     const list = await changeList()
-    const selected = within(list).getByRole('button', { name: /^Revert selected/u })
+    const selected = within(list).getByRole('button', {
+      name: /^Revert selected/u,
+    })
     expect(selected).toHaveAttribute('aria-disabled', 'true')
     expect(selected).toHaveAccessibleDescription('Select the changes to revert')
 
@@ -1168,7 +1323,13 @@ describe('comparing the published page with the draft', () => {
       COMPARING_DRAFT,
       draftRoutes({
         'GET /api/documents/{id}/envelope': envelope({
-          permissions: { view: true, comment: true, edit: false, publish: false, manage: false },
+          permissions: {
+            view: true,
+            comment: true,
+            edit: false,
+            publish: false,
+            manage: false,
+          },
         }),
       }),
     )
@@ -1222,7 +1383,13 @@ describe('the document bar on a phone', () => {
         READING_PATH,
         readingRoutes({
           'GET /api/documents/{id}/envelope': envelope({
-            permissions: { view: true, comment: true, edit: true, arrange: true, manage: true },
+            permissions: {
+              view: true,
+              comment: true,
+              edit: true,
+              arrange: true,
+              manage: true,
+            },
           }),
         }),
       )
@@ -1234,7 +1401,9 @@ describe('the document bar on a phone', () => {
       expect(within(bar).queryByRole('button', { name: /^Rename/ })).not.toBeInTheDocument()
 
       await userEvent.click(
-        within(bar).getByRole('button', { name: 'More actions for Regional failover' }),
+        within(bar).getByRole('button', {
+          name: 'More actions for Regional failover',
+        }),
       )
       const menu = await screen.findByRole('menu')
       const items = within(menu)

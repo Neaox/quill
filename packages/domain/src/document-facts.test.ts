@@ -83,7 +83,27 @@ describe('the lifecycle a document states', () => {
     expect(
       documentFacts({ status: 'deprecated', supersededBy: '0b9c4f1e-0000-4000-8000-000000000000' })
         .lifecycle,
-    ).toEqual({ state: 'deprecated', supersededBy: '0b9c4f1e-0000-4000-8000-000000000000' })
+    ).toEqual({
+      state: 'deprecated',
+      supersededBy: '0b9c4f1e-0000-4000-8000-000000000000',
+      supersededOn: undefined,
+    })
+  })
+
+  it('reads the day a deprecated page was superseded, only when it is a real date', () => {
+    expect(
+      documentFacts({ status: 'deprecated', supersededOn: '2026-12-02' }).lifecycle,
+    ).toMatchObject({ supersededOn: '2026-12-02' })
+    expect(
+      documentFacts({ status: 'deprecated', supersededOn: '2026-02-30' }).lifecycle,
+    ).toMatchObject({ supersededOn: undefined })
+    expect(
+      documentFacts({ status: 'deprecated', supersededOn: 'last week' }).lifecycle,
+    ).toMatchObject({ supersededOn: undefined })
+    // Said beside a state that does not carry it, it says nothing.
+    expect(
+      documentFacts({ status: 'verified', supersededOn: '2026-12-02' }).lifecycle,
+    ).not.toHaveProperty('supersededOn')
   })
 
   it('reads a verification or a replacement it cannot make sense of as unstated', () => {
@@ -95,6 +115,7 @@ describe('the lifecycle a document states', () => {
     expect(documentFacts({ status: 'deprecated', supersededBy: 7 }).lifecycle).toEqual({
       state: 'deprecated',
       supersededBy: undefined,
+      supersededOn: undefined,
     })
   })
 
@@ -198,7 +219,7 @@ describe('what an outsider is shown', () => {
     expect(
       publicDocumentFacts(documentFacts({ status: 'deprecated', supersededBy: 'abc' }), NOW)
         .lifecycle,
-    ).toEqual({ state: 'deprecated', supersededBy: 'abc' })
+    ).toEqual({ state: 'deprecated', supersededBy: 'abc', supersededOn: undefined })
   })
 })
 

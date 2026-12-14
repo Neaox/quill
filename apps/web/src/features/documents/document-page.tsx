@@ -36,7 +36,7 @@ import { ReviewActions } from '../review/review-actions.tsx'
 import { MountOnFirstOpen } from '../../lib/mount-on-first-open.tsx'
 import { DocumentReader } from './document-reader.tsx'
 import { DraftNotice } from './draft-notice.tsx'
-import { FactsByline } from './properties/facts-byline.tsx'
+import { FactsBanner, FactsByline } from './properties/facts-byline.tsx'
 import { HealthSignals } from './health-signals.tsx'
 import { PreviewLink, readerPreviewHref } from './preview-link.tsx'
 import { RevisionPanel } from './revision-panel.tsx'
@@ -328,6 +328,7 @@ export function DocumentPage() {
               workspaceId: document.data.workspaceId,
               collectionId: document.data.collectionId ?? undefined,
             }}
+            banner={<FactsBanner facts={envelope.data?.facts} />}
             byline={
               <FactsByline
                 workspaceSlug={workspaceSlug}

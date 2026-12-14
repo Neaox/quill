@@ -1018,13 +1018,14 @@ describe('the lifecycle in the envelope (ADR-005 amendment)', () => {
     const id = await createDocument('The old way')
     await writeDraft(
       id,
-      `---\nid: ${id}\nstatus: deprecated\nsupersededBy: ${replacement}\n---\n\n# The old way\n`,
+      `---\nid: ${id}\nstatus: deprecated\nsupersededBy: ${replacement}\nsupersededOn: 2026-12-02\n---\n\n# The old way\n`,
       0,
     )
     expect((await publish(id, await baseOf(id))).statusCode).toBe(200)
     const lifecycle = (await get(`/api/documents/${id}/envelope`, viewer)).json().facts.lifecycle
     expect(lifecycle.state).toBe('deprecated')
     expect(lifecycle.replacement.title).toBe('The new way')
+    expect(lifecycle.supersededOn).toBe('2026-12-02')
     expect(lifecycle.replacement.href).toMatch(/^\/w\/[^/]+\/d\/the-new-way-[0-9a-z]{10}$/u)
 
     const nowhere = await createDocument('Pointing nowhere')

@@ -3,7 +3,7 @@ import { tv } from '@quill/ui'
 import type { OutlineEntry, SharedDocument, SharedNode } from '../../lib/api/index.ts'
 import { useFollowLink } from '../../lib/routing/use-follow-link.ts'
 import { DocumentBody } from '../documents/document-body.tsx'
-import { PublicFactsByline } from '../documents/properties/facts-byline.tsx'
+import { PublicFactsBanner, PublicFactsByline } from '../documents/properties/facts-byline.tsx'
 import { TableOfContents } from '../documents/table-of-contents.tsx'
 import { SharedNavigation } from './shared-navigation.tsx'
 
@@ -71,6 +71,7 @@ export function SharedDocumentView({
   return (
     <div className={styles.layout()}>
       <main className={styles.main()}>
+        <PublicFactsBanner facts={facts} className="mb-6" />
         {bodyHasTitle ? undefined : (
           <>
             <h1 className={styles.title()}>{title}</h1>

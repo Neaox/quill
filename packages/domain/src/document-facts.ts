@@ -47,7 +47,11 @@ export interface DocumentFacts {
 export type PublicLifecycle =
   | { readonly state: 'in-review' }
   | { readonly state: 'verified'; readonly verifiedAt: string | undefined }
-  | { readonly state: 'deprecated'; readonly supersededBy: string | undefined }
+  | {
+      readonly state: 'deprecated'
+      readonly supersededBy: string | undefined
+      readonly supersededOn: string | undefined
+    }
 
 /** What a reader outside the organisation sees: no people, no internal cadence. */
 export interface PublicDocumentFacts {
@@ -124,7 +128,11 @@ function lifecycleOf(
       }
     }
     case 'deprecated':
-      return { state, supersededBy: text(frontMatter['supersededBy']) }
+      return {
+        state,
+        supersededBy: text(frontMatter['supersededBy']),
+        supersededOn: calendarDate(frontMatter['supersededOn']),
+      }
   }
 }
 
