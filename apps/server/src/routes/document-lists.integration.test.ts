@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { documentListSlotKey, documentsDirective, parseDocumentListSlotKey } from '@quill/markdown'
+import {
+  documentListSlotKey,
+  documentsDirective,
+  NO_VIEWER,
+  parseDocumentListSlotKey,
+} from '@quill/markdown'
 import { parseDocument } from '@quill/markdown'
 import type { DocumentId } from '@quill/domain'
 
@@ -239,7 +244,7 @@ describe('a page assembled on the server', () => {
     })
     return await fillDocumentLists(harness.deps, {
       html: html ?? rendered.json<{ html: string }>().html,
-      viewer: {},
+      viewer: NO_VIEWER,
       workspaceId: tenancy.workspaceId,
       filter: visibilityFilter([tenancy.workspaceId], [{ kind: 'user', userId: tenancy.editor }]),
       pathById,

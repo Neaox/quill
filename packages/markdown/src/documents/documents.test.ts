@@ -3,7 +3,13 @@ import type { LeafDirective } from 'mdast-util-directive'
 
 import { findDirective, validateDirectives } from '../directives/registry.ts'
 import { parseMarkdown, stringifyMdast } from '../pipeline/processor.ts'
-import { documentListSlots, documentsDirective, DEFAULT_DOCUMENT_LIST } from './documents.ts'
+import {
+  documentListAttributes,
+  documentListFrom,
+  documentListSlots,
+  documentsDirective,
+  DEFAULT_DOCUMENT_LIST,
+} from './documents.ts'
 import {
   formatListDate,
   renderDocumentList,
@@ -54,6 +60,51 @@ describe('the document list directive', () => {
       children: [documentsDirective.serialize(model)],
     })
     expect(documentsDirective.parse(leaf(written))).toEqual(model)
+  })
+
+  it('writes only the options that differ from the defaults, and keeps the attributes it does not own', () => {
+    expect(documentListAttributes(undefined, DEFAULT_DOCUMENT_LIST)).toEqual({})
+    expect(documentListAttributes(null, DEFAULT_DOCUMENT_LIST)).toEqual({})
+    const written = documentListAttributes(
+      { type: 'old', columns: 'old', id: 'decisions', hidden: null },
+      {
+        ...DEFAULT_DOCUMENT_LIST,
+        type: 'decision',
+        tag: 'area/docs',
+        columns: ['number', 'title'],
+        sort: { key: 'number', descending: false },
+        limit: 5,
+        noun: 'decision',
+        filters: true,
+      },
+    )
+    expect(written).toEqual({
+      id: 'decisions',
+      hidden: '',
+      type: 'decision',
+      tag: 'area/docs',
+      columns: 'number,title',
+      sort: 'number',
+      limit: '5',
+      noun: 'decision',
+      filters: '',
+    })
+  })
+
+  it('reads a block from the parts the editor holds, with or without words', () => {
+    expect(documentListFrom({ type: 'decision', filters: '' }, 'Decisions')).toMatchObject({
+      title: 'Decisions',
+      type: 'decision',
+      filters: true,
+    })
+    expect(documentListFrom(undefined, '')).toEqual(DEFAULT_DOCUMENT_LIST)
+  })
+
+  it('writes the title as the directive’s label only when it has one', () => {
+    expect(
+      documentsDirective.serialize({ ...DEFAULT_DOCUMENT_LIST, title: 'Decisions' }).children,
+    ).not.toEqual([])
+    expect(documentsDirective.serialize(DEFAULT_DOCUMENT_LIST).children).toEqual([])
   })
 
   it('warns about what it cannot read', () => {

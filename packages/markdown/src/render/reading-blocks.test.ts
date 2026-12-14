@@ -182,6 +182,25 @@ describe('drawings', () => {
     expect(html).not.toContain('A title')
   })
 
+  it('sit in a figure with a title and no description, or a description and no title', () => {
+    const titled = renderHtml(parseMarkdown(`::::figure[The loop]\n![The loop](${url})\n::::\n`), {
+      drawings,
+    })
+    expect(titled).toMatch(/<figure class="diagram-figure" aria-labelledby="[^"]*\.title">/)
+    expect(titled).not.toContain('aria-describedby')
+
+    const described = renderHtml(
+      parseMarkdown(
+        `:::::figure\n![The loop](${url})\n\n:::description\nMarks make it prompt.\n:::\n:::::\n`,
+      ),
+      { drawings },
+    )
+    expect(described).toMatch(
+      /<figure class="diagram-figure" aria-describedby="[^"]*\.description">/,
+    )
+    expect(described).not.toContain('figure-title')
+  })
+
   it('give each drawing on a page its own ids', () => {
     const html = renderHtml(parseMarkdown(`![a](${url})\n\n![b](${url})\n`), { drawings })
 

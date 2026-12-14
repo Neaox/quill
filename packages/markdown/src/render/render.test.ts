@@ -12,6 +12,26 @@ import { extractText } from './text.ts'
 const render = (markdown: string, options?: Parameters<typeof renderHtml>[1]): string =>
   renderHtml(parseMarkdown(markdown), options)
 
+describe('a list of documents', () => {
+  it('is a slot with its key and its fallback, named by its title', () => {
+    const html = render('::documents[Decisions]{type=decision filters}\n')
+    expect(html).toContain('data-live-block="documents"')
+    expect(html).toContain(
+      'data-live-key="documents?columns=title,updated&#x26;sort=-updated&#x26;limit=12&#x26;type=decision&#x26;filters"',
+    )
+    expect(html).toContain(
+      '<p class="document-list-title" id="user-content-documents.1">Decisions</p>',
+    )
+    expect(html).toContain('The matching documents are listed here.')
+  })
+
+  it('numbers the lists on a page', () => {
+    const html = render('::documents[One]\n\n::documents[Two]\n')
+    expect(html).toContain('id="user-content-documents.1"')
+    expect(html).toContain('id="user-content-documents.2"')
+  })
+})
+
 describe('createSlugger', () => {
   it('produces readable identifiers', () => {
     const slug = createSlugger()

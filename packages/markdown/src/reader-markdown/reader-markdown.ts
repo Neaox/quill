@@ -44,13 +44,14 @@ const isTitle = (node: RootContent): node is Heading => node.type === 'heading' 
 /** The title leads: the body's own `# ` moves to the front, or one is written from the title. */
 function titleFirst(body: readonly RootContent[], title: string): readonly RootContent[] {
   const index = body.findIndex(isTitle)
+  const heading = body[index]
   // Only paragraphs before it: an authored eyebrow. Anything more and the `# ` is a later section.
-  const opens = index !== -1 && body.slice(0, index).every((node) => node.type === 'paragraph')
-  if (opens) {
-    const heading = body[index]
-    return heading === undefined
-      ? body
-      : [heading, ...body.slice(0, index), ...body.slice(index + 1)]
+  if (
+    index !== -1 &&
+    heading !== undefined &&
+    body.slice(0, index).every((node) => node.type === 'paragraph')
+  ) {
+    return [heading, ...body.slice(0, index), ...body.slice(index + 1)]
   }
   return [{ type: 'heading', depth: 1, children: [{ type: 'text', value: title }] }, ...body]
 }

@@ -53,6 +53,8 @@ const request = (overrides: Partial<DocumentListRequest> = {}): DocumentListRequ
   ...overrides,
 })
 
+const titlesOf = (rows: readonly { title: string }[]) => rows.map((row) => row.title)
+
 const after = (cursor: string | undefined): Partial<DocumentListRequest> =>
   cursor === undefined ? {} : { after: cursor }
 const before = (cursor: string | undefined): Partial<DocumentListRequest> =>
@@ -161,8 +163,6 @@ describe('listing documents', () => {
       )
       return index
     }
-    const titlesOf = (rows: readonly { title: string }[]) => rows.map((row) => row.title)
-
     it('orders by title without regard to case', async () => {
       const page = await (
         await mixed()
@@ -288,15 +288,16 @@ describe('listing documents', () => {
       const index = await seeded()
       const last = await index.list(request({ limit: 50 }), FILTER)
       const lastRow = last.rows.at(-1)
+      if (lastRow === undefined) throw new Error('the seeded list is empty')
       const beyond = await index.list(
-        request({ after: encodeListCursor({ key: '', id: lastRow?.documentId ?? '' }) }),
+        request({ after: encodeListCursor({ key: '', id: lastRow.documentId }) }),
         FILTER,
       )
       expect(beyond.rows).toEqual([])
       expect(beyond.first).toBe(0)
       const firstPage = await index.list(request(), FILTER)
       const earlier = await index.list(
-        request({ before: firstPage.previous ?? firstPage.next }),
+        request(before(firstPage.previous ?? firstPage.next)),
         FILTER,
       )
       expect(earlier.first).toBe(1)

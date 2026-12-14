@@ -157,16 +157,15 @@ export function pluralise(noun: string, count: number): string {
   return /[^aeiou]y$/.test(noun) ? `${noun.slice(0, -1)}ies` : `${noun}s`
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' })
+const MONTH = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' })
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})/
 
 function dayNumber(iso: string): number | undefined {
   const match = ISO_DATE.exec(iso)
   if (match === null) return undefined
   const [, year, month, day] = match
-  const value = Date.UTC(Number(year), Number(month) - 1, Number(day))
-  return Number.isNaN(value) ? undefined : Math.round(value / 86_400_000)
+  return Math.round(Date.UTC(Number(year), Number(month) - 1, Number(day)) / 86_400_000)
 }
 
 /** How far a day is from today, in words. Whole days, then weeks, months and years. */
@@ -189,7 +188,7 @@ export function formatListDate(iso: string, today: string): string | undefined {
   const now = dayNumber(today)
   if (day === undefined || now === undefined) return undefined
   const date = new Date(day * 86_400_000)
-  return `${WEEKDAYS[date.getUTCDay()] ?? ''} ${String(date.getUTCDate())} ${MONTHS[date.getUTCMonth()] ?? ''} ${String(date.getUTCFullYear())} · ${relativeDays(now - day)}`
+  return `${WEEKDAY.format(date)} ${String(date.getUTCDate())} ${MONTH.format(date)} ${String(date.getUTCFullYear())} · ${relativeDays(now - day)}`
 }
 
 /** What the order says, as a sentence ending the summary. */
@@ -211,7 +210,7 @@ export function describeSort(sort: DocumentListSort): string {
 
 function orList(parts: readonly string[]): string {
   if (parts.length < 2) return parts.join('')
-  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`
+  return `${parts.slice(0, -1).join(', ')} and ${parts.slice(-1).join('')}`
 }
 
 function orderedStates(counts: readonly DocumentListCount[]): readonly DocumentListCount[] {
@@ -515,13 +514,13 @@ function pager(
           'a',
           {
             className: ['document-list-page'],
-            href:
-              documentListViewerQuery({
-                ...viewer,
-                sort: viewer.sort ?? undefined,
-                after: name === 'after' ? cursor : undefined,
-                before: name === 'before' ? cursor : undefined,
-              }) || '?',
+            // A cursor is always in the address, so it is never the empty query.
+            href: documentListViewerQuery({
+              ...viewer,
+              sort: viewer.sort ?? undefined,
+              after: name === 'after' ? cursor : undefined,
+              before: name === 'before' ? cursor : undefined,
+            }),
           },
           [text(label)],
         )

@@ -124,6 +124,10 @@ describe('figure', () => {
     expect(model.caption).toEqual([])
   })
 
+  it('has nothing to say about a directive that is not a container', () => {
+    expect(figureDirective.validate(inline('A :badge[word].\n'))).toEqual([])
+  })
+
   it('warns about an empty figure and writes a figure back', () => {
     const empty = container(':::figure\n:::\n')
     const full = container(':::figure\n```mermaid\nx\n```\n\nCaption.\n:::\n')
