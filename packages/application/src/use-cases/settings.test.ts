@@ -433,8 +433,16 @@ describe('declared search properties (ADR-010, 2026-12-14)', () => {
       brokenLinks: null,
       now: new Date('2026-01-01T00:00:00.000Z'),
     })
-    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([state, kind, area])
-    expect(await readSearchProperties(deps, null)).toEqual([state])
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([
+      state,
+      kind,
+      area,
+      // Four declared properties already count as facets, so the last built-in stops counting.
+      ...BUILT_IN_SEARCH_PROPERTIES.map((property, index, all) =>
+        index === all.length - 1 ? { ...property, facet: false } : property,
+      ),
+    ])
+    expect(await readSearchProperties(deps, null)).toEqual([state, ...BUILT_IN_SEARCH_PROPERTIES])
   })
 
   it('read a workspace with settings that declare nothing, and a layout recorded before they were kept', async () => {
@@ -451,7 +459,7 @@ describe('declared search properties (ADR-010, 2026-12-14)', () => {
       brokenLinks: null,
       now: new Date('2026-01-01T00:00:00.000Z'),
     })
-    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([])
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([...BUILT_IN_SEARCH_PROPERTIES])
   })
 
   it('are what can be read when a file cannot: a search never fails for its settings', async () => {
