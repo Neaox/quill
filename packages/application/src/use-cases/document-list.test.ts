@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { workspaceId } from '@quill/domain'
+import { collectionId as toCollectionId, workspaceId } from '@quill/domain'
 
 import type { DocumentListPage, SearchIndex } from '../ports/search-index.ts'
 import { listDocuments, periodStart } from './document-list.ts'
@@ -77,6 +77,43 @@ describe('listing documents for a block', () => {
     const foreign = ask({ sort: { key: 'secret', descending: false } })
     await foreign.answer
     expect(foreign.list.mock.calls[0]?.[0].sort).toEqual(OPTIONS.sort)
+  })
+
+  it('asks for only what a list without those columns shows, within a collection and a tag', async () => {
+    const list = vi.fn<SearchIndex['list']>().mockResolvedValue({ ...PAGE, facets: {} })
+    const answer = await listDocuments(
+      { searchIndex: { list } as unknown as SearchIndex, clock: CLOCK },
+      {
+        workspaceId: WORKSPACE,
+        collectionId: toCollectionId('22222222-2222-4222-8222-222222222222'),
+        filter: FILTER,
+        options: { ...OPTIONS, type: undefined, tag: 'area/docs', columns: ['title', 'owner'] },
+        choices: { text: 'feeds', state: 'proposed', area: 'docs', decided: '7d', before: 'b' },
+      },
+    )
+    const [request] = list.mock.calls[0] ?? []
+    expect(request).toMatchObject({
+      collectionId: '22222222-2222-4222-8222-222222222222',
+      tag: 'area/docs',
+      text: 'feeds',
+      textProperties: [],
+      where: {},
+      columns: ['owner'],
+      facets: [],
+      before: 'b',
+    })
+    expect(request?.since).toBeUndefined()
+    expect(request?.type).toBeUndefined()
+    expect(answer.states).toEqual([])
+    expect(answer.areas).toEqual([])
+  })
+
+  it('pages forwards when the reader names both directions', async () => {
+    const { list, answer } = ask({ after: 'a', before: 'b' })
+    await answer
+    const [request] = list.mock.calls[0] ?? []
+    expect(request?.after).toBe('a')
+    expect(request?.before).toBeUndefined()
   })
 
   it('answers the counts and today', async () => {

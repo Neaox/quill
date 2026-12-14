@@ -470,6 +470,26 @@ describe('createSearchService', () => {
       })
     })
 
+    it('reports a query that does not parse instead of a count', async () => {
+      const service = await serviceWithBoth()
+      expect(await service.archivedHidden(asking('title:'))).toMatchObject({
+        ok: false,
+        error: { kind: 'empty-filter-value' },
+      })
+    })
+
+    it('counts within the workspace the reader is in and the visibility the request already resolved', async () => {
+      const service = await serviceWithBoth()
+      const visibleToA = filterFor(WORKSPACE_A)
+      expect(
+        await service.archivedHidden({
+          ...asking('region'),
+          currentWorkspaceId: WORKSPACE_A,
+          visibility: shareVisibility(visibleToA),
+        }),
+      ).toEqual({ ok: true, value: 1 })
+    })
+
     it('counts only what the rest of the query matches', async () => {
       const service = await serviceWithBoth()
       expect(await service.archivedHidden(asking('nothing-like-this'))).toEqual({

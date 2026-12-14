@@ -41,8 +41,3 @@ export function decodeListCursor(value: string): ListCursor | null {
     return null
   }
 }
-
-/** The whole of the day a property or a change falls on. */
-export function dayOf(value: string): string {
-  return value.slice(0, 10)
-}
