@@ -23,59 +23,13 @@
  */
 
 import type { GestureHint } from '../viewer/viewer.ts'
+import { enhanceDescription, enhanceFigureZoom } from './figure-zoom.ts'
+import type { Point, View } from './view.ts'
+import { FIT, MAX_SCALE, MIN_SCALE, pan, percentOf, zoomAt } from './view.ts'
 import { hintFor, iconButton, openViewer, VIEWER_ICONS, viewerControl } from '../viewer/viewer.ts'
 
-/* --- The arithmetic ------------------------------------------------------ */
-
-/*
- * A scale and an offset, in the stage's own pixels with the drawing fitted to
- * it at scale 1, which is why 1 is the floor: smaller than fitting the stage
- * shows nothing more.
- */
-
-export interface View {
-  readonly scale: number
-  readonly x: number
-  readonly y: number
-}
-
-export interface Point {
-  readonly x: number
-  readonly y: number
-}
-
-export const MIN_SCALE = 1
-export const MAX_SCALE = 8
-
-/** The drawing fitted to the stage. */
-export const FIT: View = { scale: 1, x: 0, y: 0 }
-
-export function clampScale(scale: number): number {
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale))
-}
-
-/**
- * Zooms to `scale` about `origin`, keeping the point of the drawing under the
- * origin where it was on screen, as a pinch or a wheel under the pointer does.
- * Back at scale 1 the drawing is fitted again, whatever the panning was.
- */
-export function zoomAt(view: View, scale: number, origin: Point): View {
-  const next = clampScale(scale)
-  if (next === view.scale) return view
-  if (next === MIN_SCALE) return FIT
-  const ratio = next / view.scale
-  return {
-    scale: next,
-    x: origin.x - (origin.x - view.x) * ratio,
-    y: origin.y - (origin.y - view.y) * ratio,
-  }
-}
-
-/** Moves the view by what was dragged; a fitted drawing has nowhere to go. */
-export function pan(view: View, by: Point): View {
-  if (view.scale === MIN_SCALE) return view
-  return { scale: view.scale, x: view.x + by.x, y: view.y + by.y }
-}
+export type { Point, Size, View } from './view.ts'
+export { bound, clampScale, FIT, MAX_SCALE, MIN_SCALE, pan, percentOf, zoomAt } from './view.ts'
 
 /**
  * How much wider than tall a drawing must be before turning a phone helps. A
@@ -256,7 +210,7 @@ export function openZoomable(
   const show = (next: View): void => {
     view = next
     canvas.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`
-    const percent = `${Math.round(view.scale * 100)}%`
+    const percent = percentOf(view.scale)
     readout.textContent = percent
     // Named by what it shows, then what it does (WCAG 2.5.3).
     readout.setAttribute('aria-label', READOUT(percent))
@@ -422,6 +376,24 @@ export function enhanceDiagrams(root: ParentNode): () => void {
   let opened: Opened | null = null
 
   for (const diagram of root.querySelectorAll<HTMLElement>('.diagram')) {
+    // A figure with a title or a description carries its own toolbar, above the drawing; the
+    // overlay button below is for a bare diagram. The drawing zooms in its frame, so a click on
+    // it opens nothing: the toolbar's last button does.
+    const titled = diagram.closest<HTMLElement>('figure.diagram-figure')
+    if (titled !== null) {
+      if (titled.querySelector(':scope > .figure-toolbar') === null) {
+        undo.push(
+          enhanceFigureZoom({
+            frame: diagram,
+            figure: titled,
+            expand: (trigger) => {
+              opened = open(diagram, titled, trigger)
+            },
+          }),
+        )
+      }
+      continue
+    }
     const parent = diagram.parentElement
     const container = parent?.tagName === 'FIGURE' ? parent : diagram
     if (container.querySelector(':scope > .diagram-expand') !== null) continue
@@ -460,6 +432,11 @@ export function enhanceDiagrams(root: ParentNode): () => void {
       delete diagram.dataset['expandable']
     })
     diagrams.push(diagram)
+  }
+
+  // The description beside a figure gets its Copy button.
+  for (const aside of root.querySelectorAll<HTMLElement>('.figure-description')) {
+    undo.push(enhanceDescription(aside))
   }
 
   // A drawing wider than its column scrolls sideways in place, so while it

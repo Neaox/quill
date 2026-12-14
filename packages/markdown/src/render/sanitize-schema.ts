@@ -123,6 +123,11 @@ const CAPTION_ID = /^caption\.\d{1,4}$/
 // its aside, numbered in document order like a caption.
 const CALLOUT_TITLE_ID = /^callout\.\d{1,4}$/
 
+// A titled figure's title, description and the description's label (`handlers.ts`'s
+// `titledFigure`), numbered in document order. The figure names itself by the first and
+// points to the second; the description's aside is named by the third.
+const FIGURE_ID = /^figure\.\d{1,4}\.(?:title|label|description)$/
+
 // A heading's words (`handlers.ts`'s `heading`), which name the heading so
 // its permalink is not part of its name. The slug after the dot is the
 // slugger's, which holds no whitespace, so the reference is one id.
@@ -203,10 +208,10 @@ const attributes: Schema['attributes'] = {
   // A callout is named by its title paragraph instead (`calloutAside`), and
   // only ever by one in a callout title's shape.
   aside: [
-    ['className', ...CALLOUT_CLASSES, 'guidance'],
+    ['className', ...CALLOUT_CLASSES, 'guidance', 'figure-description'],
     ['role', 'note'],
     ARIA_LABEL,
-    ['ariaLabelledBy', CALLOUT_TITLE_ID],
+    ['ariaLabelledBy', CALLOUT_TITLE_ID, FIGURE_ID],
   ],
 
   // `handlers.ts`'s `heading`: named by the span holding its words.
@@ -238,6 +243,9 @@ const attributes: Schema['attributes'] = {
       'diagram',
       'table-block',
       'table-scroll',
+      // A titled figure's wrapper and its description's text (`titledFigure`).
+      'figure-described',
+      'figure-description-body',
       ...CODE_SANITIZE_GRANT.classes.div,
       ...DETAILS_SANITIZE_GRANT.classes.div,
       ...MATH_SANITIZE_GRANT.classes.div,
@@ -270,6 +278,8 @@ const attributes: Schema['attributes'] = {
       'className',
       'callout-label',
       'link-slot-block',
+      'figure-title',
+      'figure-description-label',
       ...NAVIGATION_SANITIZE_GRANT.classes.p,
       ...BLOCK_FRAME_SANITIZE_GRANT.classes.p,
     ],
@@ -304,7 +314,11 @@ const attributes: Schema['attributes'] = {
 
   // `code-group/render.ts`'s `codeCard` (ADR-041): a titled code block, or a
   // tab of a code group, is a figure captioned by its name and its file.
-  figure: [['className', ...CODE_SANITIZE_GRANT.classes.figure]],
+  figure: [
+    ['className', ...CODE_SANITIZE_GRANT.classes.figure, 'diagram-figure'],
+    ['ariaLabelledBy', FIGURE_ID],
+    ['ariaDescribedBy', FIGURE_ID],
+  ],
   figcaption: [['className', ...CODE_SANITIZE_GRANT.classes.figcaption]],
 
   // `handlers.ts`'s `labelledSection`: the optional/repeat template sections,

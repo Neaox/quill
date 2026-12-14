@@ -14,9 +14,10 @@ import { bundleReaderScript, READER_SCRIPT_FILE, REGENERATE_READER } from './bun
  * gzipped each. Tables carry the most (ADR-040: sorting, the hanging header
  * and footer, the pinned scrollbar, the viewer and its CSV and Markdown
  * copies). Animated images playing briefly (ADR-047) add about a KiB,
- * so the budget is 15 KiB.
+ * so the budget was 15 KiB. A figure's zoom toolbar and its description's Copy button
+ * (`../lightbox/figure-zoom.ts`) add about 1.5 KiB, so it is 17.
  */
-const GZIPPED_BUDGET_BYTES = 15 * 1024
+const GZIPPED_BUDGET_BYTES = 17 * 1024
 
 const generated = readFileSync(fileURLToPath(new URL(READER_SCRIPT_FILE, import.meta.url)), 'utf8')
 
