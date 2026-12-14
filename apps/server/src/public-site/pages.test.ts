@@ -63,6 +63,19 @@ describe('the document page', () => {
     ).not.toContain('superseded-banner')
   })
 
+  it('offers Copy as Markdown only when the page has a Markdown twin', () => {
+    const view = {
+      collectionName: 'Guides',
+      title: 'Rate limits',
+      bodyHtml: '<article><h1>Rate limits</h1></article>',
+      rules: 'hairline',
+    }
+    expect(renderDocumentMain(view).value).not.toContain('copy-markdown')
+    const withTwin = renderDocumentMain({ ...view, markdownHref: '/s/docs/rate-limits.md' }).value
+    expect(withTwin).toContain('href="/s/docs/rate-limits.md"')
+    expect(withTwin.indexOf('page-actions')).toBeLessThan(withTwin.indexOf('<h1'))
+  })
+
   it('puts the byline directly under the title, whoever supplied the title', () => {
     const byline = raw('<div class="byline">facts</div>')
     const authored = renderDocumentMain({

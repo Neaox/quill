@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./parse": "./src/pipeline/parse-document.ts",
+    "./reader-markdown": "./src/reader-markdown/reader-markdown.ts",
     "./chunks": "./src/pipeline/chunk-schedule.ts",
     "./parse-chunk": "./src/pipeline/parse-chunk.ts",
     "./blocks": "./src/prosemirror/blocks.ts",

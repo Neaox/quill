@@ -1158,7 +1158,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    for?: "reading";
+                };
                 header?: never;
                 path: {
                     id: string;

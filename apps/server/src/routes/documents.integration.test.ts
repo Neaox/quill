@@ -1064,6 +1064,49 @@ describe('the lifecycle in the envelope (ADR-005 amendment)', () => {
   })
 })
 
+describe('the content for reading', () => {
+  it('answers the Markdown a reader may copy: title first, no front matter, no presenter notes', async () => {
+    const id = await createDocument('Copy me')
+    await writeDraft(
+      id,
+      '# Copy me\n\nShown.\n\n:::notes\nSay it aloud.\n:::\n\n::child-pages\n',
+      0,
+    )
+    expect((await publish(id, null)).statusCode).toBe(200)
+
+    const source = await get(`/api/documents/${id}/content`, viewer)
+    expect(source.json().markdown).toContain('Say it aloud.')
+
+    const reading = await get(`/api/documents/${id}/content?for=reading`, viewer)
+    expect(reading.statusCode).toBe(200)
+    const { markdown, frontMatter } = reading.json()
+    expect(markdown.startsWith('# Copy me\n')).toBe(true)
+    expect(markdown).toContain('Shown.')
+    expect(markdown).not.toContain('Say it aloud.')
+    expect(markdown).not.toContain('---')
+    // A directive that lists other pages stays as its text: what it would list is for the reader.
+    expect(markdown).toContain('::child-pages')
+    expect(frontMatter).toEqual({})
+  })
+
+  it('shows a reader with no grant nothing, as the source does', async () => {
+    const id = await createDocument('Not for them')
+    await writeDraft(id, '# Not for them\n\nBody.\n', 0)
+    expect((await publish(id, null)).statusCode).toBe(200)
+    expect((await get(`/api/documents/${id}/content?for=reading`, outsider)).statusCode).toBe(403)
+  })
+
+  it('refuses a form it does not know', async () => {
+    const id = await createDocument('Odd form')
+    expect((await get(`/api/documents/${id}/content?for=nothing`, viewer)).statusCode).toBe(400)
+  })
+
+  it('has nothing to answer before the first publish', async () => {
+    const id = await createDocument('Never published')
+    expect((await get(`/api/documents/${id}/content?for=reading`, viewer)).statusCode).toBe(404)
+  })
+})
+
 describe('permissions on the content routes', () => {
   it('shows nothing to a reader with no grant, and refuses a viewer the right to publish', async () => {
     const id = await createDocument('Private enough')

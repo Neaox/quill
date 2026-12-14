@@ -15,6 +15,7 @@ import {
 import {
   ApiError,
   useChildPagesOf,
+  useApiClient,
   useDocumentLinksLoader,
   useRenderedDocument,
 } from '../../lib/api/index.ts'
@@ -25,7 +26,7 @@ import type { LabelledRevision } from '../../lib/documents/revision-labels.ts'
 import { useFollowLink } from '../../lib/routing/use-follow-link.ts'
 import { shortRevision } from '../../lib/documents/revision-labels.ts'
 import { NewDocumentDialog } from '../workspaces/new-document-dialog.tsx'
-import { DocumentBody } from './document-body.tsx'
+import { DocumentBody, LazyCopyMarkdownButton } from './document-body.tsx'
 import { PreviewLink } from './preview-link.tsx'
 
 export const documentReaderStyles = tv({
@@ -132,6 +133,7 @@ function PublishedBody({
   const childPages = useChildPagesOf(documentId)
   // A link in the body to another document moves within the app (ADR-035).
   const followLink = useFollowLink()
+  const client = useApiClient()
   const loadLinks = useDocumentLinksLoader()
   const [creatingChild, setCreatingChild] = useState(false)
   const createChildPage = useCallback(() => {
@@ -201,6 +203,12 @@ function PublishedBody({
   // title, which arrives in the body as an `h1`. Adding the page's title
   // above it would show it twice and give the page two first-level headings.
   const bodyHasTitle = rendered.data.body.outline[0]?.depth === 1
+  // The Markdown route answers the current revision, so an older one on screen
+  // is not offered: a copy would not be what the reader is looking at.
+  const copyMarkdown =
+    revision === undefined ? (
+      <LazyCopyMarkdownButton source={{ kind: 'document', documentId }} client={client} />
+    ) : undefined
 
   return (
     <>
@@ -249,6 +257,7 @@ function PublishedBody({
         loadChildPages={childPages}
         onCreateChildPage={canCreateChild ? createChildPage : undefined}
         afterTitle={bodyHasTitle ? byline : undefined}
+        pageActions={copyMarkdown}
         onFollowLink={followLink}
         loadLinks={loadLinks}
         className={styles.body()}

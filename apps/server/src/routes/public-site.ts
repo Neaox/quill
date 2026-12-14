@@ -7,12 +7,13 @@ import {
   publishedAt,
   readPublicFacts,
   readSourceRemoval,
+  readPublished,
   renderDocument,
   surfaceLinkRewriter,
   surfaceReplacement,
 } from '@quill/application'
 import type { DocumentRow, PublicSite } from '@quill/application'
-import { rewriteLinks } from '@quill/markdown'
+import { readerMarkdown, rewriteLinks } from '@quill/markdown'
 import { PUBLIC_PRINCIPAL, tagQuery } from '@quill/domain'
 import type { CollectionId, DocumentId, WorkspaceId } from '@quill/domain'
 import { visibilityFilter } from '@quill/search'
@@ -127,6 +128,9 @@ const SitemapPageParams = Type.Object({
  * the organisation's name saying whatever they typed.
  */
 const NOT_A_PUBLISHED_DOCUMENT = 'noindex,follow'
+
+/** What turns a page's address into the address of its Markdown. */
+export const MARKDOWN_SUFFIX = '.md'
 
 /** The cache key for a site's home, which has no path of its own. */
 const HOME_PATH = ''
@@ -341,6 +345,37 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
       : pages
   }
 
+  /**
+   * The `.md` twin of a page: its published Markdown for reading, copying and
+   * pasting into another tool (`readerMarkdown`). It answers for exactly the
+   * pages the site lists, so a draft, an unpublished page and one a deny
+   * carved out of the site never have one, and its miss is the site's own
+   * not-found page, as the page's is. It carries `X-Robots-Tag: noindex`, so
+   * it never competes with the page in a search index, and is in no sitemap.
+   * The validator and the cache lifetime are the page's own.
+   */
+  const markdownTwin = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    site: PublicSite,
+    document: DocumentRow,
+    path: string,
+  ) => {
+    const key = `${path}\u0000md`
+    let twin = deps.publicSiteCache.page(site.siteSlug, key)
+    if (twin === null) {
+      const published = await readPublished(deps, { documentId: document.id })
+      /* v8 ignore next -- the site only holds documents with a head revision. */
+      if (published.kind !== 'found') return notFoundPage(request, reply, site)
+      twin = finished(readerMarkdown({ markdown: published.markdown, title: document.title }))
+      deps.publicSiteCache.rememberPage(site.siteSlug, key, twin)
+    }
+    reply.header('x-robots-tag', 'noindex')
+    const sent = sendPage(request, reply, twin)
+    // `sendPage` types a page; the same headers carry the Markdown.
+    return sent.type('text/markdown; charset=utf-8')
+  }
+
   /** A document page, rendered from the cache (ADR-031). */
   const documentPage = async (
     request: FastifyRequest,
@@ -444,6 +479,7 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
           rules: site.organisation.layout.default.rules,
           byline,
           banner,
+          markdownHref: `${publicPageHref(site.siteSlug, path)}${MARKDOWN_SUFFIX}`,
         }),
         updatedAt,
         structuredData: articleStructuredData({
@@ -717,6 +753,11 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
         const path = request.params['*'].replace(/\/+$/u, '')
         const document = site.pages.get(path)
         if (document !== undefined) return documentPage(request, reply, site, document, path)
+        if (path.endsWith(MARKDOWN_SUFFIX)) {
+          const twinPath = path.slice(0, -MARKDOWN_SUFFIX.length)
+          const twin = site.pages.get(twinPath)
+          if (twin !== undefined) return markdownTwin(request, reply, site, twin, twinPath)
+        }
         const removed = site.removed.get(path)
         if (removed !== undefined) return removedPage(request, reply, site, removed)
 

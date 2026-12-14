@@ -402,6 +402,15 @@ export const SourceComparisonSchema = Type.Object({
   wordsRemoved: Type.Integer(),
 })
 
+/**
+ * `for=reading` answers the Markdown as a reader may copy it, rather than the
+ * source: no front matter, no presenter notes, the title first
+ * (`readerMarkdown`). Omitted, the source as published.
+ */
+export const ContentQuerySchema = Type.Object({
+  for: Type.Optional(Type.Literal('reading')),
+})
+
 export const RenderedQuerySchema = Type.Object({ revision: Type.Optional(RevisionSchema) })
 
 export const CreateDocumentBodySchema = Type.Object({

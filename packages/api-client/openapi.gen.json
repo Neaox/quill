@@ -12935,6 +12935,17 @@
         "parameters": [
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "reading"
+              ]
+            },
+            "in": "query",
+            "name": "for",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string"
             },
             "in": "path",

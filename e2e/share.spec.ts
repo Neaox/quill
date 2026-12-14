@@ -147,6 +147,10 @@ test('a document is shared outside the organisation, read, and then closed', asy
 
   await expect(strangerPage.getByRole('article', { name: title })).toBeVisible()
   await expect(strangerPage.getByRole('banner')).toContainText('Shared with you')
+  // Copy as Markdown answers either way, as the address's Copy above does:
+  // a browser that grants no clipboard permission says so in words.
+  await strangerPage.getByRole('button', { name: 'Copy as Markdown' }).click()
+  await expect(strangerPage.getByText(/^Copied$|Couldn’t copy\. Try again\./).first()).toBeVisible()
   // No session was needed, and none was offered: a cold anonymous request is
   // answered with the page (`docs/product/surfaces.md`).
   expect(await stranger.cookies()).toEqual([])

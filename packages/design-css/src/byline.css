@@ -520,3 +520,46 @@ dl.byline-facts {
     color: ButtonText;
   }
 }
+
+/*
+ * The page's actions: "Copy as Markdown" at the top right of a reading
+ * surface, level with the title (docs-site board, page and superseded
+ * states). The public site draws it as a link and the reader script upgrades
+ * it to a button; the signed-in reader and the share page draw a button of the kit's. The
+ * public site's own button, `.copy-markdown`, is in `public-site.css`.
+ *
+ * Wide, the group sits over the content column's right edge and the title
+ * leaves it room; narrow, it is a line of its own above the title, because
+ * the title needs the whole measure on a phone.
+ */
+.page-actions {
+  grid-column: content;
+  justify-self: end;
+  min-height: 2rem;
+  margin-block-end: 0.5rem;
+}
+
+/*
+ * The group is the grid's first child and takes no part in the flow's
+ * spacing: the block after it keeps the top edge the group's absence gave it.
+ */
+.layout-grid:has(> .page-actions) > :nth-child(2) {
+  margin-top: 0;
+}
+
+@container grid (min-width: 40rem) {
+  .layout-grid:has(> .page-actions) {
+    position: relative;
+  }
+
+  .layout-grid > .page-actions {
+    position: absolute;
+    top: 0.25rem;
+    margin-block-end: 0;
+  }
+
+  /* Room for the group beside the title; the byline and the body keep the measure. */
+  .layout-grid:has(> .page-actions) > h1 {
+    padding-inline-end: 11rem;
+  }
+}

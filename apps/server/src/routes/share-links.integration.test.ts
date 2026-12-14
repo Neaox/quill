@@ -702,6 +702,80 @@ describe('reading through a share link', () => {
   })
 })
 
+describe('the Markdown of a shared page', () => {
+  const markdownOf = (token: string, documentId?: string, headers = {}) =>
+    harness.app.inject({
+      method: 'GET',
+      url:
+        documentId === undefined
+          ? `/api/share/${token}/markdown`
+          : `/api/share/${token}/documents/${documentId}/markdown`,
+      headers,
+    })
+
+  it('answers the published Markdown, title first, noindex and private', async () => {
+    const created = await createLink(parent, { scope: 'subtree' })
+    const response = await markdownOf(created.token)
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['content-type']).toContain('text/markdown')
+    expect(response.headers['x-robots-tag']).toBe('noindex, nofollow')
+    expect(response.headers['referrer-policy']).toBe('no-referrer')
+    expect(response.headers['cache-control']).toBe('private, no-cache')
+    expect(response.body.startsWith('# ')).toBe(true)
+    expect(response.body).not.toContain('---')
+
+    const again = await markdownOf(created.token, undefined, {
+      'if-none-match': String(response.headers['etag']),
+    })
+    expect(again.statusCode).toBe(304)
+  })
+
+  it('serves a page inside a subtree link and nothing outside the link’s scope', async () => {
+    const subtree = await createLink(parent, { scope: 'subtree' })
+    const single = await createLink(parent, { scope: 'document' })
+    expect((await markdownOf(subtree.token, child)).statusCode).toBe(200)
+
+    const refusals = [
+      await markdownOf(single.token, child),
+      await markdownOf(subtree.token, sibling),
+      await markdownOf(subtree.token, unpublishedChild),
+      await markdownOf(subtree.token, unpublished),
+      await markdownOf(subtree.token, 'aaaaaaaaaa'),
+      await markdownOf(UNKNOWN_TOKEN),
+      await markdownOf(UNKNOWN_TOKEN, child),
+    ]
+    for (const refusal of refusals) {
+      expect(refusal.statusCode).toBe(404)
+      expect(refusal.json()).toEqual((refusals[0] as (typeof refusals)[number]).json())
+    }
+    // The same words as the page's own refusal: nothing says which reason it was.
+    expect(refusals[0]?.json()).toEqual((await follow(UNKNOWN_TOKEN)).json())
+  })
+
+  it('is refused for an expired or revoked link, as the page is', async () => {
+    const revoked = await createLink(parent)
+    await harness.app.inject({
+      method: 'DELETE',
+      url: `/api/share-links/${revoked.id}`,
+      cookies: admin,
+    })
+    expect((await markdownOf(revoked.token)).json()).toEqual((await follow(revoked.token)).json())
+    expect((await markdownOf(revoked.token)).statusCode).toBe(404)
+  })
+
+  it('is audited as a use of the link, naming the document and never the token', async () => {
+    const created = await createLink(parent, { scope: 'subtree' })
+    expect((await markdownOf(created.token, child)).statusCode).toBe(200)
+    expect(await auditTypes()).toEqual(['share_link.created', 'share_link.used'])
+    const { rows } = await harness.database.pool.query(
+      'SELECT * FROM audit_events WHERE type = $1',
+      ['share_link.used'],
+    )
+    expect(rows.map((row) => row.metadata.documentId)).toEqual([child])
+    expect(JSON.stringify(rows)).not.toContain(created.token)
+  })
+})
+
 describe('the anonymous reading surface under load', () => {
   const RATE_LIMIT = { max: 3, windowMs: 1000, maxWindowMs: 8000 }
   let limited: ServerHarness

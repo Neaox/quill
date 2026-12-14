@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { enhanceCodeBlocks } from '@quill/design-css/code-blocks'
@@ -12,6 +12,7 @@ import { readableBodyLinks, routeBodyLinks } from './body-links.ts'
 import type { DocumentLinksLoader } from './body-links.ts'
 import { fillChildPageSlots } from './child-pages-slots.ts'
 import type { ChildPagesSlotsOptions } from './child-pages-slots.ts'
+import type { CopyMarkdownProps } from './copy-markdown-button.tsx'
 import { LinkPeek } from './link-peek/link-peek.tsx'
 import { importOnDemand } from '../../lib/on-demand-imports.ts'
 
@@ -47,6 +48,13 @@ export interface DocumentBodyProps {
    * relative date moving on — without the body being mounted again.
    */
   readonly afterTitle?: ReactNode
+  /**
+   * What goes at the top right of the page, level with its title: "Copy as
+   * Markdown". Rendered by React into a slot the mount puts first in the
+   * article (`.page-actions`, `byline.css`), so it survives a remount of the
+   * body and can change on its own.
+   */
+  readonly pageActions?: ReactNode
   /**
    * Follows a click on a link into the application — another document, a
    * workspace, a share page — without reloading it: normally the router's
@@ -107,6 +115,7 @@ export function DocumentBody({
   loadChildPages,
   onCreateChildPage,
   afterTitle,
+  pageActions,
   onFollowLink,
   loadLinks,
   expandImages = false,
@@ -122,6 +131,12 @@ export function DocumentBody({
     slot.dataset['bylineSlot'] = ''
     return slot
   })
+  const [actionsSlot] = useState(() => {
+    const slot = document.createElement('div')
+    slot.className = 'page-actions'
+    return slot
+  })
+  const hasActions = pageActions !== undefined
   const mounted = useEffectEvent(() => {
     onMounted?.()
   })
@@ -157,6 +172,9 @@ export function DocumentBody({
     article.replaceChildren(...blocksOf(html, article.ownerDocument))
     addEyebrow(article, eyebrow)
     article.querySelector(':scope > h1')?.after(titleSlot)
+    // First in the article, where the page's actions are drawn from (`byline.css`); only when
+    // there are some, so a body with none keeps its own first block first.
+    if (hasActions) article.prepend(actionsSlot)
 
     const disposers = [
       enhanceCodeBlocks(article, { languageLabel }),
@@ -211,12 +229,13 @@ export function DocumentBody({
       attached = false
       for (const dispose of [...disposers, ...afterDrawing].toReversed()) dispose()
     }
-  }, [html, eyebrow, enhance, expandImages, titleSlot])
+  }, [html, eyebrow, enhance, expandImages, titleSlot, actionsSlot, hasActions])
 
   return (
     <div ref={host} className={cx(className)}>
       <Prose label={label}>{null}</Prose>
       {afterTitle === undefined ? undefined : createPortal(afterTitle, titleSlot)}
+      {pageActions === undefined ? undefined : createPortal(pageActions, actionsSlot)}
       {linkPeek ? <LinkPeek host={host} /> : null}
     </div>
   )
@@ -289,4 +308,25 @@ function addEyebrow(article: Element, eyebrow: string | undefined): void {
   paragraph.dataset['eyebrow'] = 'collection'
   paragraph.textContent = eyebrow
   title.before(paragraph)
+}
+
+const CopyMarkdown = lazy(() =>
+  importOnDemand(() => import('./copy-markdown-button.tsx')).then((loaded) => ({
+    default: loaded.CopyMarkdown,
+  })),
+)
+
+/**
+ * "Copy as Markdown", fetched after the page has drawn: the reading route has
+ * a byte budget (`quill-plan.md` section 31), and most readers never press it.
+ * Until it arrives the slot it is drawn into (`.page-actions`) holds
+ * its height, so the title and the body do not move when it does. Declared beside the body's own
+ * on-demand import, so the two share one preload list.
+ */
+export function LazyCopyMarkdownButton(props: CopyMarkdownProps) {
+  return (
+    <Suspense fallback={null}>
+      <CopyMarkdown {...props} />
+    </Suspense>
+  )
 }

@@ -153,6 +153,14 @@ const HAS_ALLOWED: Readonly<Record<string, readonly string[]>> = {
     '.prose td .qb-route:not(:has(.qb-route-leg))',
     '.prose td .qb-route:not(:has(.qb-route-leg)) > .qb-route-party',
   ],
+  'byline.css': [
+    // The page's actions (`.page-actions`) sit over the title: the grid that holds
+    // them is the positioning context and its title leaves them room. A child
+    // test, asked of the grid only, and only where the group is drawn.
+    '.layout-grid:has(> .page-actions)',
+    '.layout-grid:has(> .page-actions) > h1',
+    '.layout-grid:has(> .page-actions) > :nth-child(2)',
+  ],
   'layout.css': [
     ".layout-grid > figure:has(> .diagram[data-diagram='svg']), .layout-grid > :is(.table-block, .table-scroll)",
     ".layout-grid > .layout-wide, .layout-grid > .layout-full, .layout-grid > figure:has(> .diagram[data-diagram='svg']), .layout-grid > :is(.table-block, .table-scroll), .layout-grid > .table-block[data-width], .document-editor-content > [data-layout='wide'], .document-editor-content > [data-layout='full']",
