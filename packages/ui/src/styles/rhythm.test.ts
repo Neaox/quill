@@ -28,6 +28,9 @@ const here = (path: string): string => fileURLToPath(new URL(path, import.meta.u
 const STYLESHEETS: Readonly<Record<string, string>> = {
   'prose.css': styleSheetPath('prose.css'),
   'layout.css': styleSheetPath('layout.css'),
+  'tables.css': styleSheetPath('tables.css'),
+  'doc-kit.css': styleSheetPath('doc-kit.css'),
+  'link-previews.css': styleSheetPath('link-previews.css'),
   'byline.css': styleSheetPath('byline.css'),
   'comparison.css': styleSheetPath('comparison.css'),
   'public-site.css': styleSheetPath('public-site.css'),
@@ -54,6 +57,14 @@ const BYLINE = 'the byline is never a block of the editor'
 
 /** Every sibling relation that stays, by file, with the reason it may. */
 const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'tables.css': {
+    ".prose :is(tfoot tr:not(:first-child) :is(th, td), [data-part='foot'] + [data-part='foot'] > *)":
+      'not rhythm: the rule between two footer rows of one table in the editor, keyed by its attribute',
+  },
+  'link-previews.css': {
+    '.prose p:has(> a.link-compact) + p:has(> a.link-compact)':
+      'a run of compact links is a list of references (ADR-042), a role of its own, whose lines sit closer than paragraphs; only another compact link is asked',
+  },
   'prose.css': {
     '.prose > :is(h2, h3, h4) + :is(h2, h3, h4)': `a heading straight after a heading sits at the after-heading space in its own units; ${FOLLOWER}`,
     '.prose > :is(h2, h3, h4) + hr': FOLLOWER,
@@ -64,8 +75,6 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     '.prose > h1 + .footnotes': FOLLOWER,
     '.prose > h1 + p':
       'the lede is a typographic role, the paragraph straight after the title, and it takes the title’s space in its own size',
-    ".prose :is(tfoot tr:not(:first-child) :is(th, td), [data-part='foot'] + [data-part='foot'] > *)":
-      'not rhythm: the rule between two footer rows of one table in the editor, keyed by its attribute',
     '.prose > hr:has(+ .table-block)': BEFORE_TABLE,
     [`.prose > hr + :is(h2, h3, h4, hr), .prose > hr + :where(${OBJECTS_BUT_TABLES})`]: FOLLOWER,
     '.prose > hr + .footnotes': FOLLOWER,
@@ -79,8 +88,6 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     '.prose > p:where(:first-child, .front-matter-node:first-child + p):has(+ h1)':
       'the eyebrow is a typographic role, the paragraph that opens the document straight before the title; only the first paragraph is asked',
     '.prose > p + h1': 'the title under its eyebrow; the subject is the title',
-    '.prose p:has(> a.link-compact) + p:has(> a.link-compact)':
-      'a run of compact links is a list of references (ADR-042), a role of its own, whose lines sit closer than paragraphs; only another compact link is asked',
     '.prose > h1 + p + p:has(> small:only-child)':
       'small print under the lede; only a paragraph holding nothing but `<small>` matches',
     '.prose > .details + .details, .prose .details-body > .details + .details':
@@ -133,12 +140,14 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
  * one, which might be asked of every block, is a decision rather than a drift.
  */
 const HAS_ALLOWED: Readonly<Record<string, readonly string[]>> = {
-  'prose.css': [
+  'tables.css': [
     '.table-block:has(> .table-scroll:focus-visible)',
     '.prose table:has(> colgroup)',
     '.prose .table-block table:has(> colgroup)',
     '.lightbox[open]:has(> .lightbox-stage-table)',
     '.lightbox:has(> .lightbox-stage-table) > .lightbox-controls',
+  ],
+  'prose.css': [
     '.prose .badge[data-label]:has(> .emoji)::before',
     '.prose figure:has(> .diagram), .prose :not(figure) > .diagram',
     '.prose figure:has(> .diagram) figcaption',
@@ -147,9 +156,11 @@ const HAS_ALLOWED: Readonly<Record<string, readonly string[]>> = {
     ".prose .diagram[data-expandable='true']:has(svg)",
     ".prose figure:has(> .diagram[data-diagram='mermaid']:not([data-state='drawn'])) > .diagram-expand, .prose .diagram[data-diagram='mermaid']:not([data-state='drawn']) > .diagram-expand",
     '.prose .child-page:has(> .child-page-link .child-page-icon) > .child-page-excerpt',
-    // The documentation kit (ADR-060): a badge led by its own emoji, and a
-    // route in a cell with no arrow among its own children.
+    // The documentation kit (ADR-060): a badge led by its own emoji.
     '.prose .badge:is([data-badge], .qb-step-chip):has(> .emoji:first-child)',
+  ],
+  'doc-kit.css': [
+    // A route in a cell with no arrow among its own children.
     '.prose td .qb-route:not(:has(.qb-route-leg))',
     '.prose td .qb-route:not(:has(.qb-route-leg)) > .qb-route-party',
   ],

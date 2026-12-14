@@ -116,6 +116,9 @@ describe('the public site stylesheet', () => {
       'prose.css',
       'byline.css',
       'document-list.css',
+      'tables.css',
+      'doc-kit.css',
+      'link-previews.css',
     ])
   })
 

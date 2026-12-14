@@ -8,7 +8,7 @@ import type { IconProps } from './icons.tsx'
  * The geometry is data (`FILE_ICON_PATHS`) because it is drawn twice: here, for the
  * application and the editor, and in the reading stylesheet, where a server-built
  * card is plain HTML with an empty `<span data-file-kind>` and the icon is a CSS
- * mask (`packages/design-css/src/prose.css`). A test pins the two to the same
+ * mask (`packages/design-css/src/link-previews.css`). A test pins the two to the same
  * paths, so a change to one cannot leave the other behind.
  *
  * Always decorative: the card names the file and says its type in words, so an

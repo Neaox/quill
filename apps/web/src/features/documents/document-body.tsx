@@ -10,6 +10,7 @@ import { cx, onDemand, Prose, SHELL_HEADER_HEIGHT_PX } from '@quill/ui'
 
 import { readableBodyLinks, routeBodyLinks } from './body-links.ts'
 import type { DocumentLinksLoader } from './body-links.ts'
+import { blockStylesToLoad } from './block-styles.ts'
 import { fillChildPageSlots } from './child-pages-slots.ts'
 import type { ApiClient } from '@quill/api-client'
 import type { ChildPagesSlotsOptions } from './child-pages-slots.ts'
@@ -177,72 +178,88 @@ export function DocumentBody({
     const article = host.current?.querySelector('article')
     if (!(article instanceof HTMLElement)) return undefined
 
-    article.replaceChildren(...blocksOf(html, article.ownerDocument))
-    addEyebrow(article, eyebrow)
-    article.querySelector(':scope > h1')?.after(titleSlot)
-    // First in the article, where the page's actions are drawn from (`byline.css`); only when
-    // there are some, so a body with none keeps its own first block first.
-    if (hasActions) article.prepend(actionsSlot)
+    const blocks = blocksOf(html, article.ownerDocument)
+    const mount = (): (() => void) => {
+      article.replaceChildren(...blocks)
+      addEyebrow(article, eyebrow)
+      article.querySelector(':scope > h1')?.after(titleSlot)
+      // First in the article, where the page's actions are drawn from (`byline.css`); only when
+      // there are some, so a body with none keeps its own first block first.
+      if (hasActions) article.prepend(actionsSlot)
 
-    const disposers = [
-      enhanceCodeBlocks(article, { languageLabel }),
-      enhanceTables(article),
-      enhanceDetails(article),
-      // Every table of contents in the body marks the section being read,
-      // as the rail beside it does (ADR-058).
-      enhanceContents(article.ownerDocument, {
-        links: 'article nav.toc a[href^="#"]',
-        topInset: () => SHELL_HEADER_HEIGHT_PX,
-      }),
-      // The pages under this one, for this reader (ADR-032, ADR-058).
-      ...(childPages.current.loadChildPages === undefined
-        ? []
-        : [
-            fillChildPageSlots(article, {
-              load: childPages.current.loadChildPages,
-              get createChildPage() {
-                return childPages.current.onCreateChildPage
-              },
-            }),
-          ]),
-      // Links into the application are followed by the router (ADR-035).
-      routeBodyLinks(article, () => followLink.current),
-      // Each stored link under its readable address, for this reader.
-      ...(childPages.current.loadLinks === undefined
-        ? []
-        : [readableBodyLinks(article, childPages.current.loadLinks)]),
-      ...(enhance === undefined ? [] : [enhance(article)]),
-    ]
-    // What changes the layout is applied above, with the body, so nothing
-    // shifts; the code's ranges, the diagrams and the animated emoji follow from
-    // their own chunk (`deferred-enhancements.ts`), which is normally here
-    // already — it is asked for when this module loads, below.
-    mounted()
-    let afterDrawing: readonly (() => void)[] = []
-    let attached = true
-    const deferred = deferredEnhancements.current()
-    if (deferred === undefined) {
-      deferredEnhancements.load().then(
-        (arrived) => {
-          if (attached)
-            afterDrawing = arrived.enhanceAfterDrawing(article, {
-              expandImages,
-              documentLists: childPages.current.documentLists,
-            })
-        },
-        // Without the chunk the body still reads; it is asked for again on
-        // the next mount.
-        () => undefined,
-      )
-    } else {
-      afterDrawing = deferred.enhanceAfterDrawing(article, {
-        expandImages,
-        documentLists: childPages.current.documentLists,
-      })
+      const disposers = [
+        enhanceCodeBlocks(article, { languageLabel }),
+        enhanceTables(article),
+        enhanceDetails(article),
+        // Every table of contents in the body marks the section being read,
+        // as the rail beside it does (ADR-058).
+        enhanceContents(article.ownerDocument, {
+          links: 'article nav.toc a[href^="#"]',
+          topInset: () => SHELL_HEADER_HEIGHT_PX,
+        }),
+        // The pages under this one, for this reader (ADR-032, ADR-058).
+        ...(childPages.current.loadChildPages === undefined
+          ? []
+          : [
+              fillChildPageSlots(article, {
+                load: childPages.current.loadChildPages,
+                get createChildPage() {
+                  return childPages.current.onCreateChildPage
+                },
+              }),
+            ]),
+        // Links into the application are followed by the router (ADR-035).
+        routeBodyLinks(article, () => followLink.current),
+        // Each stored link under its readable address, for this reader.
+        ...(childPages.current.loadLinks === undefined
+          ? []
+          : [readableBodyLinks(article, childPages.current.loadLinks)]),
+        ...(enhance === undefined ? [] : [enhance(article)]),
+      ]
+      // What changes the layout is applied above, with the body, so nothing
+      // shifts; the code's ranges, the diagrams and the animated emoji follow from
+      // their own chunk (`deferred-enhancements.ts`), which is normally here
+      // already — it is asked for when this module loads, below.
+      mounted()
+      let afterDrawing: readonly (() => void)[] = []
+      let attached = true
+      const deferred = deferredEnhancements.current()
+      if (deferred === undefined) {
+        deferredEnhancements.load().then(
+          (arrived) => {
+            if (attached)
+              afterDrawing = arrived.enhanceAfterDrawing(article, {
+                expandImages,
+                documentLists: childPages.current.documentLists,
+              })
+          },
+          // Without the chunk the body still reads; it is asked for again on
+          // the next mount.
+          () => undefined,
+        )
+      } else {
+        afterDrawing = deferred.enhanceAfterDrawing(article, {
+          expandImages,
+          documentLists: childPages.current.documentLists,
+        })
+      }
+      return () => {
+        attached = false
+        for (const dispose of [...disposers, ...afterDrawing].toReversed()) dispose()
+      }
     }
+
+    const styles = blockStylesToLoad(blocks)
+    if (styles.length === 0) return mount()
+    // A block's own stylesheet arrives before the block is drawn, so it is never seen bare.
+    let undo: (() => void) | undefined
+    let waiting = true
+    void Promise.all(styles).then(() => {
+      if (waiting) undo = mount()
+    })
     return () => {
-      attached = false
-      for (const dispose of [...disposers, ...afterDrawing].toReversed()) dispose()
+      waiting = false
+      undo?.()
     }
   }, [html, eyebrow, enhance, expandImages, titleSlot, actionsSlot, hasActions])
 
