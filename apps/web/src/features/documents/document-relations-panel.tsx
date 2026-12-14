@@ -31,6 +31,9 @@ export const REFERENCED_BY_SHOWN = 5
 
 const counts = new Intl.NumberFormat()
 
+/** Where the column sits under the page, on a phone, a link is a 44 pixel target. */
+const PHONE_TARGET = 'max-md:flex max-md:min-h-11 max-md:items-center'
+
 export interface DocumentRelationsPanelProps {
   readonly documentId: string
 }
@@ -99,7 +102,7 @@ function ReferencedBy({
         <button
           type="button"
           aria-expanded={all}
-          className={styles.link({ className: 'w-full text-start' })}
+          className={styles.link({ className: `w-full text-start ${PHONE_TARGET}` })}
           onClick={() => {
             setAll((shown) => !shown)
           }}
@@ -132,7 +135,7 @@ function PageList({
       <ul className={styles.list()}>
         {pages.map((page) => (
           <li key={page.documentId}>
-            <LinkElement to={page.href} className={styles.link()}>
+            <LinkElement to={page.href} className={styles.link({ className: PHONE_TARGET })}>
               {page.title}
             </LinkElement>
           </li>
