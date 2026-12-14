@@ -1,3 +1,4 @@
+import { importOnDemand } from '../../lib/on-demand-imports.ts'
 import type { ApiClient } from '@quill/api-client'
 import { enhanceAnimatedImages } from '@quill/design-css/animated-images'
 import { enhanceImages } from '@quill/design-css/image-viewer'
@@ -45,7 +46,7 @@ export function enhanceAfterDrawing(
   const { environment, rootOf } = createBrowserHighlighting(window)
   const lists =
     documentLists && article.querySelector('[data-live-block=documents]')
-      ? import('./document-list-slots.ts').then((slots) =>
+      ? importOnDemand(() => import('./document-list-slots.ts')).then((slots) =>
           slots.fillDocumentLists(article, documentLists),
         )
       : undefined
