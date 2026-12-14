@@ -1,5 +1,7 @@
 import type { ApiClient } from '@quill/api-client'
 import '@quill/design-css/document-list.css'
+// The table a list is drawn in is the table block's: its card, rules and cell padding.
+import '@quill/design-css/tables.css'
 import { DOCUMENT_LIST_BLOCK, parseDocumentListSlotKey } from '@quill/markdown/document-list-slot'
 
 /**

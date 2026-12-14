@@ -173,6 +173,7 @@ const HAS_ALLOWED: Readonly<Record<string, readonly string[]>> = {
     '.layout-grid:has(> .page-actions) > :nth-child(2)',
   ],
   'layout.css': [
+    '.layout-grid > .document-list:has(th:nth-child(4))',
     ".layout-grid > figure:has(> .diagram[data-diagram='svg']), .layout-grid > :is(.table-block, .table-scroll)",
     ".layout-grid > .layout-wide, .layout-grid > .layout-full, .layout-grid > figure:has(> .diagram[data-diagram='svg']), .layout-grid > :is(.table-block, .table-scroll), .layout-grid > .table-block[data-width], .document-editor-content > [data-layout='wide'], .document-editor-content > [data-layout='full']",
     ".layout-grid > .layout-wide, .layout-grid > figure:has(> .diagram[data-diagram='svg']), .layout-grid > :is(.table-block, .table-scroll), .layout-grid > .table-block[data-width='wide'], .document-editor-content > [data-layout='wide']",

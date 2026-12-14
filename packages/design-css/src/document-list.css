@@ -94,6 +94,8 @@
 
 .prose .document-list-tabs a {
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   align-items: center;
   gap: 0.375rem;
   block-size: 2.25rem;
@@ -158,6 +160,7 @@
 }
 
 .prose .document-list-table thead th {
+  vertical-align: middle;
   block-size: 2.25rem;
   background-color: var(--color-surface);
 }
@@ -296,5 +299,22 @@
   .prose .document-list-clear {
     margin-inline-start: 0;
     padding-block-end: 0;
+  }
+
+  /* A thumb: every control of the bar, the headings that sort and the pager is 44 pixels high. */
+  .prose .document-list-filters :is(input[type='search'], select),
+  .prose .document-list-tabs a,
+  .prose .document-list-apply,
+  .prose .document-list-page {
+    block-size: 2.75rem;
+  }
+
+  .prose .document-list-clear,
+  .prose .document-list-sort {
+    min-block-size: 2.75rem;
+  }
+
+  .prose .document-list-table thead th {
+    block-size: 2.75rem;
   }
 }
