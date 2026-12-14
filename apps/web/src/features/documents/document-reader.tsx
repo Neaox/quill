@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useCallback, useState, type ReactNode } from 'react'
+import { lazy, useCallback, useState, type ReactNode } from 'react'
 
 import {
   Block,
@@ -24,9 +24,16 @@ import { summariseDraft, type DraftSummary } from '../../lib/documents/draft-sum
 import type { LabelledRevision } from '../../lib/documents/revision-labels.ts'
 import { useFollowLink } from '../../lib/routing/use-follow-link.ts'
 import { shortRevision } from '../../lib/documents/revision-labels.ts'
-import { NewDocumentDialog } from '../workspaces/new-document-dialog.tsx'
+import { importOnDemand } from '../../lib/on-demand-imports.ts'
+import { MountOnFirstOpen } from '../../lib/mount-on-first-open.tsx'
 import { DocumentBody } from './document-body.tsx'
 import { PreviewLink } from './preview-link.tsx'
+
+/** Fetched when a reader first adds a child page, not with the reading route (quill-plan.md section 31). */
+const NewDocumentDialog = lazy(async () => ({
+  default: (await importOnDemand(() => import('../workspaces/new-document-dialog.tsx')))
+    .NewDocumentDialog,
+}))
 
 export const documentReaderStyles = tv({
   slots: {
@@ -245,16 +252,18 @@ function PublishedBody({
         linkPeek
       />
       {canCreateChild ? (
-        <NewDocumentDialog
-          workspaceId={placement.workspaceId}
-          workspaceSlug={workspaceSlug}
-          open={creatingChild}
-          onOpenChange={setCreatingChild}
-          initialParentId={documentId}
-          {...(placement.collectionId === undefined
-            ? {}
-            : { initialCollectionId: placement.collectionId })}
-        />
+        <MountOnFirstOpen open={creatingChild}>
+          <NewDocumentDialog
+            workspaceId={placement.workspaceId}
+            workspaceSlug={workspaceSlug}
+            open={creatingChild}
+            onOpenChange={setCreatingChild}
+            initialParentId={documentId}
+            {...(placement.collectionId === undefined
+              ? {}
+              : { initialCollectionId: placement.collectionId })}
+          />
+        </MountOnFirstOpen>
       ) : undefined}
     </>
   )
