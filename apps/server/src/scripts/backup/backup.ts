@@ -171,8 +171,14 @@ async function collectBlobs(options: BackupOptions, directory: string): Promise<
         let after = ''
         for (;;) {
           const page = await client.query<{ sha256: string; size: number }>(
-            `SELECT sha256, max(size) AS size FROM attachments
-              WHERE deleted_at IS NULL AND sha256 > $1
+            // Every row that names a blob: an attachment, and a reference
+            // index's artifact (ADR-065). One object can be named by both.
+            `SELECT sha256, max(size) AS size FROM (
+                SELECT sha256, size FROM attachments WHERE deleted_at IS NULL
+                UNION ALL
+                SELECT artifact_hash, artifact_size FROM reference_snapshots
+              ) AS referenced
+              WHERE sha256 > $1
               GROUP BY sha256 ORDER BY sha256 LIMIT 1000`,
             [after],
           )

@@ -27,10 +27,7 @@ import { useRecordViewOnOpen } from './use-record-view-on-open.ts'
 import { useSourceReloadOffer } from './use-source-reload-offer.ts'
 import { labelRevisions } from '../../lib/documents/revision-labels.ts'
 import { useDocumentActions } from '../workspaces/document-actions.tsx'
-import {
-  RenameDocumentControl,
-  RenameDocumentDialog,
-} from '../workspaces/rename-document-control.tsx'
+import { RenameDocumentControl } from '../workspaces/rename-document-control.tsx'
 import { ShellActions, ShellAside } from '../workspaces/shell-slots.tsx'
 import { ReviewActions } from '../review/review-actions.tsx'
 import { MountOnFirstOpen } from '../../lib/mount-on-first-open.tsx'
@@ -45,6 +42,11 @@ import { importOnDemand } from '../../lib/on-demand-imports.ts'
 
 const ComparisonPage = lazy(async () => ({
   default: (await importOnDemand(() => import('./compare/comparison-page.tsx'))).ComparisonPage,
+}))
+
+const RenameDocumentDialog = lazy(async () => ({
+  default: (await importOnDemand(() => import('../workspaces/rename-document-dialog.tsx')))
+    .RenameDocumentDialog,
 }))
 
 // Related pages and what links here are read after the page is: their own
@@ -293,14 +295,16 @@ export function DocumentPage() {
       </ShellActions>
 
       {actions.canArrange && narrow ? (
-        <RenameDocumentDialog
-          // Fresh per opening, so the field starts from the title as it is now.
-          key={renaming ? 'open' : 'closed'}
-          documentId={documentId}
-          title={title}
-          open={renaming}
-          onOpenChange={setRenaming}
-        />
+        <MountOnFirstOpen open={renaming}>
+          <RenameDocumentDialog
+            // Fresh per opening, so the field starts from the title as it is now.
+            key={renaming ? 'open' : 'closed'}
+            documentId={documentId}
+            title={title}
+            open={renaming}
+            onOpenChange={setRenaming}
+          />
+        </MountOnFirstOpen>
       ) : undefined}
 
       <MountOnFirstOpen open={showingAttachments}>

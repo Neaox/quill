@@ -127,7 +127,7 @@ export async function restoreBackup(options: RestoreOptions): Promise<BackupMani
     }
   } else {
     options.log(
-      `The ${manifest.blobs.count} attachments are in the object storage bucket and were not touched; ` +
+      `The ${manifest.blobs.count} blobs are in the object storage bucket and were not touched; ` +
         `${BLOB_LIST_FILE} lists the ones the database refers to.`,
     )
   }

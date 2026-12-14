@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Pool } from 'pg'
+import { Pool, type PoolClient } from 'pg'
 
 import { BRAND } from '@quill/brand'
 
@@ -160,11 +160,25 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   }
 
   const handle = createDatabase({ connectionString: onDatabase(connectionString, name), max: 5 })
+  const connected = new Set<PoolClient>()
+  handle.pool.on('connect', (client) => {
+    connected.add(client)
+    client.once('end', () => connected.delete(client))
+  })
   return {
     ...handle,
     name,
     async drop() {
+      // `pool.end()` resolves once each connection is *asked* to close, not once
+      // it has. Dropping `WITH (FORCE)` then would terminate one still closing,
+      // and that client, already out of the pool, has no listener for the
+      // server's 57P01: an uncaught error in whichever suite runs next (CI,
+      // 2026-12-14). So wait for every socket to end first.
+      const ended = [...connected].map(
+        (client) => new Promise<void>((resolve) => client.once('end', resolve)),
+      )
       await handle.close()
+      await Promise.all(ended)
       const dropping = new Pool({ connectionString, max: 1 })
       try {
         await dropping.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)

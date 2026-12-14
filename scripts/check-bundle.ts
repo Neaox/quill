@@ -116,6 +116,8 @@ const ROUTES: readonly RouteConfig[] = [
       'src/features/workspaces/move-document-dialog.tsx',
       'src/features/workspaces/delete-document-dialog.tsx',
       'src/features/documents/attachments-dialog.tsx',
+      // Renaming from a phone, where the header has no room for the inline field.
+      'src/features/workspaces/rename-document-dialog.tsx',
     ],
   },
   {
