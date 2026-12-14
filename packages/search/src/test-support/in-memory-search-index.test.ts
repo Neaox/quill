@@ -21,7 +21,7 @@ function nextDocumentId(): DocumentId {
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: nextDocumentId(),
     revision: REVISION,
     workspaceId: WORKSPACE_A,
@@ -58,6 +58,20 @@ describe('createInMemorySearchIndex', () => {
     const result = await index.search(query(term('started')), noFilter(), DEFAULT_RANKING_PROFILE, {
       limit: 10,
     })
+    expect(result.hits.map((hit) => hit.documentId)).toEqual([doc.documentId])
+  })
+
+  it('takes archived:include as a clause that restricts nothing', async () => {
+    const index = createInMemorySearchIndex({ now: () => NOW })
+    const doc = aDocument()
+    await index.index(doc)
+
+    const result = await index.search(
+      query(term('started'), filter('archived', 'include')),
+      noFilter(),
+      DEFAULT_RANKING_PROFILE,
+      { limit: 10 },
+    )
     expect(result.hits.map((hit) => hit.documentId)).toEqual([doc.documentId])
   })
 

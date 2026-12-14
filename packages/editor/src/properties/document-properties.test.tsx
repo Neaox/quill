@@ -740,6 +740,36 @@ describe('finding a replacement, closely', () => {
     expect(await within(dialog).findByRole('option', { name: 'Plain' })).toBeInTheDocument()
   })
 
+  it('offers the day a deprecated page was superseded, and only on a deprecated page', async () => {
+    const onRecord = vi.fn<(next: Record<string, unknown>) => void>()
+    const { user, container } = mount({
+      initial: { id: 'doc-1', status: 'deprecated' },
+      onRecord,
+    })
+    await user.click(within(line()).getByRole('button', { name: 'Superseded on: Not set' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit superseded on' })
+    await user.click(within(dialog).getByRole('button', { name: 'Today' }))
+    expect(onRecord.mock.lastCall?.[0]).toEqual({
+      id: 'doc-1',
+      status: 'deprecated',
+      supersededOn: '2026-10-17',
+    })
+    await expectNoAccessibilityViolations(container)
+  })
+
+  it('shows the day a deprecated page was superseded, and has no such control for another state', () => {
+    const deprecated = mount({
+      initial: { id: 'doc-1', status: 'deprecated', supersededOn: '2026-12-02' },
+    })
+    expect(
+      within(line()).getByRole('button', { name: 'Superseded on: 2 Dec 2026' }),
+    ).toHaveTextContent('superseded 2 Dec 2026')
+    deprecated.unmount()
+
+    mount({ initial: { id: 'doc-1', status: 'verified', supersededOn: '2026-12-02' } })
+    expect(within(line()).queryByRole('button', { name: /^Superseded on/u })).toBeNull()
+  })
+
   it('removes the replacement chosen', async () => {
     const onRecord = vi.fn<(next: Record<string, unknown>) => void>()
     const { user } = mount({

@@ -68,6 +68,6 @@ ADR-005's amendment of the same date splits publication from the lifecycle. The 
 
 **The replacement never leaks.** It is resolved per surface by the rule a link in the body follows (ADR-035, ADR-046): `readableDocuments` for a member, the share link's scope, the site's own pages (`surfaceReplacement`). A page the reader cannot open is not named, linked or counted.
 
-**One notice, every surface.** The notice is `LifecycleNotice` in `@quill/ui` and `templates/lifecycle-notice.ts` on the server, with the same markup, styled by `byline.css` (AGENTS.md rule 16). It is a note (`role="note"`) named "Deprecated" under the byline, so it is found before anything in the body is read.
+**One banner, every surface.** The banner is `SupersededBanner` in `@quill/ui` and `templates/superseded-banner.ts` on the server, with the same markup, styled by `byline.css` (AGENTS.md rule 16). It is a note (`role="note"`, not an alert: nothing has just gone wrong) named "No longer applies", above the title and the eyebrow over it, so it is found before anything in the body is read. It supersedes the earlier notice under the byline (amendment of 2026-12-14, the docs site's superseded page).
 
 The consequence above that "a future status vocabulary is an ADR-005 amendment" is now that amendment.

@@ -7,6 +7,7 @@ import {
   isLifecycleState,
   lifecycleLabel,
   reviewFreshness,
+  weekdayDate,
 } from './document-lifecycle.ts'
 
 describe('the lifecycle vocabulary', () => {
@@ -46,5 +47,12 @@ describe('freshness', () => {
     expect(reviewFreshness(new Date('2026-10-31T00:00:00Z'), now)).toBe('due')
     expect(reviewFreshness(new Date('2026-10-17T00:00:00Z'), now)).toBe('due')
     expect(reviewFreshness(new Date('2026-10-16T23:59:59Z'), now)).toBe('overdue')
+  })
+})
+
+describe('a day as the superseded banner says it', () => {
+  it('puts the weekday first and leaves out the comma', () => {
+    expect(weekdayDate('2026-12-02')).toBe('Wed 2 Dec 2026')
+    expect(weekdayDate('2027-01-01')).toBe('Fri 1 Jan 2027')
   })
 })

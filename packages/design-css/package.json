@@ -14,6 +14,8 @@
     "./image-viewer": "./src/lightbox/images.ts",
     "./code-blocks": "./src/code-blocks/code-blocks.ts",
     "./copy": "./src/code-blocks/copy.ts",
+    "./copy-markdown": "./src/copy-markdown/copy-markdown.ts",
+    "./copy-markdown-markup": "./src/copy-markdown/markup.ts",
     "./details": "./src/details/details.ts",
     "./contents-spy": "./src/contents-spy/contents-spy.ts",
     "./animated-images": "./src/animated-images/animated-images.ts",
@@ -22,6 +24,10 @@
     "./prose.css": "./src/prose.css",
     "./byline.css": "./src/byline.css",
     "./comparison.css": "./src/comparison.css",
+    "./document-list.css": "./src/document-list.css",
+    "./tables.css": "./src/tables.css",
+    "./doc-kit.css": "./src/doc-kit.css",
+    "./link-previews.css": "./src/link-previews.css",
     "./public-site.css": "./src/public-site.css"
   },
   "scripts": {

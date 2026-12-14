@@ -4,6 +4,7 @@ import type { DocumentId } from '@quill/domain'
 import type { IndexableDocument, IndexableHeading } from '../document/indexable-document.ts'
 import { expandTagPaths, normaliseTag } from '../document/tags.ts'
 import { addCounts, rankFacetCounts } from '../facets/facet-counts.ts'
+import { listDocuments } from '../list/in-memory-list.ts'
 import { parsePropertyFilter } from '../query/property-filter.ts'
 import type { FilterClause, PhraseClause, SearchQuery, TermClause } from '../query/query.ts'
 import {
@@ -137,6 +138,16 @@ export function createInMemorySearchIndex(
       return countFacets(matching, facetOptions)
     },
 
+    async list(request, filter) {
+      const workspaces = new Set(filter.workspaceIds)
+      return listDocuments(
+        [...documents.values()].filter(
+          (doc) => workspaces.has(doc.workspaceId) && isVisible(doc.documentId, grants, filter),
+        ),
+        request,
+      )
+    },
+
     async search(query, filter, profile, queryOptions) {
       return runQuery(
         documents,
@@ -232,6 +243,10 @@ function runQuery(
       body: doc.body,
       tags: doc.tags,
       aliases: doc.aliases,
+      status: doc.status,
+      lifecycle: doc.lifecycle,
+      supersededBy: doc.supersededBy,
+      supersededOn: doc.supersededOn,
       score,
     })),
   }
@@ -360,6 +375,9 @@ function filterMatches(doc: IndexableDocument, clause: FilterClause, people: Peo
         : undefined
       return values?.includes(wanted.value) ?? false
     }
+    case 'archived':
+      // Read by the search service, which never passes it on; it restricts nothing.
+      return true
     case 'team': {
       const members = new Set(people.teamMembers(needle).map((email) => email.toLowerCase()))
       return doc.contributors.some((contributor) => members.has(contributor.email))

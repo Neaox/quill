@@ -4,7 +4,7 @@ import {
   readSearchProperties,
   suggestSearchValues,
 } from '@quill/application'
-import type { SearchProperty, VisibleWorkspace } from '@quill/application'
+import type { Authorizer, SearchProperty, VisibleWorkspace } from '@quill/application'
 import type { CollectionId, WorkspaceId } from '@quill/domain'
 import type { FacetCounts } from '@quill/application'
 import type { QueryParseError, SearchServiceResults } from '@quill/search'
@@ -12,7 +12,7 @@ import { Type } from '@sinclair/typebox'
 import type { FastifyPluginAsync } from 'fastify'
 
 import { authorizerFor, isInstanceAdmin } from '../application/authorization.ts'
-import { resolveWorkspaceId } from '../application/references.ts'
+import { readableDocuments, resolveWorkspaceId } from '../application/references.ts'
 import type { AppDependencies } from '../dependencies.ts'
 import { AppError, notFound, unprocessable } from '../errors.ts'
 import { decodeSearchCursor } from '../infrastructure/search/cursor.ts'
@@ -182,7 +182,7 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
         // set, so they are asked together; the caller's visibility is worked
         // out once for both, which is most of what either costs.
         const visibility = shareVisibility(filter)
-        const [results, facets] = await Promise.all([
+        const [results, facets, archivedHidden] = await Promise.all([
           deps.search.search({
             queryText: request.query.q,
             filter,
@@ -208,20 +208,32 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
                 limit: FACET_VALUE_LIMIT,
               })
             : undefined,
+          // Counted with the facets, so only the first page asks for it.
+          request.query.facets === undefined
+            ? undefined
+            : deps.search.archivedHidden({
+                queryText: request.query.q,
+                filter,
+                visibility,
+                properties,
+                ...(currentWorkspaceId === null ? {} : { currentWorkspaceId }),
+              }),
         ])
 
         const page = answered(results)
         const response = toSearchResponse(
           request.query.q,
           page,
-          await loadContext(deps, page, readable.workspaces),
+          await loadContext(deps, authorizer, page, readable.workspaces),
         )
-        return facets === undefined
-          ? response
-          : {
-              ...response,
-              facets: await describeFacets(deps, answered(facets), selection.properties),
-            }
+        const hidden = archivedHidden === undefined ? 0 : answered(archivedHidden)
+        return {
+          ...response,
+          ...(facets === undefined
+            ? {}
+            : { facets: await describeFacets(deps, answered(facets), selection.properties) }),
+          ...(hidden === 0 ? {} : { archivedHidden: hidden }),
+        }
       },
     )
 
@@ -416,6 +428,7 @@ async function resolveCurrent(
  */
 async function loadContext(
   deps: AppDependencies,
+  authorizer: Authorizer,
   results: SearchServiceResults,
   readable: readonly VisibleWorkspace[],
 ): Promise<SearchContext> {
@@ -423,13 +436,23 @@ async function loadContext(
   const documents = await deps.uow.repos.documents.listByIds(hits.map((hit) => hit.documentId))
   const workspaceIds = new Set(documents.map((document) => document.workspaceId))
 
-  const [collections, contributorsById] = await Promise.all([
+  const [collections, contributorsById, replacements] = await Promise.all([
     Promise.all(
       [...workspaceIds].map((workspaceId) =>
         deps.uow.repos.collections.listByWorkspace(workspaceId),
       ),
     ),
     deps.uow.repos.revisions.listContributorsForDocuments(documents.map((document) => document.id)),
+    // The pages deprecated hits name as their replacement, as this reader may
+    // open them: one lookup for all of them, and a page they may not open is
+    // simply not named (ADR-046).
+    readableDocuments(
+      deps,
+      authorizer,
+      hits.flatMap((hit) =>
+        hit.lifecycle === 'deprecated' && hit.supersededBy !== undefined ? [hit.supersededBy] : [],
+      ),
+    ),
   ])
 
   return {
@@ -441,5 +464,6 @@ async function loadContext(
       collections.flat().map((collection) => [collection.id as CollectionId, collection]),
     ),
     contributorsById,
+    replacements,
   }
 }

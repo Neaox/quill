@@ -115,10 +115,23 @@ describe('the public site stylesheet', () => {
       'layout.css',
       'prose.css',
       'byline.css',
+      'document-list.css',
+      'tables.css',
+      'doc-kit.css',
+      'link-previews.css',
     ])
   })
 
   it('resolves each of them to a file that exists', () => {
     for (const name of PUBLIC_SITE_STYLESHEETS) expect(read(name).length).toBeGreaterThan(0)
+  })
+
+  it('anchors the page actions to their grid outside the grid container query', () => {
+    // A container query never matches the container itself, so a `position: relative` on the
+    // grid placed inside one left the group's offset measured from the viewport (behind the header).
+    const css = read('byline.css')
+    const anchor = css.indexOf('.layout-grid:has(> .page-actions) {\n  position: relative;')
+    expect(anchor).toBeGreaterThan(-1)
+    expect(anchor).toBeLessThan(css.indexOf('@container grid (min-width: 40rem)'))
   })
 })

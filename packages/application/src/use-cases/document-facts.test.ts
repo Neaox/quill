@@ -160,7 +160,7 @@ describe('the facts a reader is shown', () => {
   it('passes a deprecated document’s replacement on as the reference it is', async () => {
     expect(
       (await factsOf({ uow }, DOC, { status: 'deprecated', supersededBy: 'doc-2' })).lifecycle,
-    ).toEqual({ state: 'deprecated', supersededBy: 'doc-2' })
+    ).toEqual({ state: 'deprecated', supersededBy: 'doc-2', supersededOn: undefined })
   })
 })
 

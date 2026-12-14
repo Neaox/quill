@@ -30,6 +30,7 @@ export type {
   IndexableDocumentV2,
   IndexableDocumentV3,
   IndexableDocumentV4,
+  IndexableDocumentV5,
   IndexableHeading,
   UnsupportedIndexableDocumentVersion,
 } from './document/indexable-document.ts'
@@ -71,6 +72,9 @@ export {
   MAX_PROPERTY_VALUES,
 } from './document/properties.ts'
 
+// Lists
+export { decodeListCursor, encodeListCursor, listSortKey } from './list/list-order.ts'
+
 // Facets
 export { addCounts, FACET_NAMES, rankFacetCounts } from './facets/facet-counts.ts'
 
@@ -80,6 +84,9 @@ export type {
   FacetCounts,
   FacetName,
   FacetsOptions,
+  DocumentListPage,
+  DocumentListRequest,
+  DocumentListRow,
   SearchHit,
   SearchHits,
   SearchIndex,
@@ -92,5 +99,5 @@ export type {
   WorkspaceHits,
 } from './service/search-result.ts'
 export { groupByWorkspaceAffinity } from './service/group-by-workspace-affinity.ts'
-export type { SearchService } from './service/search-service.ts'
+export type { ArchivedHiddenRequest, SearchService } from './service/search-service.ts'
 export { createSearchService } from './service/search-service.ts'

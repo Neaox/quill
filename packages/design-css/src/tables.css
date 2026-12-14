@@ -1,0 +1,872 @@
+/*
+ * Tables (ADR-040), split from `prose.css` so a body without a table never loads
+ * it (quill-plan.md section 31); `apps/web` loads it before drawing a body that
+ * holds one, and the public site and the editor take it up front.
+ */
+
+/*
+ * A table is a block (ADR-040): `.table-block` is the card and the grid item,
+ * and inside it `.table-scroll` scrolls a table wider than its column
+ * sideways, at whatever width the block was given; `wide` and `full` simply
+ * give the columns room before scrolling is needed. The scroller is
+ * focusable so a keyboard user can scroll it; its ring is drawn on the card.
+ *
+ * The card rounds its corners with `overflow: clip`, never `hidden`: clip
+ * does not make it a scroll container, so the header the reader script
+ * hangs in it (`.table-sticky-head`) still sticks to the page. A body
+ * rendered before render version 6 has no block, and its scroller is the card.
+ */
+.table-block,
+.table-scroll:not(.table-block > .table-scroll) {
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.table-block {
+  position: relative;
+  overflow: clip;
+  container: table / inline-size;
+  timeline-scope: --table-x;
+  /* The theme's own shadow, dark in both schemes, so the edge reads as depth, never as a glow. */
+  --table-shadow: var(
+    --palette-shadow-ambient,
+    color-mix(in oklch, var(--color-foreground) 14%, transparent)
+  );
+}
+
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-timeline: --table-x inline;
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.table-block > .table-scroll:focus-visible {
+  outline: none;
+}
+
+.table-block:has(> .table-scroll:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/*
+ * `separate` with no spacing draws exactly what `collapse` did with these
+ * bottom-only rules, and lets a sticky first column keep its own edge:
+ * collapsed borders belong to the table and stay behind when a cell sticks.
+ */
+.prose table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--font-sans);
+  font-size: var(--prose-table-size, 0.88rem);
+  line-height: var(--prose-table-leading, 1.5);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/*
+ * Proportional columns (`columns="2fr 3fr 1fr"`) are honoured exactly where
+ * there is room, and become hints on a narrow screen, where the table lays
+ * itself out from its content and scrolls.
+ */
+.prose table:has(> colgroup) {
+  table-layout: fixed;
+}
+
+@container table (width < 40rem) {
+  .prose .table-block table:has(> colgroup) {
+    table-layout: auto;
+  }
+}
+
+/*
+ * A header cell's surface, one definition for both kinds (ADR-040): the
+ * column headers in the header row and the row headers down the first column
+ * share their tint and their rule, so the two can never drift apart. Each
+ * `rules` treatment sets these once; the row header's rule is on its inline
+ * end, the column header's under it. Their type is their own: a column
+ * header is a quiet label, a row header names its row in the ink.
+ */
+.prose {
+  --table-header-bg: var(--color-surface);
+  --table-header-weight: 400;
+  --table-header-rule: 1px solid var(--color-border-strong);
+}
+
+/* The printed treatment keeps the printed rule: a full-weight line under the head. */
+:is([data-rules='double'] .prose, .prose[data-rules='double']) {
+  --table-header-rule: 2px solid var(--color-foreground);
+}
+
+:is(
+  [data-rules='plain'] .prose,
+  .prose[data-rules='plain'],
+  [data-rules='cards'] .prose,
+  .prose[data-rules='cards']
+) {
+  --table-header-weight: 500;
+  --table-header-rule: 1px solid var(--color-border);
+}
+
+.prose
+  :is(
+    thead th,
+    :is(tbody, tfoot) th[scope='row'],
+    [data-part='head'] > *,
+    [data-part='row-header']
+  ) {
+  background-color: var(--table-header-bg);
+}
+
+.prose :is(thead th, [data-part='head'] > *) {
+  color: var(--color-muted);
+  font-weight: var(--table-header-weight);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  text-align: start;
+  white-space: nowrap;
+  padding: 0.5625rem 0.75rem;
+  border-bottom: var(--table-header-rule);
+}
+
+/* A row header's rule separates the header column from the data; so does the corner's. */
+.prose :is(:is(tbody, tfoot) th[scope='row'], [data-part='row-header']),
+.table-block:is([data-headers='both'], [data-headers='row'])
+  :is(thead th, [data-part='head'] > *):first-child {
+  border-inline-end: var(--table-header-rule);
+}
+
+.prose th,
+.prose td {
+  padding: 0.5625rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.prose :is(tbody, tfoot) th {
+  text-align: start;
+  font-weight: 500;
+  color: var(--color-foreground);
+}
+
+/*
+ * Under plain space and cards the table loses its ruled, technical header
+ * too: the column names are quiet sans labels on the surface, and the first
+ * column is set in the ink, as a heading for its row. That is a look, and
+ * says nothing to a screen reader: a first column that really heads its
+ * rows is written `headers=row` or `headers=both`, and is a `th`.
+ * Hairlines keep the monospace capitals, which are that treatment's voice.
+ */
+:is(
+    [data-rules='plain'] .prose,
+    .prose[data-rules='plain'],
+    [data-rules='cards'] .prose,
+    .prose[data-rules='cards']
+  )
+  :is(thead th, [data-part='head'] > *) {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:is(
+    [data-rules='plain'] .prose,
+    .prose[data-rules='plain'],
+    [data-rules='cards'] .prose,
+    .prose[data-rules='cards']
+  )
+  tbody
+  td:first-child {
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+
+.prose td code,
+.prose tbody th code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.prose tbody tr:last-child th,
+.prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/*
+ * A table's caption (ADR-040) is its name, and sits above it, as a data
+ * table's title reads; `caption=bottom` sets it below as a quieter note. Its
+ * words are held at the card's left edge while a wide table scrolls under
+ * them.
+ */
+.prose caption {
+  caption-side: top;
+  padding: 0.6875rem 0 0.5rem;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-foreground);
+  text-align: start;
+}
+
+.table-block[data-caption='bottom'] caption {
+  caption-side: bottom;
+  padding: 0.5rem 0 0.6875rem;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.prose .table-caption-text {
+  position: sticky;
+  inset-inline-start: 0;
+  display: inline-block;
+  max-inline-size: 100cqi;
+  padding-inline: 0.75rem;
+  box-sizing: border-box;
+}
+
+.prose .table-caption-text > p {
+  margin: 0;
+}
+
+/*
+ * A footer (`footer=N`): totals under a stronger rule, in the header's tone
+ * on its surface, numbers still aligned in tabular figures.
+ */
+.prose :is(tfoot :is(th, td), [data-part='foot'] > *) {
+  border-top: 2px solid var(--color-border-strong);
+  border-bottom: 0;
+  background-color: var(--color-surface);
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+
+.prose :is(tfoot tr:not(:first-child) :is(th, td), [data-part='foot'] + [data-part='foot'] > *) {
+  border-top-width: 1px;
+  border-top-color: var(--color-border);
+}
+
+/*
+ * A row header (`headers=row|both`) is a header cell (above) that keeps room
+ * for a name: frozen at the left, it is what a reader holds on to while the
+ * rest scrolls, so it is never squeezed to a word a line.
+ */
+.prose :is(:is(tbody, tfoot) th[scope='row'], [data-part='row-header']) {
+  min-width: min(9rem, 35cqi);
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+
+/* Alignment: the author's, from the delimiter row, or a column of numbers. */
+.prose :is(th, td).align-left {
+  text-align: start;
+}
+
+.prose :is(th, td).align-center {
+  text-align: center;
+}
+
+.prose :is(th, td):is(.align-right, .align-numeric) {
+  text-align: end;
+}
+
+/*
+ * Column shapes, decided by the renderer (`table-columns.ts`). Numbers line
+ * up in tabular figures; numbers, dates and identifiers never break across
+ * lines; running text gets room to read before the table scrolls instead of
+ * being squeezed to a word a line.
+ */
+.prose :is(th, td).align-numeric {
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+
+.prose :is(th, td).column-nowrap {
+  white-space: nowrap;
+}
+
+.prose td.column-long {
+  min-width: min(18rem, 70cqi);
+}
+
+/*
+ * Sorting (`tables.ts`). The header's own text is the button, so the column
+ * name is what a reader clicks and what a screen reader names; the arrows
+ * are faint until hovered, and the sorted direction is drawn solid.
+ */
+.prose .table-sort {
+  display: inline-flex;
+  /* The arrows have no baseline of their own; without this a reversed
+     button sits lower than its neighbours. */
+  vertical-align: top;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.prose :is(th.align-right, th.align-numeric) .table-sort {
+  flex-direction: row-reverse;
+}
+
+.prose .table-sort:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.prose .table-sort-icon {
+  display: inline-grid;
+  gap: 0.125rem;
+  flex: none;
+}
+
+.prose .table-sort-icon::before,
+.prose .table-sort-icon::after {
+  content: '';
+  border-inline: 0.22rem solid transparent;
+  /* At rest the arrows still reach 3:1 against the header (WCAG 1.4.11). */
+  opacity: 0.75;
+  transition: opacity var(--duration-fast, 120ms) var(--ease-standard, ease);
+}
+
+.prose .table-sort-icon::before {
+  border-block-end: 0.26rem solid currentColor;
+}
+
+.prose .table-sort-icon::after {
+  border-block-start: 0.26rem solid currentColor;
+}
+
+.prose .table-sort:hover .table-sort-icon::before,
+.prose .table-sort:hover .table-sort-icon::after {
+  opacity: 1;
+}
+
+/* A header holding a link keeps it, and its sort button sits beside it. */
+.prose .table-sort-beside {
+  margin-inline-start: 0.35em;
+  padding: 0.125rem;
+  vertical-align: middle;
+}
+
+/*
+ * Under forced colours the arrows keep their shape, in the system's text
+ * colour, so the sorted direction can still be told; and a frozen column
+ * keeps its edge as a real border, which a shadow is not.
+ */
+@media (forced-colors: active) {
+  .prose .table-sort-icon {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+
+  .prose th[aria-sort='ascending'] .table-sort-icon::after,
+  .prose th[aria-sort='descending'] .table-sort-icon::before {
+    opacity: 0;
+  }
+
+  .table-block :is(th, td):first-child {
+    border-inline-end: 1px solid CanvasText;
+  }
+}
+
+.prose th[aria-sort] {
+  color: var(--color-foreground);
+}
+
+.prose th[aria-sort='ascending'] .table-sort-icon::before,
+.prose th[aria-sort='descending'] .table-sort-icon::after {
+  opacity: 1;
+}
+
+.prose th[aria-sort='ascending'] .table-sort-icon::after,
+.prose th[aria-sort='descending'] .table-sort-icon::before {
+  opacity: 0.15;
+}
+
+/* The polite live region a sort is announced in: heard, never seen. */
+.table-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * A frozen first column stays put while the rest scrolls under it. Sticky
+ * inside the scroller works, because that is the axis the scroller
+ * scrolls. It is frozen when the author says so (`freeze=first-column`),
+ * when the first column heads the rows (`headers=row|both`, unless
+ * `freeze=none`), and by default on a narrow table. The top-left cell sits
+ * above both the frozen column and the header row, in the header's tone.
+ */
+.table-block:is(
+    [data-freeze~='first-column'],
+    [data-headers='row']:not([data-freeze='none']),
+    [data-headers='both']:not([data-freeze='none'])
+  )
+  :is(th, td):first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+
+.table-block:is(
+    [data-freeze~='first-column'],
+    [data-headers='row']:not([data-freeze='none']),
+    [data-headers='both']:not([data-freeze='none'])
+  )
+  td:first-child {
+  box-shadow: inset -1px 0 var(--color-border);
+}
+
+.table-block:is(
+    [data-freeze~='first-column'],
+    [data-headers='row']:not([data-freeze='none']),
+    [data-headers='both']:not([data-freeze='none'])
+  )
+  tbody
+  td:first-child {
+  background-color: var(--color-surface-raised);
+}
+
+@container table (width < 40rem) {
+  .table-block:not([data-freeze]) :is(th, td):first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+  }
+
+  .table-block:not([data-freeze]) :is(thead th:not([scope='row']), td):first-child {
+    box-shadow: inset -1px 0 var(--color-border);
+  }
+
+  .table-block:not([data-freeze]):not([data-headers]) thead th:first-child {
+    box-shadow: inset -1px 0 var(--color-border);
+  }
+
+  .table-block:not([data-freeze]) tbody td:first-child {
+    background-color: var(--color-surface-raised);
+  }
+}
+
+/*
+ * The corner cells, top-left and bottom-left: above the frozen column and the
+ * header or footer row they sit in, where both stick (the full-screen viewer).
+ */
+.table-block:is(
+    [data-freeze~='first-column'],
+    [data-headers='row']:not([data-freeze='none']),
+    [data-headers='both']:not([data-freeze='none'])
+  )
+  :is(thead, tfoot)
+  :is(th, td):first-child {
+  z-index: 3;
+}
+
+@container table (width < 40rem) {
+  .table-block:not([data-freeze]) :is(thead, tfoot) :is(th, td):first-child {
+    z-index: 3;
+  }
+}
+
+/*
+ * The shadows that say there is more to either side, drawn from the
+ * scroller's own scroll position where the browser has scroll-driven
+ * animations, and from the reader script's `data-overflow-*` otherwise. The
+ * start shadow falls at the frozen column's edge when there is one
+ * (`--table-frozen-width`, measured by the reader script).
+ */
+.table-block::before,
+.table-block::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  z-index: 5;
+  width: 1.25rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast, 120ms) var(--ease-standard, ease);
+}
+
+.table-block::before {
+  inset-inline-start: var(--table-frozen-width, 0px);
+  background: linear-gradient(to right, var(--table-shadow), transparent);
+}
+
+.table-block::after {
+  inset-inline-end: 0;
+  background: linear-gradient(to left, var(--table-shadow), transparent);
+}
+
+.table-block[data-overflow-start]::before,
+.table-block[data-overflow-end]::after {
+  opacity: 1;
+}
+
+@supports (animation-timeline: scroll()) {
+  .table-block::before {
+    animation: table-overflow-start linear both;
+    animation-timeline: --table-x;
+  }
+
+  .table-block::after {
+    animation: table-overflow-end linear both;
+    animation-timeline: --table-x;
+  }
+}
+
+@keyframes table-overflow-start {
+  from {
+    opacity: 0;
+  }
+
+  6%,
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes table-overflow-end {
+  from,
+  94% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+/*
+ * The hanging header and footer (`tables.ts` says why they are copies).
+ * Strips of no height at the top and the foot of the block, sticky to the
+ * page inside its own sticky chrome (`--sticky-chrome-top`, the application
+ * bar or the site header; `--sticky-chrome-bottom`, a phone's safe area);
+ * each copy hangs out of its strip over the rows, clipped sideways to the
+ * scroller's width and moved with it. Shown only while the real rows have
+ * scrolled out of view; the block's `overflow: clip` cuts them off at the
+ * table's ends.
+ */
+:is(.table-sticky-head, .table-sticky-bottom) {
+  position: sticky;
+  z-index: 4;
+  height: 0;
+}
+
+.table-sticky-head {
+  inset-block-start: var(--sticky-chrome-top, 0px);
+  visibility: hidden;
+}
+
+/* Presentation mode has no bar above its slides. */
+[data-surface='present'] {
+  --sticky-chrome-top: 0px;
+}
+
+.table-block[data-sticky-head][data-stuck] > .table-sticky-head {
+  visibility: visible;
+}
+
+.table-sticky-clip {
+  overflow: hidden;
+  background-color: var(--color-surface);
+  box-shadow: 0 8px 12px -10px var(--table-shadow);
+}
+
+/*
+ * The foot of the block: a strip stuck above the bottom chrome, holding the
+ * pinned scrollbar and, under it, the footer's copy. The scrollbar is a thin
+ * proxy scroller kept level with the table's own (`tables.ts`), shown only
+ * while the table overflows sideways and its own bar is below the fold, so a
+ * tall, wide table scrolls sideways from anywhere in it. It sits above the
+ * pinned footer, and nothing hung over the table ever covers the real bar.
+ */
+.table-sticky-bottom {
+  inset-block-end: var(--sticky-chrome-bottom, 0px);
+}
+
+.table-sticky-stack {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.table-scrollbar {
+  display: none;
+  /* A native scroller with no text: the browser drags it, and nothing is selected. */
+  -webkit-user-select: none;
+  user-select: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background-color: color-mix(in oklch, var(--color-surface-raised) 88%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border-top: 1px solid var(--color-border);
+  overscroll-behavior-x: contain;
+}
+
+.table-scrollbar-track {
+  height: 1px;
+}
+
+.table-block[data-bar] .table-scrollbar {
+  display: block;
+}
+
+.table-sticky-foot {
+  display: none;
+}
+
+.table-block[data-sticky-foot][data-stuck-foot] .table-sticky-foot {
+  display: block;
+}
+
+.table-sticky-foot > .table-sticky-clip {
+  box-shadow: 0 -8px 12px -10px var(--table-shadow);
+}
+
+.prose :is(.table-sticky-head, .table-sticky-foot) table {
+  table-layout: fixed;
+}
+
+/*
+ * Stacked (`responsive=stack`): on a narrow table every row becomes a card
+ * of label and value, the label repeated from the column header by the
+ * renderer (`data-label`), so this works without the reader script. A row
+ * header is its card's title, the caption stays above the cards, and the
+ * footer is a last, summary card. The header row stays as a line of column
+ * names, which are its sort buttons.
+ */
+@container table (width < 36rem) {
+  .table-block[data-responsive='stack'] > .table-scroll {
+    overflow-x: visible;
+  }
+
+  .table-block[data-responsive='stack'] :is(table, caption, thead, tbody, tfoot, tr, th, td) {
+    display: block;
+  }
+
+  .table-block[data-responsive='stack'] :is(.table-sticky-head, .table-sticky-bottom),
+  .table-block[data-responsive='stack']::before,
+  .table-block[data-responsive='stack']::after {
+    display: none;
+  }
+
+  /* With nothing to sort, the names are already beside every value. */
+  .table-block[data-responsive='stack']:not([data-sortable]) thead {
+    display: none;
+  }
+
+  .table-block[data-responsive='stack'] thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    padding: 0.5625rem 0.75rem;
+    background-color: var(--color-surface);
+    border-bottom: 1px solid var(--color-border-strong);
+  }
+
+  .prose .table-block[data-responsive='stack'] thead th {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .table-block[data-responsive='stack'] :is(tbody, tfoot) tr {
+    padding-block: 0.375rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table-block[data-responsive='stack'] :is(tbody, tfoot) tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table-block[data-responsive='stack'] tfoot {
+    background-color: var(--color-surface);
+    border-top: 2px solid var(--color-border-strong);
+  }
+
+  .prose .table-block[data-responsive='stack'] :is(tbody, tfoot) td {
+    display: grid;
+    grid-template-columns: minmax(6rem, 38%) minmax(0, 1fr);
+    gap: 0.75rem;
+    padding-block: 0.3rem;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+    background: none;
+  }
+
+  .prose .table-block[data-responsive='stack'] td:not([data-label]) {
+    display: block;
+  }
+
+  /* The card's title: the row header, in the header's tint across the card. */
+  .prose .table-block[data-responsive='stack'] :is(tbody, tfoot) th[scope='row'] {
+    margin-block: -0.375rem 0.25rem;
+    padding-block: 0.5rem;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 0.9375rem;
+    white-space: normal;
+  }
+
+  /* Nothing scrolls sideways in a stack, so nothing is frozen, whatever froze it. */
+  .prose .table-block[data-responsive='stack'][data-responsive] :is(th, td):first-child {
+    position: static;
+    box-shadow: none;
+  }
+
+  .table-block[data-responsive='stack'] td::before {
+    content: attr(data-label);
+    /* Shown, never spoken: a screen reader already says the column's header. */
+    content: attr(data-label) / '';
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+}
+
+/*
+ * The expand button (`table-viewer.ts`): the diagram's, at the card's top
+ * right, shown on hover and focus and always on a touch screen. Its ring is
+ * drawn inside, because the card clips what falls outside it.
+ */
+.table-block > .table-expand {
+  top: 0.3125rem;
+  right: 0.3125rem;
+  z-index: 6;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.table-block:hover > .table-expand {
+  opacity: 1;
+}
+
+.table-block > .table-expand:focus-visible {
+  opacity: 1;
+  outline-offset: -2px;
+}
+
+/*
+ * A table in the viewer. The stage is the one scroll container, on both
+ * axes, so the header row, the row headers and the footer stick there in
+ * plain CSS, with nothing hung beside them. The table is set at its own
+ * width, never squeezed; "Fit width" shrinks it to the stage when asked.
+ */
+.lightbox-stage.lightbox-stage-table {
+  overflow: auto;
+  touch-action: auto;
+  cursor: auto;
+  user-select: text;
+  padding: 0 1.25rem;
+  overscroll-behavior: contain;
+}
+
+/* Its controls take a row of their own, so they never sit over the header row. */
+.lightbox[open]:has(> .lightbox-stage-table) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.lightbox:has(> .lightbox-stage-table) > .lightbox-controls {
+  position: static;
+  justify-self: end;
+  margin: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.75rem;
+}
+
+.lightbox-stage-table > .table-block {
+  container-type: normal;
+  overflow: visible;
+  width: max-content;
+  min-width: 100%;
+  margin-inline: auto;
+}
+
+.lightbox-stage-table > .table-block[data-fit] {
+  zoom: var(--table-fit, 1);
+}
+
+.lightbox-stage-table .table-scroll {
+  overflow: visible;
+}
+
+/* The hint floats over the table, above its footer, wherever it is scrolled to. */
+.lightbox-stage-table > .lightbox-hint {
+  position: fixed;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  z-index: 4;
+}
+
+/* The viewer's own footer shows the caption; the table's stays for its name only. */
+.lightbox-stage-table caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.lightbox-stage-table thead :is(th, td) {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+.lightbox-stage-table tfoot :is(th, td) {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+}
+
+.lightbox-stage-table thead :is(th, td):first-child {
+  z-index: 3;
+}
+
+.lightbox-text-control {
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps, 0.06em);
+}
+
+/* On paper a table is its whole self: no scrolling, no copies, no shadows, no buttons. */
+@media print {
+  .table-scroll {
+    overflow: visible;
+  }
+
+  .table-sticky-head,
+  .table-sticky-bottom,
+  .table-expand,
+  .table-block::before,
+  .table-block::after {
+    display: none;
+  }
+}

@@ -32,6 +32,7 @@ export const BUILT_IN_FILTER_NAMES = [
   'by',
   'team',
   'prop',
+  'archived',
 ] as const
 
 /**
@@ -69,8 +70,23 @@ export function duplicateSearchPropertyNames(
 }
 
 /**
+ * Properties every search reads, so a reader can find pages by who they are
+ * for and what kind they are without an administrator declaring either:
+ * `audience` is a front-matter key pages may carry, and `type` is the core
+ * field that says what a page is (`docs/design/search.md`). They sit under the
+ * organisation's and the workspace's declarations, so either can relabel,
+ * stop counting or take over a name, and they are the first to stop being
+ * counted when {@link MAX_PROPERTY_FACETS} others are.
+ */
+export const BUILT_IN_SEARCH_PROPERTIES: readonly SearchProperty[] = [
+  { name: 'audience', label: 'Audience', facet: true },
+  { name: 'type', label: 'Kind', facet: true },
+]
+
+/**
  * The declarations a search reads: the organisation's, then those of the
- * workspace it is made from whose names the organisation has not declared.
+ * workspace it is made from whose names the organisation has not declared,
+ * then {@link BUILT_IN_SEARCH_PROPERTIES} under any name nobody declared.
  * The organisation's label and facet win over a workspace's. Only the first
  * {@link MAX_PROPERTY_FACETS} faceted ones stay faceted, so what is counted
  * is bounded however the two lists were written.
@@ -80,7 +96,11 @@ export function searchPropertiesInEffect(
   workspace: readonly SearchProperty[] | undefined,
 ): readonly SearchProperty[] {
   const declared = new Map<string, SearchProperty>()
-  for (const property of [...(organisation ?? []), ...(workspace ?? [])]) {
+  for (const property of [
+    ...(organisation ?? []),
+    ...(workspace ?? []),
+    ...BUILT_IN_SEARCH_PROPERTIES,
+  ]) {
     if (!declared.has(property.name)) declared.set(property.name, property)
   }
   let faceted = 0

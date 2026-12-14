@@ -748,3 +748,112 @@ describe('the search results page: refining', () => {
     await expectNoAccessibilityViolations(document.body)
   })
 })
+
+describe('the search results page: archived pages and pages that no longer apply', () => {
+  const route = (reply: (url: URL) => unknown): FakeRoutes =>
+    shellRoutes((request: Request) => jsonResponse(200, reply(new URL(request.url))))
+
+  it('says how many archived pages were left out, and shows them when asked', async () => {
+    const routes = route((url) => ({
+      ...searchResultsFixture(url.searchParams.get('q') ?? '', [hit('Regional failover')]),
+      archivedHidden: 3,
+    }))
+    const { router } = renderApp('/w/engineering/search?q=failover', routes)
+
+    expect(await screen.findByText(/3 archived pages not shown\./)).toBeInTheDocument()
+    await expectNoAccessibilityViolations(document.body)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show them' }))
+
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ q: 'failover archived:include' })
+    })
+  })
+
+  it('says nothing when none were left out, and shows the choice as a filter once made', async () => {
+    renderApp(
+      '/w/engineering/search?q=failover%20archived%3Ainclude',
+      route((url) =>
+        searchResultsFixture(url.searchParams.get('q') ?? '', [hit('Regional failover')]),
+      ),
+    )
+
+    const filters = await screen.findByRole('list', { name: 'Filters' })
+    expect(within(filters).getByText('Archived: include')).toBeInTheDocument()
+    expect(screen.queryByText(/archived pages? not shown/)).not.toBeInTheDocument()
+  })
+
+  it('offers them even when nothing else matched', async () => {
+    renderApp(
+      '/w/engineering/search?q=single%20region',
+      route((url) => ({
+        ...searchResultsFixture(url.searchParams.get('q') ?? '', []),
+        archivedHidden: 1,
+      })),
+    )
+
+    expect(await screen.findByText(/1 archived page not shown\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show it' })).toBeInTheDocument()
+  })
+
+  it('marks a result that no longer applies, with the page to read instead', async () => {
+    renderApp(
+      '/w/engineering/search?q=takeover',
+      route((url) =>
+        searchResultsFixture(url.searchParams.get('q') ?? '', [
+          hit('Takeovers are entered on the form', {
+            deprecated: {
+              supersededOn: '2026-12-02',
+              replacement: { title: 'Takeovers come in through the move', href: '/w/e/d/x' },
+            },
+          }),
+        ]),
+      ),
+    )
+
+    const link = await screen.findByRole('link', { name: /Takeovers are entered on the form/ })
+    expect(within(link).getByText('Deprecated')).toBeInTheDocument()
+    expect(link).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'No longer applies. Superseded on Wed 2 Dec 2026 by “Takeovers come in through the move”.',
+      ),
+    )
+    await expectNoAccessibilityViolations(document.body)
+  })
+
+  it('counts kind and audience without anybody having declared them, and refines by either', async () => {
+    const builtIn = [
+      { name: 'audience', label: 'Audience', facet: true },
+      { name: 'type', label: 'Kind', facet: true },
+    ]
+    const counted = {
+      properties: [
+        { name: 'audience', label: 'Audience', values: [facetValueFixture('internal', 14)] },
+        { name: 'type', label: 'Kind', values: [facetValueFixture('decision', 5)] },
+      ],
+    }
+    const asked: URL[] = []
+    const { router } = renderApp('/w/engineering/search?q=failover', {
+      ...route((url) => {
+        asked.push(url)
+        return searchResultsFixture(
+          url.searchParams.get('q') ?? '',
+          [hit('Regional failover')],
+          counted,
+        )
+      }),
+      'GET /api/search/properties': () => jsonResponse(200, { properties: builtIn }),
+    })
+
+    const refine = await screen.findByRole('region', { name: 'Refine' })
+    expect(asked[0]?.searchParams.get('facets')).toBe('tag,status,collection,audience,type')
+    expect(within(refine).getByText('Audience')).toBeInTheDocument()
+    expect(within(refine).getByText('Kind')).toBeInTheDocument()
+
+    await userEvent.click(within(refine).getByRole('button', { name: 'decision, 5 results' }))
+
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ q: 'failover type:decision' })
+    })
+  })
+})

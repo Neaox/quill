@@ -20,6 +20,7 @@ import { repeatDirective } from './repeat.ts'
 import { smallDirective } from './small.ts'
 import { tableDirective } from './table.ts'
 import { whenDirective } from './when.ts'
+import { documentsDirective } from '../documents/documents.ts'
 import { childrenDirective } from '../navigation/children.ts'
 import { tocDirective } from '../navigation/toc.ts'
 
@@ -44,6 +45,7 @@ export const KNOWN_DIRECTIVES: readonly DirectiveValidator[] = [
   accordionDirective,
   tocDirective,
   childrenDirective,
+  documentsDirective,
   linkDirective,
 ]
 

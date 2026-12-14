@@ -12,6 +12,7 @@ import {
   childPagesSlotKey,
   parseChildPagesSlotKey,
 } from './children.ts'
+import { DOCUMENT_LIST_SLOT_KEY } from '../documents/slot-key.ts'
 import type { TableOfContents, TocEntry } from './toc.ts'
 import { TOC_STYLES } from './toc.ts'
 
@@ -329,10 +330,17 @@ export const NAVIGATION_SANITIZE_GRANT: {
   tagNames: ['nav'],
   classes: {
     nav: ['toc'],
-    p: ['toc-title', 'toc-empty', 'child-pages-title', 'child-pages-fallback'],
+    p: [
+      'toc-title',
+      'toc-empty',
+      'child-pages-title',
+      'child-pages-fallback',
+      'document-list-title',
+      'document-list-fallback',
+    ],
     list: ['toc-list'],
     details: ['toc-fold'],
-    section: ['child-pages'],
+    section: ['child-pages', 'document-list'],
   },
   attributes: {
     nav: [
@@ -342,8 +350,8 @@ export const NAVIGATION_SANITIZE_GRANT: {
       ['ariaLabelledBy', /^toc\.\d{1,4}$/],
     ],
     section: [
-      ['data-live-key', CHILD_PAGES_SLOT_KEY],
-      ['ariaLabelledBy', /^children\.\d{1,4}$/],
+      ['data-live-key', CHILD_PAGES_SLOT_KEY, DOCUMENT_LIST_SLOT_KEY],
+      ['ariaLabelledBy', /^children\.\d{1,4}$/, /^documents\.\d{1,4}$/],
     ],
   },
 }

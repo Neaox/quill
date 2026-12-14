@@ -44,6 +44,12 @@ export const FILTERS: readonly FilterDescription[] = [
   { key: 'owner', label: 'Owner', hint: 'A named owner of the document', suggests: false },
   { key: 'prop', label: 'Property', hint: 'A custom property: key=value', suggests: false },
   { key: 'title', label: 'Title', hint: 'Words in the title only', suggests: false },
+  {
+    key: 'archived',
+    label: 'Archived',
+    hint: 'Include pages that have been archived',
+    suggests: false,
+  },
 ]
 
 function describe(key: FieldFilterKey): FilterDescription {

@@ -197,6 +197,8 @@ export { findDirective, KNOWN_DIRECTIVES, validateDirectives } from './directive
 export type { StrippedDocument } from './directives/strip-authoring-blocks.ts'
 export { stripAuthoringBlocks } from './directives/strip-authoring-blocks.ts'
 export { stripPresenterNotes } from './directives/strip-presenter-notes.ts'
+export type { ReaderMarkdownInput } from './reader-markdown/reader-markdown.ts'
+export { readerMarkdown } from './reader-markdown/reader-markdown.ts'
 export type { TemplateAnswers } from './directives/condition.ts'
 export { conditionIdentifiers, evaluateCondition } from './directives/condition.ts'
 export { substituteAnswers } from './directives/substitute.ts'
@@ -304,3 +306,4 @@ export { mergeMarkdown } from './merge/merge-markdown.ts'
 
 // Navigation blocks: a table of contents, and the pages under this one (ADR-058)
 export * from './navigation/index.ts'
+export * from './documents/index.ts'

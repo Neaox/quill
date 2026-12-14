@@ -224,6 +224,7 @@ export {
   isLifecycleState,
   lifecycleLabel,
   reviewFreshness,
+  weekdayDate,
 } from './document-lifecycle.ts'
 export { MAX_URL_LENGTH, normaliseUrl } from './link-preview/normalise-url.ts'
 export {

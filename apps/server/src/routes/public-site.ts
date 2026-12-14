@@ -7,18 +7,25 @@ import {
   publishedAt,
   readPublicFacts,
   readSourceRemoval,
+  readPublished,
   renderDocument,
   surfaceLinkRewriter,
   surfaceReplacement,
 } from '@quill/application'
 import type { DocumentRow, PublicSite } from '@quill/application'
-import { rewriteLinks } from '@quill/markdown'
+import {
+  documentListQueries,
+  parseDocumentListViewer,
+  readerMarkdown,
+  rewriteLinks,
+} from '@quill/markdown'
 import { PUBLIC_PRINCIPAL, tagQuery } from '@quill/domain'
 import type { CollectionId, DocumentId, WorkspaceId } from '@quill/domain'
 import { visibilityFilter } from '@quill/search'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 
 import { fillChildPages } from '../child-pages/fill.ts'
+import { fillDocumentLists } from '../document-lists/fill.ts'
 import {
   fillLinksForPublic,
   internalLinks,
@@ -32,7 +39,6 @@ import { GITHUB_SERVICE } from '../infrastructure/link-preview/connectors/github
 import { linkPreviewUserAgent } from '../infrastructure/link-preview/user-agent.ts'
 import { DEFAULT_RATE_LIMITS } from '../infrastructure/link-preview/rate-limits.ts'
 import type { CachedPage } from '../public-site/cache.ts'
-import { html as markup } from '../public-site/html.ts'
 import {
   articleStructuredData,
   firstParagraph,
@@ -52,7 +58,7 @@ import { cachedHeaderMenu, cachedPublicSiteLoader } from '../public-site/menu.ts
 import { createSchemeScript } from '../public-site/scheme-script.ts'
 import { ASSET_MAX_AGE_SECONDS } from '../public-site/stylesheet.ts'
 import { renderByline } from '../public-site/templates/byline.ts'
-import { renderLifecycleNotice } from '../public-site/templates/lifecycle-notice.ts'
+import { renderSupersededBanner } from '../public-site/templates/superseded-banner.ts'
 import { navigationSection } from '../public-site/templates/navigation.ts'
 import { renderPage } from '../public-site/templates/page.ts'
 import { pageLayoutAttributes } from '../theme/page-attributes.ts'
@@ -128,6 +134,9 @@ const SitemapPageParams = Type.Object({
  * the organisation's name saying whatever they typed.
  */
 const NOT_A_PUBLISHED_DOCUMENT = 'noindex,follow'
+
+/** What turns a page's address into the address of its Markdown. */
+export const MARKDOWN_SUFFIX = '.md'
 
 /** The cache key for a site's home, which has no path of its own. */
 const HOME_PATH = ''
@@ -342,6 +351,37 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
       : pages
   }
 
+  /**
+   * The `.md` twin of a page: its published Markdown for reading, copying and
+   * pasting into another tool (`readerMarkdown`). It answers for exactly the
+   * pages the site lists, so a draft, an unpublished page and one a deny
+   * carved out of the site never have one, and its miss is the site's own
+   * not-found page, as the page's is. It carries `X-Robots-Tag: noindex`, so
+   * it never competes with the page in a search index, and is in no sitemap.
+   * The validator and the cache lifetime are the page's own.
+   */
+  const markdownTwin = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    site: PublicSite,
+    document: DocumentRow,
+    path: string,
+  ) => {
+    const key = `${path}\u0000md`
+    let twin = deps.publicSiteCache.page(site.siteSlug, key)
+    if (twin === null) {
+      const published = await readPublished(deps, { documentId: document.id })
+      /* v8 ignore next -- the site only holds documents with a head revision. */
+      if (published.kind !== 'found') return notFoundPage(request, reply, site)
+      twin = finished(readerMarkdown({ markdown: published.markdown, title: document.title }))
+      deps.publicSiteCache.rememberPage(site.siteSlug, key, twin)
+    }
+    reply.header('x-robots-tag', 'noindex')
+    const sent = sendPage(request, reply, twin)
+    // `sendPage` types a page; the same headers carry the Markdown.
+    return sent.type('text/markdown; charset=utf-8')
+  }
+
   /** A document page, rendered from the cache (ADR-031). */
   const documentPage = async (
     request: FastifyRequest,
@@ -382,13 +422,27 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
       /* v8 ignore next -- every document in the collection is in the path table. */
       hrefOf: (child) => publicPageHref(site.siteSlug, site.pathById.get(child.id) ?? ''),
     })
+    // The document lists (ADR-058) depend on the reader's address (`?state=`,
+    // `?after=`), so a page holding one is answered per request and never
+    // cached. They list the site's own collection to the public and nobody
+    // else, at the site's own addresses.
+    const hasLists = documentListQueries(filled).length > 0
+    const listed = await fillDocumentLists(deps, {
+      html: filled,
+      viewer: parseDocumentListViewer(new URL(request.url, 'http://site.invalid').searchParams),
+      workspaceId: site.collection.workspaceId,
+      collectionId: site.collection.id as CollectionId,
+      filter: visibilityFilter([site.collection.workspaceId], [PUBLIC_PRINCIPAL]),
+      pathById: site.pathById,
+      hrefOfPath: (listedPath) => publicPageHref(site.siteSlug, listedPath),
+    })
     // Links to other documents (`/d/<id>`, ADR-035) go to their address on
     // this site when they are on it, and are reduced to their words when
     // they are not: a stranger is never handed the id, workspace or title of
     // a page the site does not show (ADR-046), nor a link into the app. The
     // previews drawn above are links like any other, so they are readdressed too.
     const bodyHtml = rewriteLinks(
-      filled,
+      listed,
       surfaceLinkRewriter(
         site.pages.values(),
         /* v8 ignore next -- every page of the site is in the path table. */
@@ -403,25 +457,26 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
     const searchHref = `${publicSiteHref(site.siteSlug)}/search`
     // A deprecated page names its replacement only when this site shows it,
     // by the rule a link in its body follows (ADR-046).
-    const notice =
+    const banner =
       facts?.lifecycle?.state === 'deprecated'
-        ? renderLifecycleNotice(
-            surfaceReplacement(
+        ? renderSupersededBanner({
+            supersededOn: facts.lifecycle.supersededOn,
+            replacement: surfaceReplacement(
               facts.lifecycle.supersededBy,
               site.pages.values(),
               /* v8 ignore next -- every page of the site is in the path table. */
               (page) => publicPageHref(site.siteSlug, site.pathById.get(page.id) ?? ''),
             ),
-          )
-        : markup``
+          })
+        : undefined
     /* v8 ignore next -- the page was just rendered from its published source, which has facts. */
     const byline =
       facts === null
         ? undefined
-        : markup`${renderByline({
+        : renderByline({
             facts,
             tagHref: (tag) => `${searchHref}?q=${encodeURIComponent(tagQuery(tag))}`,
-          })}${notice}`
+          })
 
     const stamps = await publishedAt(deps, [document])
     /* v8 ignore next -- `publishedAt` answers for every document it is given. */
@@ -443,6 +498,8 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
           bodyHtml,
           rules: site.organisation.layout.default.rules,
           byline,
+          banner,
+          markdownHref: `${publicPageHref(site.siteSlug, path)}${MARKDOWN_SUFFIX}`,
         }),
         updatedAt,
         structuredData: articleStructuredData({
@@ -455,7 +512,7 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
         query: null,
       }),
     )
-    deps.publicSiteCache.rememberPage(site.siteSlug, path, page)
+    if (!hasLists) deps.publicSiteCache.rememberPage(site.siteSlug, path, page)
     return sendPage(request, reply, page)
   }
 
@@ -716,6 +773,11 @@ export function publicSiteRoutes(deps: AppDependencies): FastifyPluginAsync {
         const path = request.params['*'].replace(/\/+$/u, '')
         const document = site.pages.get(path)
         if (document !== undefined) return documentPage(request, reply, site, document, path)
+        if (path.endsWith(MARKDOWN_SUFFIX)) {
+          const twinPath = path.slice(0, -MARKDOWN_SUFFIX.length)
+          const twin = site.pages.get(twinPath)
+          if (twin !== undefined) return markdownTwin(request, reply, site, twin, twinPath)
+        }
         const removed = site.removed.get(path)
         if (removed !== undefined) return removedPage(request, reply, site, removed)
 

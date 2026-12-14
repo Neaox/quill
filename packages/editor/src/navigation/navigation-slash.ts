@@ -36,5 +36,26 @@ export const navigationItems: SlashContribution = {
       },
       insertNavigationBlock('children'),
     ),
+    commandItem(
+      {
+        id: 'document-list',
+        label: 'Document list',
+        description: 'A table of other pages, read from their front matter',
+        group: 'Navigation',
+        keywords: [
+          'documents',
+          'decisions',
+          'report',
+          'recent',
+          'table',
+          'index',
+          'properties',
+          'log',
+        ],
+        aliases: ['documents', 'decisions'],
+        icon: ChildPagesIcon,
+      },
+      insertNavigationBlock('documents'),
+    ),
   ],
 }

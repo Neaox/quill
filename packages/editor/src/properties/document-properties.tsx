@@ -528,6 +528,10 @@ export function DocumentProperties({
             .join(', ')
   const replacedBy =
     facts.lifecycle?.state === 'deprecated' ? facts.lifecycle.supersededBy : undefined
+  const supersededDay =
+    facts.lifecycle?.state === 'deprecated' ? facts.lifecycle.supersededOn : undefined
+  const supersededOn =
+    supersededDay === undefined ? undefined : new Date(`${supersededDay}T00:00:00Z`)
   const reviewInWords = [
     lastReviewed === undefined ? undefined : `Reviewed ${absoluteDate(lastReviewed)}`,
     due === undefined
@@ -609,6 +613,7 @@ export function DocumentProperties({
       <>
         {editor}
         {replacementControl()}
+        {supersededOnControl()}
       </>
     )
   }
@@ -646,6 +651,38 @@ export function DocumentProperties({
         {...editorProps('line:replacement')}
         onWrite={(id) => {
           write('supersededBy', id)
+        }}
+      />
+    )
+  }
+
+  /**
+   * A deprecated page's day, beside its replacement: the day the banner says
+   * it was superseded, or the way to give one. Only a deprecated page has it.
+   */
+  function supersededOnControl(): ReactNode {
+    const words =
+      supersededOn === undefined ? undefined : `superseded ${absoluteDate(supersededOn)}`
+    return (
+      <DateEditor
+        label="Superseded on"
+        value={supersededDay ?? ''}
+        now={now}
+        trigger={
+          <ValueButton
+            id={triggerId('line', 'supersededOn')}
+            aria-label={`Superseded on: ${supersededOn === undefined ? 'Not set' : absoluteDate(supersededOn)}`}
+          >
+            {words === undefined ? (
+              <span className="text-muted italic">Add date superseded</span>
+            ) : (
+              words
+            )}
+          </ValueButton>
+        }
+        {...editorProps('line:supersededOn')}
+        onWrite={(value) => {
+          write('supersededOn', value)
         }}
       />
     )

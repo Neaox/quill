@@ -1,0 +1,1 @@
+Added: A figure can carry a title, a zoom toolbar and a text description. Write `::::figure[Title]` with a nested `:::description`, and the drawing zooms and pans in its frame, opens full size, and the description sits beside it with a Copy button.

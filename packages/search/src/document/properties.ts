@@ -24,7 +24,13 @@ export const MAX_PROPERTY_KEYS = 30
 /** What the index stores for one document: a key and the folded values it holds. */
 export type IndexedProperties = Readonly<Record<string, readonly string[]>>
 
-const CORE_FIELDS: ReadonlySet<string> = new Set(Object.keys(CoreFrontMatterSchema.properties))
+/**
+ * `type` is a core field with no filter of its own, and `::documents{type=…}`
+ * lists by it (ADR-058), so it is indexed as a property too.
+ */
+const CORE_FIELDS: ReadonlySet<string> = new Set(
+  Object.keys(CoreFrontMatterSchema.properties).filter((field) => field !== 'type'),
+)
 
 /**
  * The properties of a document from its whole front matter.

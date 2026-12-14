@@ -12,6 +12,26 @@ import { extractText } from './text.ts'
 const render = (markdown: string, options?: Parameters<typeof renderHtml>[1]): string =>
   renderHtml(parseMarkdown(markdown), options)
 
+describe('a list of documents', () => {
+  it('is a slot with its key and its fallback, named by its title', () => {
+    const html = render('::documents[Decisions]{type=decision filters}\n')
+    expect(html).toContain('data-live-block="documents"')
+    expect(html).toContain(
+      'data-live-key="documents?columns=title,updated&#x26;sort=-updated&#x26;limit=12&#x26;type=decision&#x26;filters"',
+    )
+    expect(html).toContain(
+      '<p class="document-list-title" id="user-content-documents.1">Decisions</p>',
+    )
+    expect(html).toContain('The matching documents are listed here.')
+  })
+
+  it('numbers the lists on a page', () => {
+    const html = render('::documents[One]\n\n::documents[Two]\n')
+    expect(html).toContain('id="user-content-documents.1"')
+    expect(html).toContain('id="user-content-documents.2"')
+  })
+})
+
 describe('createSlugger', () => {
   it('produces readable identifiers', () => {
     const slug = createSlugger()
@@ -111,6 +131,67 @@ describe('renderHtml', () => {
 
     expect(html).toContain('<figure><img src="landscape.svg" alt="A landscape">')
     expect(html).toContain('<figcaption>System landscape</figcaption>')
+  })
+
+  describe('a figure with a title and a description', () => {
+    const source = [
+      '::::figure[How a booking travels]',
+      '```mermaid',
+      'flowchart LR',
+      '```',
+      '',
+      ':::description',
+      '1. Your app sends a booking to the API.',
+      '2. The API keeps one calendar.',
+      ':::',
+      '',
+      'One calendar in the middle.',
+      '::::',
+      '',
+    ].join('\n')
+
+    it('puts the title above the drawing and names the figure by it', () => {
+      const html = render(source)
+
+      expect(html).toContain('<figure class="diagram-figure"')
+      expect(html).toContain('aria-labelledby="user-content-figure.1.title"')
+      expect(html).toContain('<p class="figure-title" id="user-content-figure.1.title">')
+      expect(html).toContain('How a booking travels</p>')
+      expect(html.indexOf('figure-title')).toBeLessThan(html.indexOf('data-diagram'))
+    })
+
+    it('keeps the description as real text the figure points to, and out of the caption', () => {
+      const html = render(source)
+
+      expect(html).toContain('aria-describedby="user-content-figure.1.description"')
+      expect(html).toContain(
+        '<div class="figure-description-body" id="user-content-figure.1.description">',
+      )
+      expect(html).toContain(
+        '<aside class="figure-description" aria-labelledby="user-content-figure.1.label">',
+      )
+      expect(html).toContain('Text description</p>')
+      expect(html).toContain('<li>Your app sends a booking to the API.</li>')
+      expect(html).toContain('<figcaption><p>One calendar in the middle.</p></figcaption>')
+      expect(html).not.toMatch(/<figcaption>(?:(?!<\/figcaption>)[^])*Your app sends/u)
+    })
+
+    it('numbers each figure, and wraps only a described one', () => {
+      const html = render(
+        `${source}\n::::figure[Second]\n\`\`\`mermaid\nflowchart LR\n\`\`\`\n::::\n`,
+      )
+
+      expect(html).toContain('user-content-figure.2.title')
+      expect(html).not.toContain('user-content-figure.2.description')
+      expect(html.match(/figure-described/gu)).toHaveLength(1)
+    })
+
+    it('leaves a plain figure exactly as it was', () => {
+      const html = render(':::figure\n```mermaid\nflowchart LR\n```\n\nCaption.\n:::\n')
+
+      expect(html).toContain('<figure>\n<div class="diagram"')
+      expect(html).not.toContain('figure-title')
+    })
   })
 
   it('renders an image with no caption inline', () => {

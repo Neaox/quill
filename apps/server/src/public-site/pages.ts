@@ -3,6 +3,7 @@ import { publicPageHref } from '@quill/application'
 import type { Snippet } from '@quill/search'
 
 import { html, raw, toDocument, type Html } from './html.ts'
+import { renderCopyMarkdown } from './templates/copy-markdown.ts'
 import { PUBLISHED_DATE } from './templates/footer.ts'
 
 /**
@@ -38,21 +39,32 @@ export function renderDocumentMain(view: {
   readonly rules: string
   /** The facts under the title (`templates/byline.ts`); empty when it states none. */
   readonly byline?: Html | undefined
+  /** The superseded banner (`templates/superseded-banner.ts`), above the title; absent for a page that still applies. */
+  readonly banner?: Html | undefined
+  /** The page's `.md` twin; the button that copies it is drawn when there is one. */
+  readonly markdownHref?: string | undefined
 }): Html {
   const body = unwrapArticle(view.bodyHtml)
   const byline = view.byline ?? raw('')
   const eyebrow = hasAuthoredEyebrow(body)
     ? ''
     : html`<p class="site-eyebrow">${view.collectionName}</p>`
-  return html`<article class="layout-grid prose" data-rules="${view.rules}">
-    ${eyebrow}
-    ${
-      hasTopHeading(body)
-        ? raw(afterTitle(body, byline.value))
-        : html`<h1>${view.title}</h1>
-            ${byline} ${raw(body)}`
-    }
-  </article>`
+  const banner =
+    view.banner === undefined
+      ? html``
+      : html`<div class="layout-grid superseded-banner-region">${view.banner}</div>`
+  const actions =
+    view.markdownHref === undefined ? '' : renderCopyMarkdown({ href: view.markdownHref })
+  return html`${banner}
+    <article class="layout-grid prose" data-rules="${view.rules}">
+      ${actions} ${eyebrow}
+      ${
+        hasTopHeading(body)
+          ? raw(afterTitle(body, byline.value))
+          : html`<h1>${view.title}</h1>
+              ${byline} ${raw(body)}`
+      }
+    </article>`
 }
 
 /**

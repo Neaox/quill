@@ -1,5 +1,6 @@
 import { captionOf, openZoomable } from './lightbox.ts'
 import type { Opened } from './lightbox.ts'
+import { make } from '../element.ts'
 
 /**
  * Pictures that open in the lightbox.
@@ -32,8 +33,7 @@ function open(image: HTMLImageElement): Opened {
   const source = image.currentSrc === '' ? image.getAttribute('src') : image.currentSrc
   if (source !== null) picture.src = source
   picture.alt = image.alt
-  const frame = doc.createElement('div')
-  frame.className = 'lightbox-picture'
+  const frame = make(doc, 'div', 'lightbox-picture')
   frame.append(picture)
   const caption = captionOf(image.closest('figure') ?? image)
   return openZoomable(doc, {

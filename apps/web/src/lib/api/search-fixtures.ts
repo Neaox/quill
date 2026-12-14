@@ -27,6 +27,7 @@ export function searchHitFixture(title: string, overrides: Partial<SearchHit> = 
     contributors: [],
     contributorCount: 0,
     alsoCalled: null,
+    deprecated: null,
     ...overrides,
   }
 }

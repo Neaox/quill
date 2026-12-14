@@ -17,7 +17,7 @@ const SCHEMES = ['light', 'dark'] as const
 
 beforeAll(() => {
   const sheet = document.createElement('style')
-  sheet.textContent = readFileSync(styleSheetPath('prose.css'), 'utf8')
+  sheet.textContent = readFileSync(styleSheetPath('tables.css'), 'utf8')
   document.head.append(sheet)
 })
 

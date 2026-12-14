@@ -1,9 +1,14 @@
 import { tv } from '@quill/ui'
 
-import type { OutlineEntry, SharedDocument, SharedNode } from '../../lib/api/index.ts'
+import {
+  useApiClient,
+  type OutlineEntry,
+  type SharedDocument,
+  type SharedNode,
+} from '../../lib/api/index.ts'
 import { useFollowLink } from '../../lib/routing/use-follow-link.ts'
-import { DocumentBody } from '../documents/document-body.tsx'
-import { PublicFactsByline } from '../documents/properties/facts-byline.tsx'
+import { DocumentBody, LazyCopyMarkdownButton } from '../documents/document-body.tsx'
+import { PublicFactsBanner, PublicFactsByline } from '../documents/properties/facts-byline.tsx'
 import { TableOfContents } from '../documents/table-of-contents.tsx'
 import { SharedNavigation } from './shared-navigation.tsx'
 
@@ -47,6 +52,8 @@ export interface SharedDocumentViewProps {
   readonly navigation: readonly SharedNode[]
   /** What the document states about itself that an outsider may see (ADR-059). */
   readonly facts?: SharedDocument['facts'] | undefined
+  /** The page's own reference inside a subtree link; omitted for the link's target. */
+  readonly documentRef?: string | undefined
 }
 
 export function SharedDocumentView({
@@ -58,7 +65,14 @@ export function SharedDocumentView({
   target,
   navigation,
   facts,
+  documentRef,
 }: SharedDocumentViewProps) {
+  const copyMarkdown = (
+    <LazyCopyMarkdownButton
+      source={{ kind: 'share', token, reference: documentRef }}
+      client={useApiClient()}
+    />
+  )
   // A document written from a template or by hand opens with its own title as
   // an `h1` in the body. Adding the page's title above it would show it twice
   // and give the page two first-level headings — the reading view's rule,
@@ -71,6 +85,7 @@ export function SharedDocumentView({
   return (
     <div className={styles.layout()}>
       <main className={styles.main()}>
+        <PublicFactsBanner facts={facts} className="mb-6" />
         {bodyHasTitle ? undefined : (
           <>
             <h1 className={styles.title()}>{title}</h1>
@@ -82,6 +97,7 @@ export function SharedDocumentView({
           html={html}
           label={title}
           afterTitle={bodyHasTitle ? <PublicFactsByline facts={facts} /> : undefined}
+          pageActions={copyMarkdown}
           onFollowLink={followLink}
         />
       </main>

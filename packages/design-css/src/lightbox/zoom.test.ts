@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  bound,
   clampScale,
   FIT,
   gestureHint,
@@ -9,6 +10,7 @@ import {
   MAX_SCALE,
   MIN_SCALE,
   pan,
+  percentOf,
   zoomAt,
 } from './lightbox.ts'
 
@@ -91,5 +93,33 @@ describe('a wide drawing', () => {
   it('falls back to its width and height, and is not wide when it says neither', () => {
     expect(isWide(svg('width="800" height="300"'))).toBe(true)
     expect(isWide(svg(''))).toBe(false)
+  })
+})
+
+describe('keeping a zoomed drawing in its frame', () => {
+  const frame = { width: 400, height: 200 }
+
+  it('fits again at scale 1, whatever the panning was', () => {
+    expect(bound({ scale: 1, x: -30, y: 12 }, frame)).toEqual(FIT)
+  })
+
+  it('stops the drawing at each edge of the frame', () => {
+    // At 2x the drawing is 800 by 400, so it can move 400 left and 200 up, and no further.
+    expect(bound({ scale: 2, x: 50, y: 30 }, frame)).toEqual({ scale: 2, x: 0, y: 0 })
+    expect(bound({ scale: 2, x: -900, y: -900 }, frame)).toEqual({ scale: 2, x: -400, y: -200 })
+  })
+
+  it('returns the same view when it is already inside', () => {
+    const inside = { scale: 2, x: -100, y: -50 }
+    expect(bound(inside, frame)).toBe(inside)
+  })
+})
+
+describe('the readout', () => {
+  it('is whole percent', () => {
+    expect(percentOf(1)).toBe('100%')
+    expect(percentOf(1.25)).toBe('125%')
+    expect(percentOf(1.5625)).toBe('156%')
+    expect(percentOf(8)).toBe('800%')
   })
 })

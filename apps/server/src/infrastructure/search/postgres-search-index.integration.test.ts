@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createFakeClock, createFakeIdGenerator } from '@quill/application/test-support'
 import type { UnitOfWork } from '@quill/application'
 import type {
+  DocumentListRequest,
   IndexableDocument,
   SearchIndex,
   SharedVisibility,
@@ -494,7 +495,7 @@ function toIndexable(
   collectionId: CollectionId,
 ): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: seedDocument.id,
     revision: REVISION,
     workspaceId,
@@ -894,6 +895,41 @@ describe('the PostgreSQL search index', () => {
 
     await fixture.index.remove(deprecated)
     await fixture.index.remove(current)
+  })
+
+  it('leaves the status off a hit whose status this release does not know', async () => {
+    const stranger = toDocumentId('00000000-0000-4000-8000-0000000009f1')
+    await fixture.uow.repos.documents.create({
+      id: stranger,
+      shortId: stranger.slice(-10) as ShortId,
+      workspaceId: fixture.engineering,
+      collectionId: fixture.guides,
+      parentId: null,
+      slug: 'quixotic-f1',
+      path: 'guides/09f1.md',
+      title: 'Quixotic handbook',
+      status: 'published',
+      templateId: null,
+      templateVersion: null,
+      now: NOW,
+    })
+    const entry = toIndexable(
+      {
+        id: stranger,
+        workspaceId: fixture.engineering,
+        collectionId: fixture.guides,
+        title: 'Quixotic handbook',
+        body: 'Written by a later release.',
+      },
+      fixture.engineering,
+      fixture.guides,
+    )
+    await fixture.index.index({ ...entry, status: 'archived-later' as DocumentStatus })
+
+    const found = await search('quixotic', asMember(fixture.engineering))
+    expect(found.hits.map((hit) => hit.status)).toEqual([undefined])
+
+    await fixture.index.remove(stranger)
   })
 
   it('removes an entry, and removing one that is not there is not an error', async () => {
@@ -1355,6 +1391,16 @@ describe('the PostgreSQL search index: properties', () => {
   })
 })
 
+describe('the PostgreSQL search index: a clause only the search service reads', () => {
+  it('leaves a search as wide as it was when it carries archived:include', async () => {
+    const filter = asMember(fixture.catalogue)
+    const plain = await search('invoice', filter)
+    const widened = await search('invoice archived:include', filter)
+    expect(titles(widened)).toEqual(titles(plain))
+    expect(titles(plain).length).toBeGreaterThan(0)
+  })
+})
+
 describe('the PostgreSQL search index: suggesting a property’s values', () => {
   const suggestProperty = (property: string, prefix: string, filter: VisibilityFilter) =>
     fixture.index.suggest({ field: 'property', property, prefix, limit: 10 }, filter)
@@ -1686,6 +1732,19 @@ describe('the PostgreSQL search index: one visibility resolution per request', (
     expect(resolve).toHaveBeenCalledTimes(1)
   })
 
+  it('shares one walk when the callers name no workspace to put first', async () => {
+    const { counted, resolve } = countedIndex()
+    const filter = asMember(fixture.catalogue)
+    const visibility = shareVisibility(filter)
+
+    await Promise.all([
+      counted.search(query('tag:area'), filter, DEFAULT_RANKING_PROFILE, { limit: 10, visibility }),
+      counted.facets(query('tag:area'), filter, { facets: ['tag'], limit: 8, visibility }),
+    ])
+
+    expect(resolve).toHaveBeenCalledTimes(1)
+  })
+
   it('still walks once per call when nothing is shared', async () => {
     const { counted, resolve } = countedIndex()
     const filter = asMember(fixture.catalogue)
@@ -1789,5 +1848,165 @@ describe('the PostgreSQL search index: one visibility resolution per request', (
 
     expect(outcomes.map(({ status }) => status)).toEqual(['rejected', 'rejected'])
     expect(resolve).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the PostgreSQL search index: document lists (ADR-058)', () => {
+  const asked = (overrides: Partial<DocumentListRequest> = {}): DocumentListRequest => ({
+    workspaceId: fixture.catalogue,
+    textProperties: [],
+    where: {},
+    sort: { key: 'title', descending: false },
+    columns: ['severity'],
+    facets: ['severity'],
+    limit: 3,
+    ...overrides,
+  })
+  const list = (overrides: Partial<DocumentListRequest> = {}, user: UserId = MEMBER) =>
+    fixture.index.list(asked(overrides), asUser(user, fixture.catalogue))
+
+  it('orders by a column and pages both ways without skipping or repeating a row', async () => {
+    const everything = await list({ limit: 50 })
+    const names = everything.rows.map((row) => row.title)
+    expect(names).toEqual(names.toSorted((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)))
+    const one = await list()
+    const two = await list(one.next === undefined ? {} : { after: one.next })
+    expect(one.rows.map((row) => row.title)).toEqual(names.slice(0, 3))
+    expect(two.rows.map((row) => row.title)).toEqual(names.slice(3, 6))
+    expect(two.first).toBe(4)
+    const back = await list(two.previous === undefined ? {} : { before: two.previous })
+    expect(back.rows.map((row) => row.title)).toEqual(names.slice(0, 3))
+    expect(back.previous).toBeUndefined()
+    expect(everything.matched).toBe(everything.rows.length)
+  })
+
+  it('sorts the other way and by the front matter', async () => {
+    const newest = await list({ sort: { key: 'title', descending: true }, limit: 50 })
+    const oldest = await list({ limit: 50 })
+    expect(newest.rows.map((row) => row.title)).toEqual(
+      oldest.rows.map((row) => row.title).toReversed(),
+    )
+    const bySeverity = await list({ sort: { key: 'severity', descending: false }, limit: 50 })
+    expect(bySeverity.rows.length).toBeGreaterThan(0)
+  })
+
+  it('narrows by a value and counts a facet without its own filter', async () => {
+    const high = await list({ where: { severity: 'high' }, limit: 50 })
+    expect(high.rows.map((row) => row.title).toSorted()).toEqual([
+      'Invoice retries',
+      'Support escalation',
+    ])
+    expect(high.rows[0]?.properties).toEqual({ severity: ['high'] })
+    expect(high.matched).toBe(2)
+    expect(high.total).toBeGreaterThan(2)
+    const counted = Object.fromEntries(
+      high.facets['severity']?.map((c) => [c.value, c.count]) ?? [],
+    )
+    expect(counted).toEqual({ high: 2, low: 1 })
+  })
+
+  it('narrows by a word of the title and by a tag', async () => {
+    expect((await list({ text: 'INVOICE', limit: 50 })).rows).toHaveLength(2)
+    const tagged = await list({ tag: 'area/billing', limit: 50 })
+    expect(tagged.rows.map((row) => row.title).toSorted()).toEqual([
+      'Invoice archive',
+      'Invoice retries',
+    ])
+  })
+
+  it('never lists, counts or pages past a document the member is denied', async () => {
+    const memberList = await list({ limit: 50 })
+    const adminList = await list({ limit: 50 }, ADMIN)
+    expect(memberList.rows.map((row) => row.title)).not.toContain('Secret billing audit')
+    expect(adminList.rows.map((row) => row.title)).toContain('Secret billing audit')
+    expect(adminList.total).toBe(memberList.total + 1)
+    const high = await list({ where: { severity: 'high' } })
+    expect(high.matched).toBe(2)
+    expect(high.facets['severity']?.find((c) => c.value === 'high')?.count).toBe(2)
+  })
+
+  it('orders by when a page was last changed, and still pages without skipping a row', async () => {
+    const everything = await list({ sort: { key: 'updated', descending: true }, limit: 50 })
+    const stamps = everything.rows.map((row) => row.updatedAt.getTime())
+    expect(stamps).toEqual(stamps.toSorted((a, b) => b - a))
+    const one = await list({ sort: { key: 'updated', descending: true }, limit: 4 })
+    const two = await list({
+      sort: { key: 'updated', descending: true },
+      limit: 4,
+      ...(one.next === undefined ? {} : { after: one.next }),
+    })
+    expect([...one.rows, ...two.rows].map((row) => row.documentId)).toEqual(
+      everything.rows.slice(0, 8).map((row) => row.documentId),
+    )
+  })
+
+  it('finds a word at the start of a listed property as well as in the title', async () => {
+    const byOwnProperty = await list({ text: 'hig', textProperties: ['severity'], limit: 50 })
+    expect(byOwnProperty.rows.map((row) => row.title).toSorted()).toEqual([
+      'Invoice retries',
+      'Support escalation',
+    ])
+    const byEither = await list({ text: 'eu', textProperties: ['severity', 'region'], limit: 50 })
+    expect(byEither.rows.map((row) => row.title)).toEqual(['Invoice retries'])
+    const titleOnly = await list({ text: 'hig', textProperties: [], limit: 50 })
+    expect(titleOnly.rows).toEqual([])
+  })
+
+  it('keeps a property at or after a value, and counts the facet without it', async () => {
+    const since = await list({ since: { key: 'severity', from: 'low' }, limit: 50 })
+    expect(since.rows.map((row) => row.title)).toEqual(['Invoice archive'])
+    expect(since.matched).toBe(1)
+    const counted = Object.fromEntries(
+      since.facets['severity']?.map((c) => [c.value, c.count]) ?? [],
+    )
+    expect(counted).toEqual({ high: 2, low: 1 })
+  })
+
+  it('lists one collection, or one type of page, and counts only what it holds', async () => {
+    const inBeta = await list({ collectionId: fixture.beta, limit: 50 })
+    expect(inBeta.rows.map((row) => row.title)).toContain('Support escalation')
+    expect(inBeta.rows.map((row) => row.title)).not.toContain('Invoice retries')
+    expect(inBeta.total).toBe(inBeta.rows.length)
+
+    await database.pool.query(
+      `UPDATE document_search SET properties = '{"type": ["guide"]}' WHERE title = 'Untagged page'`,
+    )
+    try {
+      const guides = await list({ type: 'guide', limit: 50 })
+      expect(guides.rows.map((row) => row.title)).toEqual(['Untagged page'])
+      expect(guides.total).toBe(1)
+    } finally {
+      await database.pool.query(
+        `UPDATE document_search SET properties = '{}' WHERE title = 'Untagged page'`,
+      )
+    }
+  })
+
+  it('counts the rows before a page that starts at a cursor, and none before the first', async () => {
+    const one = await list()
+    expect(one.first).toBe(1)
+    const two = await list(one.next === undefined ? {} : { after: one.next })
+    const three = await list(two.next === undefined ? {} : { after: two.next })
+    expect(three.first).toBe(7)
+    const back = await list(three.previous === undefined ? {} : { before: three.previous })
+    expect(back.first).toBe(4)
+    expect(back.previous).toBeDefined()
+    expect(back.next).toBeDefined()
+  })
+
+  it('answers no facets when none are asked for', async () => {
+    const page = await list({ facets: [] })
+    expect(page.facets).toEqual({})
+    expect(page.rows.length).toBeGreaterThan(0)
+  })
+
+  it('lists nothing for somebody who may read nothing in the workspace', async () => {
+    const page = await fixture.index.list(asked(), asUser(OUTSIDER, fixture.catalogue))
+    expect(page).toEqual({ rows: [], matched: 0, total: 0, first: 0, facets: { severity: [] } })
+  })
+
+  it('lists nothing in a workspace the filter does not name', async () => {
+    const page = await fixture.index.list(asked(), asUser(MEMBER, fixture.engineering))
+    expect(page).toEqual({ rows: [], matched: 0, total: 0, first: 0, facets: {} })
   })
 })

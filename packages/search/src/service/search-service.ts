@@ -3,6 +3,7 @@ import { ok } from '@quill/domain'
 
 import { parseQuery, type QueryLanguageOptions, type QueryParseError } from '../query/parse.ts'
 import { filter } from '../query/query.ts'
+import { archivedPolicy } from './archived.ts'
 import type { PhraseClause, SearchQuery, TermClause } from '../query/query.ts'
 import { DEFAULT_RANKING_PROFILE, type RankingProfile } from '../ranking/ranking-profile.ts'
 import { buildSnippet } from '../snippet/snippet.ts'
@@ -19,7 +20,15 @@ export interface SearchService {
   search(request: SearchRequest): Promise<Result<SearchServiceResults, QueryParseError>>
   /** What the query matches, counted by tag, status, collection and declared properties: see `SearchIndex.facets`. */
   facets(request: FacetsRequest): Promise<Result<FacetCounts, QueryParseError>>
+  /**
+   * How many archived pages the query matches that its results leave out, or 0
+   * when they are included, asked for, or cannot match (`archivedPolicy`).
+   */
+  archivedHidden(request: ArchivedHiddenRequest): Promise<Result<number, QueryParseError>>
 }
+
+/** What counting the archived pages a search left out needs: the search's own text, visibility and scope. */
+export type ArchivedHiddenRequest = Omit<FacetsRequest, 'facets' | 'limit' | 'propertyFacets'>
 
 /**
  * Composes the search core end to end — the factory-plus-strategy shape
@@ -46,37 +55,68 @@ export function createSearchService(
       const parsed = parseQuery(request.queryText, languageOf(request))
       if (!parsed.ok) return parsed
       return ok(
-        await index.facets(scoped(parsed.value, request.scope), request.filter, {
-          facets: request.facets,
-          ...(request.propertyFacets === undefined ? {} : { properties: request.propertyFacets }),
-          limit: request.limit,
-          ...(request.currentWorkspaceId === undefined
-            ? {}
-            : { currentWorkspaceId: request.currentWorkspaceId }),
-          ...(request.visibility === undefined ? {} : { visibility: request.visibility }),
-        }),
+        await index.facets(
+          scoped(archivedPolicy(parsed.value).query, request.scope),
+          request.filter,
+          {
+            facets: request.facets,
+            ...(request.propertyFacets === undefined ? {} : { properties: request.propertyFacets }),
+            limit: request.limit,
+            ...(request.currentWorkspaceId === undefined
+              ? {}
+              : { currentWorkspaceId: request.currentWorkspaceId }),
+            ...(request.visibility === undefined ? {} : { visibility: request.visibility }),
+          },
+        ),
       )
+    },
+
+    async archivedHidden(request) {
+      const parsed = parseQuery(request.queryText, languageOf(request))
+      if (!parsed.ok) return parsed
+      const { query, hidden } = archivedPolicy(parsed.value)
+      if (!hidden) return ok(0)
+      // The same query with the exclusion turned round: what it left out.
+      const asked = {
+        clauses: [
+          ...query.clauses.filter(
+            (clause) =>
+              !(
+                clause.kind === 'filter' &&
+                clause.key === 'status' &&
+                clause.negated &&
+                clause.value.toLowerCase() === 'archived'
+              ),
+          ),
+          filter('status', 'archived'),
+        ],
+      }
+      const counts = await index.facets(scoped(asked, request.scope), request.filter, {
+        facets: ['status'],
+        limit: 8,
+        ...(request.currentWorkspaceId === undefined
+          ? {}
+          : { currentWorkspaceId: request.currentWorkspaceId }),
+        ...(request.visibility === undefined ? {} : { visibility: request.visibility }),
+      })
+      return ok(counts.status?.find((entry) => entry.value === 'archived')?.count ?? 0)
     },
 
     async search(request) {
       const parsed = parseQuery(request.queryText, languageOf(request))
       if (!parsed.ok) return parsed
+      const { query } = archivedPolicy(parsed.value)
 
-      const hits = await index.search(
-        scoped(parsed.value, request.scope),
-        request.filter,
-        profile,
-        {
-          limit: request.limit ?? DEFAULT_LIMIT,
-          ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
-          ...(request.currentWorkspaceId === undefined
-            ? {}
-            : { currentWorkspaceId: request.currentWorkspaceId }),
-          ...(request.visibility === undefined ? {} : { visibility: request.visibility }),
-        },
-      )
+      const hits = await index.search(scoped(query, request.scope), request.filter, profile, {
+        limit: request.limit ?? DEFAULT_LIMIT,
+        ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
+        ...(request.currentWorkspaceId === undefined
+          ? {}
+          : { currentWorkspaceId: request.currentWorkspaceId }),
+        ...(request.visibility === undefined ? {} : { visibility: request.visibility }),
+      })
 
-      const terms = matchableTerms(parsed.value.clauses)
+      const terms = matchableTerms(query.clauses)
       const scored = hits.hits.map((hit) => toServiceHit(hit, terms))
       const { current, elsewhere } = groupByWorkspaceAffinity(scored, request.currentWorkspaceId)
 
@@ -124,6 +164,10 @@ function toServiceHit(hit: SearchHit, terms: readonly string[]): SearchServiceHi
     snippet: buildSnippet(hit.body, terms),
     tags: hit.tags,
     alsoCalled: alsoCalled(terms, hit.title, hit.aliases),
+    status: hit.status,
+    lifecycle: hit.lifecycle,
+    supersededBy: hit.supersededBy,
+    supersededOn: hit.supersededOn,
     score: hit.score,
   }
 }

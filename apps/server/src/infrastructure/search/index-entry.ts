@@ -65,6 +65,8 @@ export function toIndexRow(input: IndexEntryInput): DocumentSearchRow {
     summary: document.summary ?? null,
     icon: document.icon ?? null,
     lifecycle: document.lifecycle ?? null,
+    supersededBy: document.supersededBy ?? null,
+    supersededOn: document.supersededOn ?? null,
     updatedAt: document.updatedAt,
     revision: document.revision,
     indexVersion: document.version,

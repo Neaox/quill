@@ -951,6 +951,14 @@ export const documentSearch = pgTable(
      */
     lifecycle: text('lifecycle'),
     /**
+     * For a deprecated document, the reference to what replaced it and the day
+     * it was superseded (`YYYY-MM-DD`), from front matter: what a search hit
+     * says beside "No longer applies". Null when unset, or for a row projected
+     * before they existed.
+     */
+    supersededBy: text('superseded_by'),
+    supersededOn: text('superseded_on'),
+    /**
      * The addresses of everyone who has published a revision, lower case: what
      * `by:me`, `by:<address>` and `team:` match exactly, served by GIN.
      */

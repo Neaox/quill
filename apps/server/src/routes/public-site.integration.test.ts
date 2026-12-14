@@ -58,6 +58,7 @@ const RATE_LIMITS_MARKDOWN = [
   '---',
   'status: deprecated',
   'supersededBy: OVERVIEW_ID',
+  'supersededOn: 2026-12-02',
   'owners: [editor@example.com]',
   'tags: [api, On call]',
   '---',
@@ -284,6 +285,10 @@ describe('the site home', () => {
     // Highlighting and the lightbox, bundled: nothing left to import.
     expect(script.body).toContain('applyHighlighting')
     expect(script.body).toContain('diagram-expand')
+    // A figure's zoom toolbar and its description's Copy button, in the same file.
+    expect(script.body).toContain('figure-toolbar')
+    expect(script.body).toContain('Fit to width')
+    expect(script.body).toContain('figure-copy')
     expect(script.body).not.toMatch(/\bimport\s*[{(*'"`]/u)
     expect((await get(`/s/_assets/reader-${'0'.repeat(32)}.js`)).statusCode).toBe(404)
     expect((await get(`/s/_assets/lightbox-${'0'.repeat(32)}.js`)).statusCode).toBe(404)
@@ -333,10 +338,17 @@ describe('a document page', () => {
     expect(body).not.toContain('editor@example.com')
   })
 
-  it('says a deprecated page is deprecated, and leads to its replacement on this site', async () => {
+  it('says a deprecated page no longer applies, above its title, and leads to its replacement on this site', async () => {
     const body = (await get(path)).body
-    expect(body).toMatch(/<div\s+role="note"\s+class="lifecycle-notice"/u)
-    expect(body).toContain(`Use <a href="/s/${SITE}/architecture/overview">Overview</a> instead.`)
+    expect(body).toMatch(/<div\s+role="note"\s+class="superseded-banner"/u)
+    expect(body).toContain('<time datetime="2026-12-02">Wed 2 Dec 2026</time>')
+    expect(body).toContain(`href="/s/${SITE}/architecture/overview"`)
+    expect(body).toMatch(/>Open Overview</u)
+    // Above the article, so before the title and the eyebrow over it.
+    expect(body.indexOf('superseded-banner')).toBeLessThan(body.indexOf('<h1'))
+    expect(body.indexOf('superseded-banner')).toBeLessThan(body.indexOf('site-eyebrow'))
+    // Not under the byline any more.
+    expect(body).not.toContain('lifecycle-notice')
   })
 
   it('carries the canonical link, the description and the Open Graph tags a crawler reads', async () => {
@@ -452,6 +464,73 @@ describe('a document carved out of the site', () => {
     expect(response.body).toContain('That page is not here')
     expect(response.body).toContain('<header class="site-header">')
     expect(response.body).not.toContain('rel="canonical"')
+  })
+})
+
+describe('the Markdown twin of a page', () => {
+  const page = `/s/${SITE}/architecture/rate-limits`
+  const twin = `${page}.md`
+
+  it('answers the published Markdown as text/markdown, title first, front matter removed', async () => {
+    const response = await get(twin)
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['content-type']).toContain('text/markdown')
+    expect(response.body.startsWith('# Rate limits\n')).toBe(true)
+    expect(response.body).toContain('A burst of twenty is allowed.')
+    expect(response.body).not.toContain('supersededBy')
+    expect(response.body).not.toContain('---')
+  })
+
+  it('is offered on the page as a link to it, which the reader script upgrades', async () => {
+    const body = (await get(page)).body
+    expect(body).toContain(`href="${page}.md"`)
+    expect(body).toContain('data-copy-markdown')
+    expect(body).toContain('Copy as Markdown')
+  })
+
+  it('is kept out of search indexes and out of the sitemap', async () => {
+    expect((await get(twin)).headers['x-robots-tag']).toBe('noindex')
+    expect((await get(`/s/${SITE}/sitemap.xml`)).body).not.toContain('.md')
+  })
+
+  it('is cached and validated like the page', async () => {
+    const first = await get(twin)
+    const etag = String(first.headers['etag'])
+    expect(etag).toMatch(/^"[0-9a-f]+"$/u)
+    expect(first.headers['cache-control']).toBe((await get(page)).headers['cache-control'])
+    const again = await get(twin, { 'if-none-match': etag })
+    expect(again.statusCode).toBe(304)
+  })
+
+  it('never carries a draft or presenter notes', async () => {
+    const id = await writePublished(
+      'Notes page',
+      '# Notes page\n\nShown to readers.\n\n:::notes\nSay this aloud.\n:::\n',
+    )
+    await writeDraft(id, '# Notes page\n\nA secret unpublished sentence.\n', 1)
+    await harness.drainOutbox()
+    const body = (await get(`/s/${SITE}/architecture/notes-page.md`)).body
+    expect(body).toContain('Shown to readers.')
+    expect(body).not.toContain('Say this aloud')
+    expect(body).not.toContain('secret unpublished')
+  })
+
+  it('does not exist for a page the site does not have, and answers as the page would', async () => {
+    const missing = await get(`/s/${SITE}/architecture/nothing-here.md`)
+    expect(missing.statusCode).toBe(404)
+    expect(missing.headers['content-type']).toContain('text/html')
+    expect(missing.body).toBe((await get(`/s/${SITE}/architecture/nothing-here`)).body)
+  })
+
+  it('is gone with the page once a deny carves the page out of the site', async () => {
+    const denied = await get(`/s/${SITE}/architecture/salaries.md`)
+    expect(denied.statusCode).toBe(404)
+    expect(denied.body).not.toContain('Not for the web')
+  })
+
+  it('answers the same with or without a session', async () => {
+    const signedIn = await harness.app.inject({ method: 'GET', url: twin, cookies: editor })
+    expect(signedIn.body).toBe((await get(twin)).body)
   })
 })
 

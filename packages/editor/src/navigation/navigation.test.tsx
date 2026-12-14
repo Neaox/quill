@@ -170,6 +170,7 @@ describe('the slash menu', () => {
   it.each([
     ['table-of-contents', '::toc\n'],
     ['child-pages', '::children\n'],
+    ['document-list', '::documents\n'],
   ])('%s writes %j, and it reads back unchanged', (id, markdown) => {
     const item = registry.findSlashItem(id)
     if (item === undefined) throw new Error(`no item ${id}`)
@@ -191,6 +192,7 @@ describe('the slash menu', () => {
   it('finds them by the names Confluence gives them', () => {
     expect(registry.findSlashItem('table-of-contents')?.aliases).toContain('toc')
     expect(registry.findSlashItem('child-pages')?.aliases).toContain('children')
+    expect(registry.findSlashItem('document-list')?.aliases).toContain('decisions')
   })
 })
 
@@ -438,5 +440,46 @@ describe('a child pages block in the editor', () => {
     const { container } = mount('::status{service=api}\n')
     expect(container.querySelector('div.leaf-directive')).not.toBeNull()
     expect(screen.queryByRole('group', { name: /block$/ })).toBeNull()
+  })
+})
+
+describe('a document list in the editor', () => {
+  const SOURCE =
+    '::documents[Decisions]{type=decision columns=number,title,state sort=-decided noun=decision filters}\n'
+
+  it('says in words what it will list, and is accessible', async () => {
+    const { container } = mount(SOURCE)
+    expect(
+      await screen.findByText(
+        'The decisions of type decision are listed here as a table of number, title, state, newest decided first, 12 to a page.',
+      ),
+    ).toBeDefined()
+    expect(screen.getByText('Decisions')).toBeDefined()
+    await expectNoAccessibilityViolations(container)
+  })
+
+  it('writes a changed option back as the directive, keeping what it does not own', async () => {
+    const { ref, user } = mount('::documents{type=decision owner=ada}\n')
+    await user.click(await screen.findByRole('button', { name: 'Document list settings' }))
+    const rows = await screen.findByLabelText('Rows to a page')
+    await user.selectOptions(rows, '25')
+    expect(markdownOf(ref)).toContain('limit="25"')
+    expect(markdownOf(ref)).toContain('owner="ada"')
+    expect(markdownOf(ref)).toContain('type="decision"')
+  })
+
+  it('does not write a type that is not a word', async () => {
+    const { ref, user } = mount('::documents{type=decision}\n')
+    await user.click(await screen.findByRole('button', { name: 'Document list settings' }))
+    const type = await screen.findByLabelText(/^Type/)
+    await user.clear(type)
+    await user.type(type, 'Not a word!{Enter}')
+    expect(markdownOf(ref)).not.toContain('Not a word')
+  })
+
+  it('reads back as the block the document holds', () => {
+    const state = stateOf(SOURCE)
+    expect(navigationBlockOf(state.doc.child(0))).toBe('documents')
+    expect(serializeDocument(parseDocument(SOURCE))).toBe(SOURCE)
   })
 })

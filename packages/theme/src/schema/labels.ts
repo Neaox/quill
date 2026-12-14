@@ -50,6 +50,7 @@ export const BUILT_IN_DIRECTIVE_NAMES = [
   'children',
   'code-group',
   'details',
+  'documents',
   'figure',
   'full',
   'guidance',

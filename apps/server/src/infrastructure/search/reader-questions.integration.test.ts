@@ -137,7 +137,7 @@ function toIndexable(
   page: (typeof PAGES)[number],
 ): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: id,
     revision: REVISION,
     workspaceId: workspace,
