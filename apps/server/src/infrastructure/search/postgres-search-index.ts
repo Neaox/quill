@@ -1,5 +1,7 @@
 import type {
   Clock,
+  DocumentListPage,
+  DocumentListRequest,
   FacetCounts,
   FacetName,
   FacetsOptions,
@@ -16,7 +18,13 @@ import type {
 } from '@quill/application'
 import { rankSuggestions, suggestion } from '@quill/domain'
 import type { DocumentId, WorkspaceId } from '@quill/domain'
-import { addCounts, rankFacetCounts } from '@quill/search'
+import {
+  addCounts,
+  decodeListCursor,
+  encodeListCursor,
+  normaliseTag,
+  rankFacetCounts,
+} from '@quill/search'
 import { eq, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
@@ -244,6 +252,10 @@ export function createPostgresSearchIndex(deps: PostgresSearchIndexDependencies)
       options: FacetsOptions,
     ): Promise<FacetCounts> {
       return countFacets({ deps, resolveBatch, trigramAvailable }, query, filter, options)
+    },
+
+    async list(request: DocumentListRequest, filter: VisibilityFilter): Promise<DocumentListPage> {
+      return listPage(deps, resolveBatch, request, filter)
     },
   }
 }
@@ -920,5 +932,212 @@ function toHit(record: HitRecord): SearchHit {
     tags: record.tags,
     aliases: record.aliases === '' ? [] : record.aliases.split('\n'),
     score: Number(record.score),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Document lists (ADR-058)
+// ---------------------------------------------------------------------------
+
+/** The most values one facet returns. */
+const LIST_FACET_LIMIT = 50
+
+interface ListRowRecord extends Record<string, unknown> {
+  document_id: DocumentId
+  title: string
+  updated_at: Date | string
+  properties: Record<string, string[]>
+  sort_key: string
+}
+
+/**
+ * What a list orders by, as text compared byte for byte (`COLLATE "C"`), which
+ * is what `listSortKey` in `@quill/search` does in code: a front-matter value
+ * of only digits is padded to twenty so that numbers order as numbers.
+ */
+function listSortExpression(key: string): SQL {
+  if (key === 'title') return sql`lower(${documentSearch.title})`
+  if (key === 'updated') {
+    return sql`to_char(${documentSearch.updatedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
+  }
+  const value = sql`COALESCE(${documentSearch.properties} -> ${key}::text ->> 0, '')`
+  return sql`(CASE WHEN ${value} ~ '^[0-9]{1,20}$' THEN lpad(${value}, 20, '0') ELSE ${value} END)`
+}
+
+function likeEscaped(value: string): string {
+  return value.replace(/[\\%_]/gu, '\\$&')
+}
+
+/** What the type, tag and collection decide, before the reader narrows anything. */
+function listScope(request: DocumentListRequest): readonly SQL[] {
+  const tag = request.tag === undefined ? null : normaliseTag(request.tag)
+  return [
+    sql`${documentSearch.workspaceId} = ${request.workspaceId}`,
+    ...(request.collectionId === undefined
+      ? []
+      : [sql`${documentSearch.collectionId} = ${request.collectionId}`]),
+    ...(request.type === undefined
+      ? []
+      : [sql`${documentSearch.properties} @> ${JSON.stringify({ type: [request.type] })}::jsonb`]),
+    ...(tag === null ? [] : [sql`${documentSearch.tagPaths} @> ARRAY[${tag}]::text[]`]),
+  ]
+}
+
+/** What the reader narrows by, leaving out `skip`: how a facet counts without its own filter. */
+function listNarrowing(request: DocumentListRequest, skip?: string): readonly SQL[] {
+  const needle = request.text?.toLowerCase()
+  return [
+    ...(needle === undefined
+      ? []
+      : [
+          sql`(lower(${documentSearch.title}) LIKE ${`%${likeEscaped(needle)}%`} ESCAPE '\\' OR ${allOfAny(
+            request.textProperties.map(
+              (key) =>
+                sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(${documentSearch.properties} -> ${key}::text, '[]'::jsonb)) AS held(value) WHERE held.value LIKE ${`${likeEscaped(needle)}%`} ESCAPE '\\')`,
+            ),
+          )})`,
+        ]),
+    ...Object.entries(request.where)
+      .filter(([key]) => key !== skip)
+      .map(
+        ([key, value]) =>
+          sql`${documentSearch.properties} @> ${JSON.stringify({ [key]: [value] })}::jsonb`,
+      ),
+    ...(request.since === undefined || request.since.key === skip
+      ? []
+      : [
+          sql`(${documentSearch.properties} -> ${request.since.key}::text ->> 0) COLLATE "C" >= ${request.since.from}::text COLLATE "C"`,
+        ]),
+  ]
+}
+
+function allOfAny(predicates: readonly SQL[]): SQL {
+  return predicates.length === 0
+    ? sql`false`
+    : predicates.reduce((all, next) => sql`${all} OR ${next}`)
+}
+
+function andAll(predicates: readonly SQL[]): SQL {
+  return predicates.length === 0
+    ? sql`true`
+    : predicates.reduce((all, next) => sql`${all} AND ${next}`)
+}
+
+function countsOf(rows: readonly { value: string; count: number }[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  addCounts(
+    counts,
+    rows.map((row) => ({ value: row.value, count: Number(row.count) })),
+  )
+  return counts
+}
+
+/**
+ * One page of a list. Visibility is the batch the resolver answers for the
+ * caller, applied in every statement below, so a document the caller may not
+ * read is neither listed, nor counted in a total or a facet, nor paged past.
+ * The statements are: the page, the count before it (for "Showing 5 to 8"),
+ * the two totals, and one grouping per facet.
+ */
+async function listPage(
+  deps: PostgresSearchIndexDependencies,
+  resolveBatch: BatchResolver,
+  request: DocumentListRequest,
+  filter: VisibilityFilter,
+): Promise<DocumentListPage> {
+  const empty: DocumentListPage = { rows: [], matched: 0, total: 0, first: 0, facets: {} }
+  if (!filter.workspaceIds.includes(request.workspaceId)) return empty
+  const batch = await resolveBatch(
+    { filter, currentWorkspaceId: request.workspaceId, from: 0 },
+    undefined,
+  )
+  if (!batch.workspaceIds.includes(request.workspaceId)) return empty
+
+  const scope = andAll([
+    ...visibilityPredicates(batch.visible, batch.workspaceIds),
+    ...listScope(request),
+  ])
+  const narrowed = andAll(listNarrowing(request))
+  const sortKey = listSortExpression(request.sort.key)
+  const id = sql`${documentSearch.documentId}`
+  const backwards = request.before !== undefined && request.after === undefined
+  const cursor = decodeListCursor(request.after ?? request.before ?? '')
+  const descending = request.sort.descending !== backwards
+  const direction = descending ? sql`DESC` : sql`ASC`
+  // The rows strictly after the cursor in the page's own direction.
+  const keyset =
+    cursor === null
+      ? sql`true`
+      : sql`(${sortKey} COLLATE "C", ${id} COLLATE "C") ${descending ? sql`<` : sql`>`} (${cursor.key}::text COLLATE "C", ${cursor.id}::text COLLATE "C")`
+
+  const { rows: fetched } = await deps.db.execute<ListRowRecord>(sql`
+    SELECT ${id} AS document_id, ${documentSearch.title} AS title, ${documentSearch.updatedAt} AS updated_at,
+      ${documentSearch.properties} AS properties, ${sortKey} AS sort_key
+    FROM ${documentSearch}
+    WHERE ${scope} AND ${narrowed} AND ${keyset}
+    ORDER BY ${sortKey} COLLATE "C" ${direction}, ${id} COLLATE "C" ${direction}
+    LIMIT ${request.limit + 1}::int
+  `)
+  const more = fetched.length > request.limit
+  const page = fetched.slice(0, request.limit)
+  const ordered = backwards ? page.toReversed() : page
+  const first = ordered[0]
+  const last = ordered.at(-1)
+
+  const [{ rows: totals }, ...grouped] = await Promise.all([
+    deps.db.execute<{ matched: number; total: number }>(sql`
+      SELECT count(*) FILTER (WHERE ${narrowed})::int AS matched, count(*)::int AS total
+      FROM ${documentSearch} WHERE ${scope}
+    `),
+    ...request.facets.map((key) =>
+      deps.db.execute<{ value: string; count: number }>(sql`
+        SELECT held.value AS value, count(*)::int AS count
+        FROM ${documentSearch}, jsonb_array_elements_text(COALESCE(${documentSearch.properties} -> ${key}::text, '[]'::jsonb)) AS held(value)
+        WHERE ${scope} AND ${andAll(listNarrowing(request, key))}
+        GROUP BY held.value
+      `),
+    ),
+  ])
+
+  // Where the page starts: how many rows come before its first one in the list's own order.
+  let position = 1
+  if (first !== undefined && (request.after !== undefined || request.before !== undefined)) {
+    const listDescending = request.sort.descending
+    const { rows } = await deps.db.execute<{ before: number }>(sql`
+      SELECT count(*)::int AS before FROM ${documentSearch}
+      WHERE ${scope} AND ${narrowed}
+        AND (${sortKey} COLLATE "C", ${id} COLLATE "C") ${listDescending ? sql`>` : sql`<`} (${first.sort_key}::text COLLATE "C", ${first.document_id}::text COLLATE "C")
+    `)
+    position = Number(rows[0]?.before ?? 0) + 1
+  }
+
+  const hasNext = backwards ? first !== undefined : more
+  const hasPrevious = backwards ? more : request.after !== undefined
+  return {
+    rows: ordered.map((row) => ({
+      documentId: row.document_id,
+      title: row.title,
+      updatedAt: new Date(row.updated_at),
+      properties: Object.fromEntries(
+        request.columns.flatMap((column) =>
+          row.properties[column] === undefined ? [] : [[column, row.properties[column]]],
+        ),
+      ),
+    })),
+    matched: Number(totals[0]?.matched ?? 0),
+    total: Number(totals[0]?.total ?? 0),
+    first: first === undefined ? 0 : position,
+    ...(last !== undefined && hasNext
+      ? { next: encodeListCursor({ key: last.sort_key, id: last.document_id }) }
+      : {}),
+    ...(first !== undefined && hasPrevious
+      ? { previous: encodeListCursor({ key: first.sort_key, id: first.document_id }) }
+      : {}),
+    facets: Object.fromEntries(
+      request.facets.map((key, at) => [
+        key,
+        rankFacetCounts(countsOf(grouped[at]?.rows ?? []), LIST_FACET_LIMIT),
+      ]),
+    ),
   }
 }
