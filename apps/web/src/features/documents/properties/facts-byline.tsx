@@ -111,7 +111,15 @@ export function PublicFactsBanner({
   readonly linkComponent?: LinkComponent | undefined
   readonly className?: string | undefined
 }) {
-  return <Banner lifecycle={facts?.lifecycle} linkComponent={linkComponent} className={className} />
+  if (facts?.lifecycle?.state !== 'deprecated') return undefined
+  // In the reading column, like the member's banner, so its edges are the text's.
+  return (
+    <LayoutGrid className={className}>
+      <Block>
+        <Banner lifecycle={facts.lifecycle} linkComponent={linkComponent} />
+      </Block>
+    </LayoutGrid>
+  )
 }
 
 export interface FactsBylineProps {

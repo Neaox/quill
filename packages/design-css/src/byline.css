@@ -547,11 +547,24 @@ dl.byline-facts {
   margin-top: 0;
 }
 
-@container grid (min-width: 40rem) {
-  .layout-grid:has(> .page-actions) {
-    position: relative;
-  }
+/*
+ * The grid is its own container, and a container query never matches the
+ * container itself, so the anchor for the group's offset is set outside it.
+ * Left to the query, the group was placed against the viewport and sat behind
+ * the page's header.
+ */
+.layout-grid:has(> .page-actions) {
+  position: relative;
+}
 
+/* A phone's thumb: the button is a 44 pixel target where the group has a line to itself. */
+@container grid (width < 40rem) {
+  .layout-grid > .page-actions :is(button, .copy-markdown) {
+    height: 2.75rem;
+  }
+}
+
+@container grid (min-width: 40rem) {
   .layout-grid > .page-actions {
     position: absolute;
     top: 0.25rem;
