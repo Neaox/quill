@@ -147,6 +147,7 @@ export function SearchDialog({ open, onOpenChange, workspaceSlug }: SearchDialog
     text: query,
     caret: query.length,
     workspaceId: workspace?.id ?? null,
+    properties,
   })
   const allGroups = [...typeahead.groups, ...answerGroups]
   const chips = filterChips(query, properties)

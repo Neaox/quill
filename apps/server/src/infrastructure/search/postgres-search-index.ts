@@ -328,16 +328,7 @@ function suggestionQuery(request: SuggestionRequest, batch: VisibleDocumentsBatc
   const startsWith = `${needle}%`
   const visible = allOf(visibilityPredicates(batch.visible, batch.workspaceIds))
 
-  const distinctValues =
-    request.field === 'tag'
-      ? // Every node of the hierarchy, so `area` is offered beside `area/billing`.
-        sql`SELECT DISTINCT tag AS value FROM ${documentSearch}, unnest(${documentSearch.tagPaths}) AS tag WHERE ${visible}`
-      : sql`SELECT DISTINCT ON (lower(u.display_name)) u.display_name AS value
-          FROM users u
-          WHERE u.display_name NOT LIKE '%@%' AND lower(trim(u.email)) IN (
-            SELECT DISTINCT unnest(${documentSearch.contributorEmails}) FROM ${documentSearch} WHERE ${visible}
-          )
-          ORDER BY lower(u.display_name), u.display_name`
+  const distinctValues = distinctValuesOf(request, visible)
 
   return sql`
     SELECT value FROM (${distinctValues}) AS distinct_values
@@ -345,6 +336,24 @@ function suggestionQuery(request: SuggestionRequest, batch: VisibleDocumentsBatc
     ORDER BY (lower(value) NOT LIKE ${startsWith} ESCAPE '\\'), lower(value), value
     LIMIT ${request.limit}::int
   `
+}
+
+function distinctValuesOf(request: SuggestionRequest, visible: SQL): SQL {
+  switch (request.field) {
+    case 'tag':
+      // Every node of the hierarchy, so `area` is offered beside `area/billing`.
+      return sql`SELECT DISTINCT tag AS value FROM ${documentSearch}, unnest(${documentSearch.tagPaths}) AS tag WHERE ${visible}`
+    case 'property':
+      // The values the index folded for one key, as a facet counts them; the key is a bound parameter.
+      return sql`SELECT DISTINCT property_value AS value FROM ${documentSearch}, jsonb_array_elements_text(${documentSearch.properties} -> ${request.property ?? ''}::text) AS property_value WHERE ${visible}`
+    case 'by':
+      return sql`SELECT DISTINCT ON (lower(u.display_name)) u.display_name AS value
+          FROM users u
+          WHERE u.display_name NOT LIKE '%@%' AND lower(trim(u.email)) IN (
+            SELECT DISTINCT unnest(${documentSearch.contributorEmails}) FROM ${documentSearch} WHERE ${visible}
+          )
+          ORDER BY lower(u.display_name), u.display_name`
+  }
 }
 
 /** What counting facets needs besides the query: the database, the walk, and whether typos are tolerated. */
@@ -535,7 +544,10 @@ async function runArms(
   limit: number,
 ): Promise<{ readonly rows: readonly HitRecord[]; readonly arm: SearchArm }> {
   if (cursor !== null) {
-    return { rows: await run(deps, plan, cursor.arm, cursor, limit + 1), arm: cursor.arm }
+    return {
+      rows: await run(deps, plan, cursor.arm, cursor, limit + 1),
+      arm: cursor.arm,
+    }
   }
 
   const widenable = plan.translated.widenable && !plan.translated.hasPhrase
@@ -612,7 +624,7 @@ function pageQuery(
         ${documentSearch.documentId} AS document_id,
         ${documentSearch.workspaceId} AS workspace_id,
         ${documentSearch.title} AS title,
-        ${scoreExpression(plan, match)} AS score
+        ${scoreExpression(plan, match, arm)} AS score
       FROM matched
       JOIN ${documentSearch} ON ${documentSearch.documentId} = matched.document_id
     )
@@ -792,7 +804,7 @@ function excludePredicate(translated: TranslatedQuery): readonly SQL[] {
  * the full-text query did not match at all has a relevance of zero and would
  * otherwise stay at zero however close its title is.
  */
-function scoreExpression(plan: QueryPlan, match: SQL | null): SQL {
+function scoreExpression(plan: QueryPlan, match: SQL | null, arm: SearchArm): SQL {
   const relevance =
     match === null
       ? // A query with no text makes every document that passed the filters
@@ -805,7 +817,35 @@ function scoreExpression(plan: QueryPlan, match: SQL | null): SQL {
       ? sql`(${relevance} + similarity(${documentSearch.title}, ${plan.translated.text})::float8)`
       : relevance
 
-  return sql`${withTypos} * ${recencyExpression(plan)} * ${phraseExpression(plan)} * ${affinityExpression(plan)} * ${deprecationExpression(plan)}`
+  return sql`${withTypos} * ${coverageExpression(plan, arm)} * ${recencyExpression(plan)} * ${phraseExpression(plan)} * ${affinityExpression(plan)} * ${deprecationExpression(plan)}`
+}
+
+/**
+ * How many of the question's words a document holds, as a multiplier, on the
+ * widened arm only (ADR-010, amendment of 2026-12-14).
+ *
+ * The OR widening admits a document for one shared word, and `ts_rank_cd` rates
+ * how densely the words it found sit together, not how many of them there were.
+ * A sentence typed as a question ("what happens when two guests are double
+ * booked") then ranks a page that says "booking" many times above the one that
+ * names both "double" and "booking". The multiplier is the share of the
+ * words that mean something to the engine (a stop word has an empty `tsquery`
+ * and is left out of both counts) that the document matches, so a page holding
+ * more of the question's words wins the tie. The AND arm needs none: every
+ * document in it holds every word.
+ */
+function coverageExpression(plan: QueryPlan, arm: SearchArm): SQL {
+  const terms = plan.translated.terms
+  if (arm === 'all' || terms.length < 2) return sql`1.0::float8`
+  const meaningful = terms.map((term) => sql`(numnode(${term}) > 0)::int`)
+  const matched = terms.map(
+    (term) => sql`(numnode(${term}) > 0 AND ${documentSearch.searchVector} @@ ${term})::int`,
+  )
+  return sql`(${sumOf(matched)})::float8 / GREATEST(${sumOf(meaningful)}, 1)::float8`
+}
+
+function sumOf(parts: readonly SQL[]): SQL {
+  return parts.reduce((total, part) => sql`${total} + ${part}`)
 }
 
 /**

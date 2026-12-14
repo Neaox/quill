@@ -535,10 +535,15 @@ export interface FacetsOptions {
  * documents carry. The other filters complete from tables the index does not
  * own (workspaces, collections, groups) and are answered by the application.
  */
-export type IndexedSuggestionField = 'by' | 'tag'
+export type IndexedSuggestionField = 'by' | 'tag' | 'property'
 
 export interface SuggestionRequest {
   readonly field: IndexedSuggestionField
+  /**
+   * The front-matter key, as folded, whose values are wanted when `field` is
+   * `property`: a declared property's (ADR-010, amendment of 2026-12-14).
+   */
+  readonly property?: string
   /** Matched as a case-insensitive substring; empty matches everything. */
   readonly prefix: string
   readonly limit: number

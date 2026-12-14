@@ -3627,7 +3627,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    field: "by" | "team" | "tag" | "collection" | "in" | "status";
+                    field: string;
                     limit?: number;
                     prefix?: string;
                     workspace?: string;

@@ -17160,44 +17160,9 @@
         "parameters": [
           {
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "enum": [
-                    "by"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "team"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "tag"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "collection"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "in"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "status"
-                  ]
-                }
-              ]
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "maxLength": 64,
+              "type": "string"
             },
             "in": "query",
             "name": "field",

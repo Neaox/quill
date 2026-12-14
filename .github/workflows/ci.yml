@@ -115,3 +115,50 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # The image builds, carries the tools a sync and a backup call, and a backup
+  # taken with it restores (quill-plan.md §25: a restore drill is part of the
+  # release checklist; this is its automated half, on a small database).
+  container:
+    name: Container image and restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: quill
+          POSTGRES_PASSWORD: quill
+          POSTGRES_DB: quill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quill -d quill"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGPASSWORD: quill
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t quill .
+      - name: Tools in the image
+        run: |
+          docker run --rm --entrypoint git quill --version
+          docker run --rm --entrypoint pg_dump quill --version
+      - name: Back up and restore
+        run: |
+          psql -h localhost -U quill -d quill -c "create table drill (id int primary key, note text); insert into drill values (1, 'kept')"
+          psql -h localhost -U quill -d postgres -c "create database drill"
+          mkdir -p drill && chmod 777 drill
+          run() {
+            docker run --rm --network host -v "$PWD/drill:/drill" \
+              -e NODE_ENV=development \
+              -e CONTENT_STORE_PATH=/drill/content -e BLOB_STORE_PATH=/drill/blobs \
+              -e "DATABASE_URL=$1" --entrypoint node quill "${@:2}"
+          }
+          run postgres://quill:quill@localhost:5432/quill apps/server/src/scripts/backup/backup-cli.ts /drill/out
+          backup="$(ls -d drill/out/quill-backup-*)"
+          run postgres://quill:quill@localhost:5432/drill apps/server/src/scripts/backup/restore-cli.ts --verify "/drill/out/$(basename "$backup")"
+          run postgres://quill:quill@localhost:5432/drill apps/server/src/scripts/backup/restore-cli.ts "/drill/out/$(basename "$backup")"
+          test "$(psql -h localhost -U quill -d drill -Atc 'select note from drill')" = kept

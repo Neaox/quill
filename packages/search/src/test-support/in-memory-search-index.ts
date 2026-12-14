@@ -104,17 +104,21 @@ export function createInMemorySearchIndex(
       const visible = [...documents.values()].filter(
         (doc) => workspaces.has(doc.workspaceId) && isVisible(doc.documentId, grants, filter),
       )
-      const values =
-        request.field === 'tag'
-          ? visible.flatMap((doc) => expandTagPaths(doc.tags))
-          : visible.flatMap((doc) =>
-              doc.contributors
-                .filter(
-                  (contributor) => indexOptions.directory?.hasAccount?.(contributor.email) ?? true,
-                )
-                .map((contributor) => contributor.name)
-                .filter((name) => !name.includes('@')),
-            )
+      const values = visible.flatMap((doc) => {
+        switch (request.field) {
+          case 'tag':
+            return [...expandTagPaths(doc.tags)]
+          case 'property':
+            return doc.properties[request.property ?? ''] ?? []
+          case 'by':
+            return doc.contributors
+              .filter(
+                (contributor) => indexOptions.directory?.hasAccount?.(contributor.email) ?? true,
+              )
+              .map((contributor) => contributor.name)
+              .filter((name) => !name.includes('@'))
+        }
+      })
       return rankSuggestions(values.map(suggestion), request.prefix, request.limit).map(
         (found) => found.value,
       )

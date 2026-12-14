@@ -4,6 +4,7 @@ import {
   acceptSuggestion,
   filterChips,
   FILTERS,
+  acceptFilterName,
   keySuggestions,
   tokenAt,
   withClause,
@@ -241,6 +242,35 @@ describe('keySuggestions', () => {
   it('does not offer the filter a word already is', () => {
     expect(keySuggestions('team')).toEqual([])
   })
+
+  describe('with declared properties', () => {
+    const declared = [
+      { name: 'state', label: 'State' },
+      { name: 'status-note', label: 'Status note' },
+      { name: 'team', label: 'Squad' },
+    ]
+
+    it('offers the built-in filters first, then the properties a word begins', () => {
+      expect(keySuggestions('st', declared).map((filter) => filter.key)).toEqual([
+        'status',
+        'state',
+        'status-note',
+      ])
+      expect(keySuggestions('ST', declared)[1]).toEqual({
+        key: 'state',
+        label: 'State',
+        hint: 'Pages by their state',
+      })
+    })
+
+    it('never offers a property under the name of a filter the language has', () => {
+      expect(keySuggestions('te', declared).map((filter) => filter.key)).toEqual(['team'])
+    })
+
+    it('does not offer the property a word already is', () => {
+      expect(keySuggestions('state', declared)).toEqual([])
+    })
+  })
 })
 
 describe('acceptSuggestion', () => {
@@ -327,5 +357,15 @@ describe('declared properties (ADR-010, 2026-12-14)', () => {
     )
     expect(withClause('runbook', 'prop', 'kind=adr', properties)).toBe('runbook prop:kind=adr')
     expect(withClause('runbook', 'prop', 'states', properties)).toBe('runbook prop:states')
+  })
+})
+
+describe('acceptFilterName', () => {
+  it('writes the name and its colon in place of the word, keeping a minus', () => {
+    const text = 'foo -st bar'
+    expect(acceptFilterName(text, tokenAt(text, 7), 'state')).toEqual({
+      text: 'foo -state: bar',
+      caret: 11,
+    })
   })
 })

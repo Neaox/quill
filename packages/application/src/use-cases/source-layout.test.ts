@@ -24,6 +24,7 @@ const entry: ManifestEntry = {
   exclude: ['docs/private', 'docs/**/*.wip.md'],
   assets: [],
   redirects: [['docs/old.md', 'docs/new.md']],
+  searchProperties: [],
 }
 
 describe('layouts', () => {
@@ -47,6 +48,15 @@ describe('layouts', () => {
     expect(layoutPaths(withAssets).at(-1)).toBe('docs/diagrams')
     expect(withAssets.fingerprint).not.toBe(plain.fingerprint)
     expect(plain.fingerprint).not.toContain('assets')
+  })
+
+  it('carry the declared search properties, fingerprinted only when there are any', () => {
+    const declared = [{ name: 'kind', label: 'Kind', facet: true }]
+    const plain = layoutFromManifest(entry)
+    const withProperties = layoutFromManifest({ ...entry, searchProperties: declared })
+    expect(withProperties.searchProperties).toEqual(declared)
+    expect(withProperties.fingerprint).not.toBe(plain.fingerprint)
+    expect(plain.fingerprint).not.toContain('searchProperties')
   })
 
   it('fingerprint what places files, whatever order it is written in', () => {

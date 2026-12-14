@@ -47,8 +47,22 @@ describe('loadOidcProviders', () => {
       claimChecks: [{ claim: 'tid', expected: 'tenant-1' }],
       allowSignUp: true,
       allowLinking: true,
-      groupPolicy: { map: new Map(), required: [] },
+      groupPolicy: { map: new Map(), required: [], grants: new Map() },
     })
+  })
+
+  it('reads which role each group holds over the instance', () => {
+    const [provider] = loadOidcProviders({
+      ...ENTRA,
+      OIDC_ENTRA_GROUP_GRANTS: 'Staff=viewer; Operations, on call = editor\n',
+    })
+
+    expect(provider?.groupPolicy.grants).toEqual(
+      new Map([
+        ['Staff', 'viewer'],
+        ['Operations, on call', 'editor'],
+      ]),
+    )
   })
 
   it('reads which Quill groups each claimed group puts a person in', () => {
@@ -240,6 +254,26 @@ describe('loadOidcProviders', () => {
       'a group map entry with no claim',
       { ...ENTRA, OIDC_ENTRA_GROUP_MAP: 'Engineering' },
       /OIDC_ENTRA_GROUP_MAP entry "Engineering" must be claim=Group name/,
+    ],
+    [
+      'a group grant of administration',
+      { ...ENTRA, OIDC_ENTRA_GROUP_GRANTS: 'Staff=admin' },
+      /OIDC_ENTRA_GROUP_GRANTS entry "Staff=admin" must be Group name=role/,
+    ],
+    [
+      'a group grant with no role',
+      { ...ENTRA, OIDC_ENTRA_GROUP_GRANTS: 'Staff' },
+      /OIDC_ENTRA_GROUP_GRANTS entry "Staff" must be Group name=role/,
+    ],
+    [
+      'a group grant with no group',
+      { ...ENTRA, OIDC_ENTRA_GROUP_GRANTS: '=viewer' },
+      /OIDC_ENTRA_GROUP_GRANTS entry "=viewer" must be Group name=role/,
+    ],
+    [
+      'a group granted twice',
+      { ...ENTRA, OIDC_ENTRA_GROUP_GRANTS: 'Staff=viewer;Staff=editor' },
+      /names "Staff" twice/,
     ],
     [
       'groups mapped from a provider with no groups claim',

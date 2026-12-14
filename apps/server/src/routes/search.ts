@@ -93,10 +93,21 @@ const PropertiesResponseSchema = Type.Object({
 })
 
 const SUGGESTION_FIELDS = ['by', 'team', 'tag', 'collection', 'in', 'status'] as const
+type BuiltInSuggestionField = (typeof SUGGESTION_FIELDS)[number]
+
+/** A built-in filter's name or a declared property's: `FACETS_PATTERN`'s one name. */
+const SUGGESTION_FIELD_PATTERN = '^[a-z][a-z0-9_-]{0,63}$'
+
+function isBuiltInSuggestionField(field: string): field is BuiltInSuggestionField {
+  return (SUGGESTION_FIELDS as readonly string[]).includes(field)
+}
 
 const SuggestionsQuerystringSchema = Type.Object({
-  /** Which filter's value is being completed. Anything else is a `400` from validation. */
-  field: Type.Union(SUGGESTION_FIELDS.map((field) => Type.Literal(field))),
+  /**
+   * Which filter's value is being completed: one of the built-in filters, or a
+   * declared property's name. Anything else is a `400`.
+   */
+  field: Type.String({ pattern: SUGGESTION_FIELD_PATTERN, maxLength: 64 }),
   /** What has been typed after the colon; empty offers the most relevant values outright. */
   prefix: Type.Optional(Type.String({ maxLength: 100 })),
   /** The workspace the caller is in, by id or slug, as for a search: it changes the order of the lookup, never the visibility. */
@@ -191,7 +202,9 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
                 facets: selection.facets,
                 ...(selection.properties.length === 0
                   ? {}
-                  : { propertyFacets: selection.properties.map(({ name }) => name) }),
+                  : {
+                      propertyFacets: selection.properties.map(({ name }) => name),
+                    }),
                 limit: FACET_VALUE_LIMIT,
               })
             : undefined,
@@ -250,7 +263,9 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
           seesEverything: await isInstanceAdmin(deps, request),
         })
         const currentWorkspaceId = await resolveCurrent(deps, request.query.workspace, readable)
-        return { properties: [...(await readSearchProperties(deps, currentWorkspaceId))] }
+        return {
+          properties: [...(await readSearchProperties(deps, currentWorkspaceId))],
+        }
       },
     )
 
@@ -285,8 +300,23 @@ export function searchRoutes(deps: AppDependencies): FastifyPluginAsync {
         })
         const currentWorkspaceId = await resolveCurrent(deps, request.query.workspace, readable)
 
+        const { field } = request.query
+        const declared = isBuiltInSuggestionField(field)
+          ? undefined
+          : (await readSearchProperties(deps, currentWorkspaceId)).find(
+              (property) => property.name === field,
+            )
+        if (!isBuiltInSuggestionField(field) && declared === undefined) {
+          throw new AppError(
+            400,
+            'unknown_field',
+            `"${field}" is not a filter, or a declared property`,
+          )
+        }
+
         const suggestions = await suggestSearchValues(deps, {
-          field: request.query.field,
+          field: declared === undefined && isBuiltInSuggestionField(field) ? field : 'property',
+          ...(declared === undefined ? {} : { property: declared.name }),
           prefix: request.query.prefix ?? '',
           limit: request.query.limit ?? DEFAULT_SUGGESTIONS,
           identities,

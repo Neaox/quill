@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import type {
   BrokenSourceLink,
   RefusedSourceFile,
+  SearchProperty,
   SourceAssetHistoryRepository,
   SourceAssetRepository,
   SourceAssetRow,
@@ -320,6 +321,7 @@ function readFailure(value: unknown): SourceSyncFailure | null {
 function readLayout(value: unknown): SourceLayoutRecord | null {
   if (!isRecord(value) || value['version'] !== STATE_VERSION) return null
   const { origin, fingerprint, collectionIds, unknownKeys, redirects, collectionRoots } = value
+  const searchProperties = value['searchProperties']
   if (
     (origin !== 'manifest' && origin !== 'settings') ||
     typeof fingerprint !== 'string' ||
@@ -338,7 +340,20 @@ function readLayout(value: unknown): SourceLayoutRecord | null {
     })),
     redirects: Array.isArray(redirects) ? redirects.filter(isPathPair) : [],
     collectionRoots: Array.isArray(collectionRoots) ? collectionRoots.filter(isPathPair) : [],
+    searchProperties: Array.isArray(searchProperties)
+      ? searchProperties.filter(isSearchProperty)
+      : [],
   }
+}
+
+/** A declared search property, as the layout record stores it; one that does not read as one is dropped. */
+function isSearchProperty(value: unknown): value is SearchProperty {
+  return (
+    isRecord(value) &&
+    typeof value['name'] === 'string' &&
+    typeof value['label'] === 'string' &&
+    typeof value['facet'] === 'boolean'
+  )
 }
 
 /** An old path and a new one, as a stored redirect is written. */
