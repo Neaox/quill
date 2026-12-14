@@ -1353,6 +1353,7 @@ function recordOf(layout: SourceLayout, resolution: Resolution): SourceLayoutRec
     unknownKeys: layout.unknownKeys,
     redirects: [...layout.redirects],
     collectionRoots: collectionRootsOf(layout, resolution),
+    searchProperties: [...layout.searchProperties],
   }
 }
 

@@ -52,6 +52,7 @@ describe('parseSourceManifest', () => {
           exclude: ['docs/guides/drafts/**'],
           assets: ['docs/diagrams/**'],
           redirects: [['docs/guides/old-setup.md', 'docs/guides/setup.md']],
+          searchProperties: [],
         },
       ],
       unknownKeys: [],
@@ -77,8 +78,26 @@ describe('parseSourceManifest', () => {
         exclude: [],
         assets: [],
         redirects: [],
+        searchProperties: [],
       },
     ])
+  })
+
+  it('reads the search properties a workspace declares, in the order written', () => {
+    const manifest = read(
+      lines(
+        'version: 1',
+        'collections: [{ slug: g, path: d, title: G }]',
+        'searchProperties:',
+        '  - { name: kind, label: Kind, facet: true }',
+        '  - { name: state, label: Lifecycle }',
+      ),
+    )
+    expect(manifest.entries[0]?.searchProperties).toEqual([
+      { name: 'kind', label: 'Kind', facet: true },
+      { name: 'state', label: 'Lifecycle', facet: false },
+    ])
+    expect(manifest.unknownKeys).toEqual([])
   })
 
   it('keeps the keys it does not read, with their lines', () => {
@@ -156,6 +175,30 @@ describe('parseSourceManifest', () => {
     ],
     ['version: 1\ncollections: [{ slug: g, path: d, title: G }]\nexclude: ["/x"]\n', 'plain'],
     ['version: 1\ncollections: [{ slug: g, path: d, title: G }]\nredirects: [a]\n', 'must map'],
+    [
+      'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: kind\n',
+      'must be a list',
+    ],
+    [
+      'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: [{ name: Kind, label: K }]\n',
+      'cannot be a search property',
+    ],
+    [
+      'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: [{ name: tag, label: T }]\n',
+      'cannot be a search property',
+    ],
+    [
+      'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: [{ name: kind, label: K }, { name: kind, label: L }]\n',
+      'declared twice',
+    ],
+    [
+      'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: [{ name: kind, label: "" }]\n',
+      'the label of "kind"',
+    ],
+    [
+      'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: [{ name: kind, label: K, facet: yes please }]\n',
+      'must be true or false',
+    ],
     [
       'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nredirects: { "d/*": d/b.md }\n',
       "a redirect's old path",

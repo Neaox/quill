@@ -3,9 +3,12 @@ import { tv, type ListboxGroup } from '@quill/ui'
 import { useSearchSuggestions, type SearchSuggestionField } from '../../lib/api/index.ts'
 import {
   FILTERS,
+  acceptPropertyValue,
   acceptSuggestion,
+  declaredToken,
   keySuggestions,
   tokenAt,
+  type DeclaredProperty,
   type Edit,
   type FilterDescription,
   type QueryToken,
@@ -59,6 +62,8 @@ export interface FilterTypeaheadInput {
   readonly caret: number | null
   /** The workspace the search is run from, by id or slug. */
   readonly workspaceId: string | null
+  /** The properties declared for this search, whose values are suggested as `state:` is typed. */
+  readonly properties?: readonly DeclaredProperty[]
 }
 
 export interface FilterTypeahead {
@@ -131,26 +136,30 @@ export function useFilterTypeahead({
   text,
   caret,
   workspaceId,
+  properties = [],
 }: FilterTypeaheadInput): FilterTypeahead {
   const token = caret === null ? undefined : tokenAt(text, Math.min(caret, text.length))
   const filter = token?.key == null ? undefined : FILTERS.find((entry) => entry.key === token.key)
-  const field = filter?.suggests === true && isSuggestionField(filter.key) ? filter.key : undefined
+  const declared = token === undefined ? undefined : declaredToken(token, properties)
+  const builtIn =
+    filter?.suggests === true && isSuggestionField(filter.key) ? filter.key : undefined
+  const field = declared?.property.name ?? builtIn
 
   // One primitive is debounced, not a pair of them: the timer restarts when the
   // value *changes*, and a fresh object each render would never settle.
-  const wanted = field === undefined ? '' : `${field}:${token?.value ?? ''}`
+  const wanted = field === undefined ? '' : `${field}:${declared?.value ?? token?.value ?? ''}`
   const asked = useDebouncedValue(wanted, TYPEAHEAD_DEBOUNCE_MS)
   const separator = asked.indexOf(':')
   const askedField = asked.slice(0, Math.max(separator, 0))
   const suggestions = useSearchSuggestions({
-    field: isSuggestionField(askedField) ? askedField : undefined,
+    field: askedField === '' ? undefined : askedField,
     prefix: asked.slice(separator + 1),
     workspaceId,
   })
 
   if (token === undefined) return NOTHING
 
-  if (filter !== undefined && field !== undefined) {
+  if (field !== undefined && (filter !== undefined || declared !== undefined)) {
     // `keepPreviousData` can hand over the last filter's values for a moment;
     // they are not this filter's, and the response names the one it answers.
     const values = suggestions.data?.field === field ? suggestions.data.suggestions : []
@@ -163,7 +172,7 @@ export function useFilterTypeahead({
           : [
               {
                 id: 'values',
-                label: filter.label,
+                label: declared?.property.label ?? filter?.label ?? field,
                 options: values.map((value, index) => ({
                   id: `${VALUE_OPTION}${index}`,
                   label: value.label,
@@ -179,7 +188,13 @@ export function useFilterTypeahead({
         const chosen = optionId.startsWith(VALUE_OPTION)
           ? values[Number(optionId.slice(VALUE_OPTION.length))]
           : undefined
-        return chosen === undefined ? undefined : acceptSuggestion(text, token, field, chosen.value)
+        if (chosen === undefined) return undefined
+        if (declared !== undefined) {
+          return acceptPropertyValue(text, token, declared.property, chosen.value)
+        }
+        return filter === undefined
+          ? undefined
+          : acceptSuggestion(text, token, filter.key, chosen.value)
       },
     }
   }

@@ -1258,6 +1258,46 @@ describe('tags, properties and facets', () => {
       expect(body.facets?.status).toBeDefined()
     })
 
+    const suggest = (field: string, cookies: Record<string, string> = editor, workspace?: string) =>
+      harness.app.inject({
+        method: 'GET',
+        url: `/api/search/suggestions?${new URLSearchParams({ field, ...(workspace === undefined ? {} : { workspace }) }).toString()}`,
+        cookies,
+      })
+    const valuesOf = async (
+      field: string,
+      prefix = '',
+      cookies: Record<string, string> = editor,
+      workspace?: string,
+    ) => {
+      const response = await harness.app.inject({
+        method: 'GET',
+        url: `/api/search/suggestions?${new URLSearchParams({ field, prefix, ...(workspace === undefined ? {} : { workspace }) }).toString()}`,
+        cookies,
+      })
+      return (
+        response.json() as { readonly suggestions: readonly { readonly value: string }[] }
+      ).suggestions.map((item) => item.value)
+    }
+
+    it("suggests a declared property's values from the documents the caller may read", async () => {
+      expect(await valuesOf('severity')).toEqual(['high', 'low'])
+      expect(await valuesOf('severity', 'HI')).toEqual(['high'])
+    })
+
+    it("offers a workspace's declarations only from that workspace", async () => {
+      expect(await valuesOf('regions', '', editor, marketing)).toEqual(['eu', 'us'])
+      const elsewhere = await suggest('regions')
+      expect(elsewhere.statusCode).toBe(400)
+      expect(elsewhere.json()).toMatchObject({ error: { code: 'unknown_field' } })
+    })
+
+    it('refuses a name that is neither a filter nor declared', async () => {
+      const response = await suggest('nothing')
+      expect(response.statusCode).toBe(400)
+      expect(response.json()).toMatchObject({ error: { code: 'unknown_field' } })
+    })
+
     it('refuses a facet that is not declared, or declared without counting', async () => {
       for (const facets of ['regions', 'owner-team', 'tag,nothing']) {
         const response = await search('zebra', editor, { facets })

@@ -246,7 +246,7 @@ const CATALOGUE: readonly SeedDocument[] = [
     title: 'Invoice archive',
     body: 'Where old invoices go.',
     tags: ['area/billing/invoices'],
-    properties: { severity: ['low'] },
+    properties: { severity: ['low'], clearance: ['open'] },
     status: 'draft',
   },
   {
@@ -276,7 +276,7 @@ const CATALOGUE: readonly SeedDocument[] = [
     title: 'Secret billing audit',
     body: 'Findings.',
     tags: ['area/billing/secret', 'classified'],
-    properties: { severity: ['high'] },
+    properties: { severity: ['high'], clearance: ['restricted'] },
     status: 'published',
   },
   ...Array.from({ length: 24 }, (_unused, at): SeedDocument => ({
@@ -1352,6 +1352,34 @@ describe('the PostgreSQL search index: properties', () => {
 
   it('finds nothing in a row that has no properties', async () => {
     expect(await found('untagged prop:severity=high')).toEqual([])
+  })
+})
+
+describe('the PostgreSQL search index: suggesting a property’s values', () => {
+  const suggestProperty = (property: string, prefix: string, filter: VisibilityFilter) =>
+    fixture.index.suggest({ field: 'property', property, prefix, limit: 10 }, filter)
+
+  it('offers the values the index holds for one key, prefix matches first', async () => {
+    const filter = asUser(MEMBER, fixture.catalogue)
+    expect(await suggestProperty('severity', '', filter)).toEqual(['high', 'low'])
+    expect(await suggestProperty('region', 'u', filter)).toEqual(['us', 'eu'])
+    expect(await suggestProperty('region', 'E', filter)).toEqual(['eu'])
+  })
+
+  it('never offers a value that is only on a document the caller may not read', async () => {
+    expect(await suggestProperty('clearance', '', asUser(MEMBER, fixture.catalogue))).toEqual([
+      'open',
+    ])
+    expect(await suggestProperty('clearance', '', asUser(ADMIN, fixture.catalogue))).toEqual([
+      'open',
+      'restricted',
+    ])
+  })
+
+  it('offers nothing for a key no document has, and reads the key as data', async () => {
+    const filter = asUser(MEMBER, fixture.catalogue)
+    expect(await suggestProperty('nothing', '', filter)).toEqual([])
+    expect(await suggestProperty("x') OR 1=1 --", '', filter)).toEqual([])
   })
 })
 

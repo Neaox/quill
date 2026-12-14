@@ -24,6 +24,8 @@ import type { VisibleWorkspace } from './list-visible-workspaces.ts'
  *   read, or above one, are offered, together with their groups. Somebody who
  *   can read nothing cannot enumerate how the organisation is built.
  * - `status` is the fixed set of statuses a document has.
+ * - A declared property's values (`state:`, ADR-010 amendment of 2026-12-14)
+ *   are in the index, as `by` and `tag` are, and obey the same visibility.
  *
  * Only names are ever returned: never an address, and never an id.
  *
@@ -32,7 +34,7 @@ import type { VisibleWorkspace } from './list-visible-workspaces.ts'
  * as search does, and hands both in.
  */
 
-export type SuggestionField = 'by' | 'team' | 'tag' | 'collection' | 'in' | 'status'
+export type SuggestionField = 'by' | 'team' | 'tag' | 'collection' | 'in' | 'status' | 'property'
 
 export interface SuggestSearchValuesDependencies {
   readonly uow: UnitOfWork
@@ -41,6 +43,8 @@ export interface SuggestSearchValuesDependencies {
 
 export interface SuggestSearchValuesCommand {
   readonly field: SuggestionField
+  /** The declared property whose values are wanted; required for `property`, ignored otherwise. */
+  readonly property?: string
   /** Matched as a case-insensitive substring of the label; empty offers everything. */
   readonly prefix: string
   readonly limit: number
@@ -77,6 +81,7 @@ export async function suggestSearchValues(
       return rankSuggestions(await teamNames(deps, command), prefix, limit)
     case 'by':
     case 'tag':
+    case 'property':
       return indexedValues(deps, command, field)
   }
 }
@@ -117,12 +122,16 @@ async function teamNames(
 async function indexedValues(
   deps: SuggestSearchValuesDependencies,
   command: SuggestSearchValuesCommand,
-  field: 'by' | 'tag',
+  field: 'by' | 'tag' | 'property',
 ): Promise<readonly SearchSuggestion[]> {
   if (command.readable.length === 0) return []
+  if (field === 'property' && command.property === undefined) return []
   const values = await deps.searchIndex.suggest(
     {
       field,
+      ...(command.property === undefined || field !== 'property'
+        ? {}
+        : { property: command.property }),
       prefix: command.prefix,
       limit: command.limit,
       ...(command.currentWorkspaceId === undefined
