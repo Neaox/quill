@@ -64,7 +64,9 @@ OIDC_WORKFORCE_ALLOW_LINKING=false
 # is refused at their next sign-in and loses every session.
 OIDC_WORKFORCE_REQUIRED_GROUPS=staff
 # Provider group = Quill group. Grant collections to the Quill groups.
-OIDC_WORKFORCE_GROUP_MAP="engineering=Engineering; support=Support; founders=Founders"
+OIDC_WORKFORCE_GROUP_MAP="engineering=Engineering; support=Support; founders=Founders; staff=Staff"
+# Quill group = role over the whole instance, ensured at each boot.
+OIDC_WORKFORCE_GROUP_GRANTS="Staff=viewer"
 ```
 
 The client secret goes into the secrets store, never the environment:
@@ -73,7 +75,7 @@ The client secret goes into the secrets store, never the environment:
 docker exec -it <container> node apps/server/src/scripts/secrets-set-cli.ts oidc/workforce/client-secret
 ```
 
-Create the Quill groups the map names before anyone signs in: a name that matches no group, or two, grants nothing, and the sign-in's audit row lists it as `unmappedGroups`.
+Create the Quill groups the map and the grants name before the server starts and anyone signs in: a name that matches no group, or two, grants nothing, and the sign-in's audit row lists it as `unmappedGroups`.
 
 ## Upgrading
 

@@ -331,6 +331,7 @@ describe('groups from the provider (OIDC_<ID>_GROUP_MAP, OIDC_<ID>_REQUIRED_GROU
       groups: {
         map: new Map(Object.entries(groups.map ?? {})),
         required: groups.required ?? [],
+        grants: new Map(),
       },
     })
   }
