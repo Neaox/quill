@@ -166,6 +166,7 @@ describe('the source sync state', () => {
     unknownKeys: [{ key: 'owner', line: 2 }],
     redirects: [['docs/old.md', 'docs/new.md']] as const,
     collectionRoots: [['docs/recipes', 'collection-1']] as const,
+    searchProperties: [{ name: 'kind', label: 'Kind', facet: true }],
   }
 
   it('has nothing for a workspace that never synced', async () => {
@@ -353,6 +354,7 @@ describe('the source sync state', () => {
           unknownKeys: [{ key: 'x', line: 2 }, { key: 'y' }, 'z'],
           redirects: [['a.md', 'b.md'], ['c.md'], ['d.md', 4], 'e.md'],
           collectionRoots: [['docs', 'a'], ['other'], 'x'],
+          searchProperties: [{ name: 'kind', label: 'Kind', facet: true }, { name: 'bad' }, 'x'],
         }),
       ],
     )
@@ -366,6 +368,7 @@ describe('the source sync state', () => {
       ],
       redirects: [['a.md', 'b.md']],
       collectionRoots: [['docs', 'a']],
+      searchProperties: [{ name: 'kind', label: 'Kind', facet: true }],
     })
   })
 
@@ -387,6 +390,7 @@ describe('the source sync state', () => {
     )
     expect((await states.find(WORKSPACE))?.layout?.redirects).toEqual([])
     expect((await states.find(WORKSPACE))?.layout?.collectionRoots).toEqual([])
+    expect((await states.find(WORKSPACE))?.layout?.searchProperties).toEqual([])
   })
 })
 

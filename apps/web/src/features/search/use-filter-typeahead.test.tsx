@@ -27,12 +27,17 @@ function routes(
   }
 }
 
-function typeahead(text: string, caret: number | null, fake = routes()) {
+function typeahead(
+  text: string,
+  caret: number | null,
+  fake = routes(),
+  properties: readonly { name: string; label: string }[] = [],
+) {
   return {
     fake,
     ...renderHook(
       (props: { text: string; caret: number | null }) =>
-        useFilterTypeahead({ ...props, workspaceId: 'ws-1' }),
+        useFilterTypeahead({ ...props, workspaceId: 'ws-1', properties }),
       { wrapper: createHookWrapper(fake.routes), initialProps: { text, caret } },
     ),
   }
@@ -44,6 +49,59 @@ describe('isSuggestionField', () => {
       FILTERS.filter((filter) => isSuggestionField(filter.key)).map((filter) => filter.key),
     ).toEqual(['by', 'team', 'tag', 'collection', 'in', 'status'])
     expect(isSuggestionField('owner')).toBe(false)
+  })
+})
+
+describe('useFilterTypeahead: a declared property', () => {
+  const STATES = [
+    { value: 'current', label: 'current' },
+    { value: 'proposed', label: 'proposed' },
+  ]
+  const declared = [{ name: 'state', label: 'State' }]
+  const states = () => routes(() => jsonResponse(200, { field: 'state', suggestions: STATES }))
+
+  it("offers the property's values once its name is typed, under its label", async () => {
+    const { result, fake } = typeahead('state:pro', 9, states(), declared)
+
+    await waitFor(() => {
+      expect(result.current.groups[0]?.options).toHaveLength(2)
+    })
+    expect(result.current.groups[0]?.label).toBe('State')
+    expect(fake.asked[0]?.searchParams.get('field')).toBe('state')
+    expect(fake.asked[0]?.searchParams.get('prefix')).toBe('pro')
+  })
+
+  it('writes the chosen value as people type it, keeping a minus and the words around it', async () => {
+    const { result } = typeahead('foo -state:p bar', 12, states(), declared)
+
+    await waitFor(() => {
+      expect(result.current.groups[0]?.options).toHaveLength(2)
+    })
+    expect(result.current.accept('value:1')).toEqual({
+      text: 'foo -state:proposed bar',
+      caret: 19,
+    })
+  })
+
+  it('quotes a value that needs it', async () => {
+    const fake = routes(() =>
+      jsonResponse(200, {
+        field: 'state',
+        suggestions: [{ value: 'in review', label: 'in review' }],
+      }),
+    )
+    const { result } = typeahead('state:', 6, fake, declared)
+
+    await waitFor(() => {
+      expect(result.current.groups[0]?.options).toHaveLength(1)
+    })
+    expect(result.current.accept('value:0')?.text).toBe('state:"in review" ')
+  })
+
+  it('reads a name that is not declared as a plain word', () => {
+    const fake = states()
+    expect(typeahead('state:pro', 9, fake, []).result.current.groups).toEqual([])
+    expect(fake.asked).toEqual([])
   })
 })
 

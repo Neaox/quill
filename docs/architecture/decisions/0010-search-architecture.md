@@ -139,3 +139,21 @@ Three things so that people can narrow a search without remembering how a docume
 - *A declared name mapping to a different front-matter key.* Rejected for now: the name already is the key in every case known, and a mapping would let `state:` mean two things in two workspaces.
 
 **Consequences.** `FacetCounts` gains `properties`, and every engine adapter counts them. `parseQuery` and `serializeQuery` take the declarations, so every caller that reads a query on behalf of a person passes them. The source manifest (ADR-061) may later carry a sourced workspace's declarations, written into its workspace settings by the sync. Suggestions for a declared property's values are a follow-up: until then, its facet offers them.
+
+## Amendment, 2026-12-14: ranking a widened question, suggestions and manifest declarations
+
+**Context.** A documentation set of about 440 pages holds search to 27 reader questions, each typed as a sentence ("What happens when two guests are double booked?"). Run against this engine, three of them missed: the answering page was below the first three results. A sentence reaches the OR widening, and `ts_rank_cd` rates how densely the matched words sit together, not how many of the question's words a page holds. A page that says "platform" or "booking" many times beat the page that names both "double" and "booking" in its other names.
+
+**Decision.**
+
+- **Coverage on the widened arm.** The score of a document on the OR arm is multiplied by the share of the question's meaningful words it matches. A word with an empty `tsquery` (a stop word) counts in neither the numerator nor the denominator. The AND arm needs nothing: every document in it holds every word. A single-word query is untouched.
+- **Suggestions for a declared property's values.** `GET /api/search/suggestions?field=` takes a declared property's name as well as the built-in filters. The values are those the index holds for that key, offered only from documents the caller may read, by the same walk and the same ranking as `tag`. A name that is neither a filter nor declared is a `400` (`unknown_field`). `SearchIndex.suggest` takes `field: 'property'` with the key in `property`, bound as a parameter. The search box completes `state:` once `state` is declared.
+- **Declarations in the source manifest.** An entry of the manifest (ADR-061) may carry `searchProperties`, the same `{ name, label, facet }` the settings hold, checked by the same rules (the name pattern, 20 at most, no duplicates, a label of 1 to 40 characters). The sync records them in the layout record, so a repository that carries its own metadata also says which keys search reads, and no migration is needed. A search from the workspace reads the organisation's declarations, then the manifest's, then the workspace's own settings; the first to declare a name wins. The manifest's list is as the last sync recorded it. When a manifest declares them, the layout fingerprint changes, so the next sync records them; a manifest that declares none keeps its fingerprint.
+
+**Alternatives considered.**
+
+- *Match every question word (AND only).* Rejected: a question has words no page holds ("happens", "guests"), and an AND over all of them finds nothing.
+- *Strip question words (a stop list of our own).* Rejected: it is a second language to maintain; coverage over the engine's own stop words does the same without one.
+- *Write the manifest's declarations into the workspace's settings file.* Rejected: it overwrites what a person saved there and makes a revision for a sync's every change. A layer read in order does neither.
+
+**Consequences.** The 27 questions are a test (`reader-questions.integration.test.ts`) against PostgreSQL, with pages carrying `kind`, `area`, `state` and `audience`. A page that stops answering its question fails it, and the fix is the page's title, its `aliases` or its words. Each widened query costs one `@@` per question word per candidate document, over the documents the first arm already selected. A layout recorded before this amendment reads as declaring none until its next sync.

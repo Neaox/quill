@@ -92,6 +92,7 @@ async function suggest(
   field: SuggestionField,
   prefix = '',
   options: {
+    readonly property?: string
     readonly user?: typeof READER
     readonly limit?: number
     readonly seesEverything?: boolean
@@ -107,6 +108,7 @@ async function suggest(
     { uow, searchIndex },
     {
       field,
+      ...(options.property === undefined ? {} : { property: options.property }),
       prefix,
       limit: options.limit ?? 8,
       identities,
@@ -223,6 +225,34 @@ describe('suggestSearchValues: by and tag', () => {
   it('does not ask the index at all when the caller can read nothing', async () => {
     expect(await suggest('by', '', { user: STRANGER })).toEqual([])
     expect(await suggest('tag', '', { user: STRANGER })).toEqual([])
+    expect(searchIndex.suggest).not.toHaveBeenCalled()
+  })
+})
+
+describe('suggestSearchValues: a declared property', () => {
+  it("asks the index for that property's values, with the caller's visibility", async () => {
+    searchIndex.suggest.mockResolvedValue(['current', 'proposed'])
+    expect(values(await suggest('property', 'p', { property: 'state' }))).toEqual([
+      'current',
+      'proposed',
+    ])
+    expect(searchIndex.suggest).toHaveBeenCalledWith(
+      expect.objectContaining({ field: 'property', property: 'state', prefix: 'p' }),
+      expect.objectContaining({ workspaceIds: [ENGINEERING] }),
+    )
+  })
+
+  it('passes no property for a built-in field, whatever was sent with it', async () => {
+    await suggest('tag', '', { property: 'state' })
+    expect(searchIndex.suggest).toHaveBeenCalledWith(
+      expect.not.objectContaining({ property: expect.anything() }),
+      expect.anything(),
+    )
+  })
+
+  it('offers nothing without a property, and nothing to somebody who can read nothing', async () => {
+    expect(await suggest('property')).toEqual([])
+    expect(await suggest('property', '', { property: 'state', user: STRANGER })).toEqual([])
     expect(searchIndex.suggest).not.toHaveBeenCalled()
   })
 })

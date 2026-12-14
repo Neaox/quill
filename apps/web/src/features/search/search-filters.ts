@@ -245,6 +245,49 @@ export function tokenAt(text: string, caret: number): QueryToken {
 }
 
 /**
+ * The declared property a token writes, and what has been typed of its value:
+ * `state:pro` when `state` is declared. The query language reads such a token
+ * as a word until the name is declared, so the token itself says nothing; the
+ * declarations decide.
+ */
+export function declaredToken(
+  token: QueryToken,
+  properties: readonly DeclaredProperty[],
+): { readonly property: DeclaredProperty; readonly value: string } | undefined {
+  if (token.key !== null) return undefined
+  const body = token.negated ? token.raw.slice(1) : token.raw
+  const match = DECLARED_PREFIX.exec(body)
+  const name = match?.[1]?.toLowerCase()
+  const property = properties.find((candidate) => candidate.name === name)
+  if (match === null || property === undefined) return undefined
+  return { property, value: unquote(body.slice(match[0].length)) }
+}
+
+const DECLARED_PREFIX = /^([A-Za-z][A-Za-z0-9_-]*):/u
+
+/** {@link acceptSuggestion} for a declared property: `state:` and the chosen value, written as people would type it. */
+export function acceptPropertyValue(
+  text: string,
+  token: QueryToken,
+  property: DeclaredProperty,
+  value: string,
+): Edit {
+  const sign = token.negated ? '-' : ''
+  const written = serializeQuery({
+    clauses: [
+      {
+        kind: 'filter',
+        key: 'prop',
+        value: `${property.name}=${value}`,
+        negated: false,
+        shorthand: true,
+      },
+    ],
+  })
+  return replaceToken(text, token, `${sign}${written}`)
+}
+
+/**
  * The filters a half-typed word begins ("te" offers Team), so discovering a
  * filter does not mean knowing its name. Nothing for an empty word, which would
  * list every filter on every space, and nothing for a word that already is one.
@@ -287,7 +330,13 @@ export function acceptSuggestion(
     const replacement = `${sign}${key}:`
     return { text: `${before}${replacement}${after}`, caret: before.length + replacement.length }
   }
-  const replacement = `${sign}${filterText(key, value)}`
+  return replaceToken(text, token, `${sign}${filterText(key, value)}`)
+}
+
+/** The text with `token` replaced, a space after unless one follows, and the caret after both. */
+function replaceToken(text: string, token: QueryToken, replacement: string): Edit {
+  const before = text.slice(0, token.start)
+  const after = text.slice(token.end)
   const needsSpace = after === '' || !WHITESPACE.test(after.charAt(0))
   const spaced = needsSpace ? `${replacement} ` : replacement
   return {

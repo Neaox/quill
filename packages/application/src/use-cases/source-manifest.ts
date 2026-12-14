@@ -12,6 +12,12 @@ import {
 } from '@quill/domain'
 import type { SourceCollectionOrder } from '@quill/domain'
 
+import {
+  MAX_SEARCH_PROPERTIES,
+  MAX_SEARCH_PROPERTY_LABEL_LENGTH,
+  SEARCH_PROPERTY_NAME_PATTERN,
+} from '../settings/search-properties.ts'
+import type { SearchProperty } from '../settings/search-properties.ts'
 import { isDocumentPath, titleFromPath } from './source-files.ts'
 
 /**
@@ -66,6 +72,13 @@ export interface ManifestEntry {
   readonly assets: readonly string[]
   /** Old path to new path, in the order written: what rename detection missed. */
   readonly redirects: readonly (readonly [from: string, to: string])[]
+  /**
+   * Front-matter keys the workspace makes searchable by name (ADR-010,
+   * amendment of 2026-12-14): `{ name, label, facet }` as the settings write
+   * them, so a repository that carries its own metadata carries what searches
+   * it too.
+   */
+  readonly searchProperties: readonly SearchProperty[]
 }
 
 /** A key this version does not read, where it is. */
@@ -126,7 +139,9 @@ class Refused extends Error {
   }
 }
 
-const ENTRY_KEYS = new Set(['collections', 'exclude', 'assets', 'redirects'])
+const ENTRY_KEYS = new Set(['collections', 'exclude', 'assets', 'redirects', 'searchProperties'])
+const SEARCH_PROPERTY_KEYS = new Set(['name', 'label', 'facet'])
+const SEARCH_PROPERTY_NAME = new RegExp(SEARCH_PROPERTY_NAME_PATTERN, 'u')
 const COLLECTION_KEYS = new Set(['slug', 'title', 'path', 'order'])
 
 export function parseSourceManifest(
@@ -267,7 +282,14 @@ class ManifestReader {
     try {
       return this.#entry(map, slug, `${where}.`, false)
     } catch {
-      return { slug, collections: [], exclude: [], assets: [], redirects: [] }
+      return {
+        slug,
+        collections: [],
+        exclude: [],
+        assets: [],
+        redirects: [],
+        searchProperties: [],
+      }
     }
   }
 
@@ -308,6 +330,7 @@ class ManifestReader {
       exclude: this.#patterns(map, 'exclude', prefix),
       assets: this.#patterns(map, 'assets', prefix),
       redirects: this.#redirects(map, prefix),
+      searchProperties: this.#searchProperties(map, prefix),
     }
   }
 
@@ -406,6 +429,51 @@ class ManifestReader {
     })
   }
 
+  #searchProperties(map: YAMLMap, prefix: string): ManifestEntry['searchProperties'] {
+    const node = this.#value(map, 'searchProperties')
+    if (node === undefined) return []
+    const where = `${prefix}searchProperties`
+    if (!isSeq(node)) {
+      throw new Refused(this.#line(node), `"${where}" must be a list of properties.`)
+    }
+    if (node.items.length > MAX_SEARCH_PROPERTIES) {
+      throw new Refused(
+        this.#line(node),
+        `"${where}" can declare at most ${MAX_SEARCH_PROPERTIES} properties.`,
+      )
+    }
+    const read: SearchProperty[] = []
+    for (const [index, item] of node.items.entries()) {
+      const at = `${where}[${index}]`
+      const entry = this.#map(item, `"${at}"`, this.#line(item))
+      this.#noteUnknown(entry, `${at}.`, SEARCH_PROPERTY_KEYS)
+      const name = this.#string(entry, 'name', at)
+      if (!SEARCH_PROPERTY_NAME.test(name)) {
+        throw new Refused(
+          this.#line(this.#value(entry, 'name')),
+          `"${name}" cannot be a search property: it is lower case, starts with a letter and is not a filter the search already has.`,
+        )
+      }
+      if (read.some((other) => other.name === name)) {
+        throw new Refused(this.#line(item), `"${name}" is declared twice.`)
+      }
+      const label = this.#string(entry, 'label', at).trim()
+      if (label.length === 0 || label.length > MAX_SEARCH_PROPERTY_LABEL_LENGTH) {
+        throw new Refused(
+          this.#line(this.#value(entry, 'label')),
+          `the label of "${name}" is 1 to ${MAX_SEARCH_PROPERTY_LABEL_LENGTH} characters.`,
+        )
+      }
+      const facet = this.#value(entry, 'facet')
+      const facetValue = facet === undefined ? false : isScalar(facet) ? facet.value : undefined
+      if (typeof facetValue !== 'boolean') {
+        throw new Refused(this.#line(facet), `"${at}.facet" must be true or false.`)
+      }
+      read.push({ name, label, facet: facetValue })
+    }
+    return read
+  }
+
   #slug(map: YAMLMap, where: string): string {
     const slug = this.#string(map, 'slug', where)
     if (slug.length === 0 || slugify(slug) !== slug) {
@@ -450,7 +518,10 @@ class ManifestReader {
     for (const pair of map.items) {
       const key = this.#key(pair)
       if (!known.has(key))
-        this.#unknown.push({ key: `${prefix}${key}`, line: this.#line(pair.key) })
+        this.#unknown.push({
+          key: `${prefix}${key}`,
+          line: this.#line(pair.key),
+        })
     }
   }
 

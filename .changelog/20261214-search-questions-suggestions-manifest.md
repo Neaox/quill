@@ -1,0 +1,1 @@
+Added: Search ranks a pasted question by how many of its words a page holds, so a sentence such as "what happens when two guests are double booked" finds the page that names both. A declared property's values are suggested as it is typed (`state:`), and a source's manifest can declare the search properties of its workspace with `searchProperties`.
