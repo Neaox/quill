@@ -261,6 +261,16 @@ describe('loadOidcProviders', () => {
       /OIDC_ENTRA_GROUP_GRANTS entry "Staff=admin" must be Group name=role/,
     ],
     [
+      'a group grant with no role',
+      { ...ENTRA, OIDC_ENTRA_GROUP_GRANTS: 'Staff' },
+      /OIDC_ENTRA_GROUP_GRANTS entry "Staff" must be Group name=role/,
+    ],
+    [
+      'a group grant with no group',
+      { ...ENTRA, OIDC_ENTRA_GROUP_GRANTS: '=viewer' },
+      /OIDC_ENTRA_GROUP_GRANTS entry "=viewer" must be Group name=role/,
+    ],
+    [
       'a group granted twice',
       { ...ENTRA, OIDC_ENTRA_GROUP_GRANTS: 'Staff=viewer;Staff=editor' },
       /names "Staff" twice/,
