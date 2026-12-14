@@ -166,7 +166,7 @@ export default defineConfig({
         // Composition roots: they wire a process together and hold no logic.
         // What they call is covered where it is defined.
         'apps/server/src/main.ts',
-        'apps/server/src/scripts/*-cli.ts',
+        'apps/server/src/scripts/**/*-cli.ts',
         'apps/web/src/main.tsx',
         'apps/web/src/app/**',
       ],
