@@ -71,6 +71,23 @@ describe('ReferenceSnapshotRepository', () => {
     expect(await snapshots.findById('missing')).toBeNull()
   })
 
+  it('finds a snapshot by the commit and instant it is unique by', async () => {
+    const row = snapshot()
+    await snapshots.insert(row)
+
+    expect(
+      await snapshots.findBySource(WORKSPACE, 'code', row.sourceCommit, row.capturedAt),
+    ).toEqual(row)
+    expect(
+      await snapshots.findBySource(WORKSPACE, 'code', row.sourceCommit, new Date(0)),
+    ).toBeNull()
+    expect(
+      await snapshots.findBySource(WORKSPACE, 'schema', row.sourceCommit, row.capturedAt),
+    ).toBeNull()
+    expect(await snapshots.findBySource(OTHER, 'code', row.sourceCommit, row.capturedAt)).toBeNull()
+    expect(await snapshots.findBySource(WORKSPACE, 'code', 'other', row.capturedAt)).toBeNull()
+  })
+
   it('answers the latest of one kind by capture time', async () => {
     await snapshots.insert(
       snapshot({ id: 'older', capturedAt: new Date('2026-11-14T08:00:00.000Z') }),

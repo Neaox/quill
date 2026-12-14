@@ -43,6 +43,8 @@ export interface IngestReferenceCommand {
 
 export type IngestReferenceResult =
   | { readonly kind: 'stored'; readonly snapshot: ReferenceSnapshotRow }
+  /** This commit was already captured at this instant: a retried ingestion, answered as such. */
+  | { readonly kind: 'already-stored'; readonly snapshot: ReferenceSnapshotRow }
   | { readonly kind: 'workspace-not-found'; readonly workspaceId: WorkspaceId }
 
 /**
@@ -63,6 +65,14 @@ export async function ingestReference(
   if (workspace === null) {
     return { kind: 'workspace-not-found', workspaceId: command.workspaceId }
   }
+
+  const existing = await deps.uow.repos.referenceSnapshots.findBySource(
+    command.workspaceId,
+    command.kind,
+    command.sourceCommit,
+    command.capturedAt,
+  )
+  if (existing !== null) return { kind: 'already-stored', snapshot: existing }
 
   const artifact = await deps.blobStore.put(command.artifact, 'application/json')
   const snapshot: ReferenceSnapshotRow = {
@@ -91,6 +101,23 @@ export async function latestReference(
   kind: ReferenceKind,
 ): Promise<ReferenceSnapshotRow | null> {
   return deps.uow.repos.referenceSnapshots.latest(workspaceId, kind)
+}
+
+/**
+ * One snapshot by id, or null when there is none *in this workspace and of
+ * this kind*: an id from another workspace is answered exactly like a missing
+ * one, so naming it reveals nothing.
+ */
+export async function findReferenceSnapshot(
+  deps: { readonly uow: UnitOfWork },
+  workspaceId: WorkspaceId,
+  kind: ReferenceKind,
+  id: string,
+): Promise<ReferenceSnapshotRow | null> {
+  const snapshot = await deps.uow.repos.referenceSnapshots.findById(id)
+  return snapshot !== null && snapshot.workspaceId === workspaceId && snapshot.kind === kind
+    ? snapshot
+    : null
 }
 
 /** Newest first, at most `limit`; `limit` is clamped to 1..100. */

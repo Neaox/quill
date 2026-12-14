@@ -25,7 +25,7 @@ const routeApi = getRouteApi('/_authenticated/w/$workspaceSlug/reference')
  *
  * Code results need a query: eighteen thousand symbols are not a list a page
  * should draw, so an empty search says how many there are and asks for a
- * name. Schema contents are smaller and open by default.
+ * name. Schema contents are smaller, so once loaded they are listed whole.
  */
 export function ReferencePage() {
   const { workspaceSlug } = routeApi.useParams()
@@ -38,12 +38,10 @@ export function ReferencePage() {
   const reference = useReference(workspace.id, kind)
   const latest = reference.data?.latest ?? null
   const [loaded, setLoaded] = useState<string | null>(null)
-  const artifact = useReferenceArtifact(
-    workspace.id,
-    kind,
-    latest?.id,
-    latest !== null && loaded === latest.id,
-  )
+  // The snapshot on display is loaded only when its own id was: a disabled query
+  // can still hold another visit's cached bytes, which are not what the reader asked for.
+  const showing = latest !== null && loaded === latest.id
+  const artifact = useReferenceArtifact(workspace.id, kind, latest?.id, showing)
 
   const setKind = (next: ReferenceKind): void => {
     void navigate({
@@ -124,8 +122,12 @@ export function ReferencePage() {
         <Snapshot
           snapshot={latest}
           kind={kind}
-          loaded={loaded === latest.id}
-          onLoad={() => setLoaded(latest.id)}
+          loaded={showing}
+          onLoad={() => {
+            // Loading again re-reads the bytes; setting the same id would change nothing.
+            if (showing) void artifact.refetch()
+            else setLoaded(latest.id)
+          }}
           loading={artifact.isFetching}
         />
       )}
@@ -136,7 +138,7 @@ export function ReferencePage() {
         </Callout>
       ) : null}
 
-      {loaded !== null && artifact.isSuccess ? (
+      {showing && artifact.isSuccess ? (
         kind === 'schema' ? (
           <SchemaContents artifact={artifact.data} query={query} onQuery={setQuery} />
         ) : (
@@ -445,10 +447,7 @@ function CodeContents({
       ) : (
         <ol aria-label="Symbols" className="flex flex-col gap-2">
           {matches.map((symbol) => (
-            <li
-              key={`${symbol.package}/${symbol.module}/${symbol.name}`}
-              className="rounded-lg border border-border bg-surface px-4 py-3"
-            >
+            <li key={symbol.key} className="rounded-lg border border-border bg-surface px-4 py-3">
               <div className="flex flex-wrap items-baseline gap-2">
                 <h3 className="text-sm font-semibold text-foreground">
                   {symbol.parent === undefined ? '' : `${symbol.parent.name}.`}
@@ -507,6 +506,8 @@ interface SchemaFunction {
 }
 
 interface CodeSymbol {
+  /** The moniker where the artifact has one: unique, where a member's name is not. */
+  readonly key: string
   readonly name: string
   readonly parent?: { readonly name: string }
   readonly seeAlso?: readonly { readonly name: string }[]
@@ -582,9 +583,9 @@ function readColumn(value: Record<string, unknown>): SchemaColumn {
 function readCode(artifact: ReferenceArtifact): readonly CodeSymbol[] | null {
   if (!isRecord(artifact) || !isRecord(artifact['files'])) return null
   const symbols: CodeSymbol[] = []
-  for (const file of Object.values(artifact['files'])) {
+  for (const [path, file] of Object.entries(artifact['files'])) {
     if (!isRecord(file) || !Array.isArray(file['symbols'])) continue
-    for (const value of file['symbols']) {
+    for (const [index, value] of file['symbols'].entries()) {
       if (!isRecord(value)) continue
       const name = stringAt(value, 'name')
       const signature = stringAt(value, 'signature')
@@ -598,6 +599,7 @@ function readCode(artifact: ReferenceArtifact): readonly CodeSymbol[] | null {
           })
         : []
       symbols.push({
+        key: stringAt(value, 'moniker') ?? `${path}#${String(index)}`,
         name,
         signature,
         kind: stringAt(value, 'kind') ?? 'symbol',

@@ -76,16 +76,15 @@ export function buildCodeIndex(options: BuildCodeIndexOptions): CodeIndexArtifac
  * - and leave a name unresolved rather than guessing between two.
  */
 function linkSeeAlso(files: Record<string, CodeFileV1>): void {
+  // Monikers by bare name and by `Class.member`; a name with two entries is ambiguous.
   const byName = new Map<string, string[]>()
-  const byQualified = new Map<string, string>()
+  const byQualified = new Map<string, string[]>()
   for (const file of Object.values(files)) {
     for (const symbol of file.symbols) {
-      const list = byName.get(symbol.name) ?? []
-      list.push(symbol.moniker)
-      byName.set(symbol.name, list)
-      const qualified =
-        symbol.parent === undefined ? symbol.name : `${symbol.parent.name}.${symbol.name}`
-      if (!byQualified.has(qualified)) byQualified.set(qualified, symbol.moniker)
+      record(byName, symbol.name, symbol.moniker)
+      if (symbol.parent !== undefined) {
+        record(byQualified, `${symbol.parent.name}.${symbol.name}`, symbol.moniker)
+      }
     }
   }
 
@@ -100,13 +99,19 @@ function linkSeeAlso(files: Record<string, CodeFileV1>): void {
   }
 }
 
+function record(index: Map<string, string[]>, name: string, moniker: string): void {
+  const list = index.get(name) ?? []
+  list.push(moniker)
+  index.set(name, list)
+}
+
 const LINK = /\{@link\s+([^}\s|]+)/g
 const REFERENCE_NAME = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/
 
 function seeAlsoOf(
   symbol: CodeFileV1['symbols'][number],
   byName: ReadonlyMap<string, readonly string[]>,
-  byQualified: ReadonlyMap<string, string>,
+  byQualified: ReadonlyMap<string, readonly string[]>,
 ): readonly { readonly name: string; readonly moniker?: string }[] {
   const names = new Set<string>((symbol.seeAlso ?? []).map((reference) => reference.name))
   for (const tag of symbol.tags) {
@@ -118,9 +123,9 @@ function seeAlsoOf(
   for (const name of names) {
     if (name.startsWith('http')) continue
     const last = name.split('.').pop() ?? name
-    const direct = byQualified.get(name)
-    const candidates = byName.get(last) ?? []
-    const moniker = direct ?? (candidates.length === 1 ? candidates[0] : undefined)
+    // A dotted name resolves only through its class; a bare one only when one symbol has it.
+    const candidates = (name.includes('.') ? byQualified.get(name) : byName.get(name)) ?? []
+    const moniker = candidates.length === 1 ? candidates[0] : undefined
     if (moniker === symbol.moniker) continue
     references.push(moniker === undefined ? { name: last } : { name: last, moniker })
   }

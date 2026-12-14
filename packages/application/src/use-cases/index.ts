@@ -816,6 +816,7 @@ export type {
   ReferenceDependencies,
 } from './reference.ts'
 export {
+  findReferenceSnapshot,
   ingestReference,
   latestReference,
   listReferenceSnapshots,

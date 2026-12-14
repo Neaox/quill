@@ -63,6 +63,27 @@ export function createReferenceSnapshotRepository(db: DrizzleClient): ReferenceS
       return row === undefined ? null : toRow(row)
     },
 
+    async findBySource(
+      workspaceId: WorkspaceId,
+      kind: ReferenceKind,
+      sourceCommit: string,
+      capturedAt: Date,
+    ): Promise<ReferenceSnapshotRow | null> {
+      const [row] = await db
+        .select()
+        .from(referenceSnapshots)
+        .where(
+          and(
+            eq(referenceSnapshots.workspaceId, workspaceId),
+            eq(referenceSnapshots.kind, kind),
+            eq(referenceSnapshots.sourceCommit, sourceCommit),
+            eq(referenceSnapshots.capturedAt, capturedAt),
+          ),
+        )
+        .limit(1)
+      return row === undefined ? null : toRow(row)
+    },
+
     async latest(
       workspaceId: WorkspaceId,
       kind: ReferenceKind,

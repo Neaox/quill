@@ -540,6 +540,17 @@ export function createInMemoryUnitOfWork(
     async findById(id) {
       return referenceSnapshots.find((row) => row.id === id) ?? null
     },
+    async findBySource(workspaceId, kind, sourceCommit, capturedAt) {
+      return (
+        referenceSnapshots.find(
+          (row) =>
+            row.workspaceId === workspaceId &&
+            row.kind === kind &&
+            row.sourceCommit === sourceCommit &&
+            row.capturedAt.getTime() === capturedAt.getTime(),
+        ) ?? null
+      )
+    },
     async latest(workspaceId, kind) {
       return (
         referenceSnapshots

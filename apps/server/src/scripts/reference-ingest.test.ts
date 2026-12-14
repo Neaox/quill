@@ -228,6 +228,16 @@ describe('ingestReferenceFile', () => {
     expect(result.snapshot.artifactSize).toBe(codeArtifact().length)
   })
 
+  it('answers a second ingestion of the same file with the snapshot already stored', async () => {
+    const file = { workspaceId: WORKSPACE, kind: 'code', sourceCommit: 'abc1234' } as const
+    const first = await ingestReferenceFile(deps, { ...file, artifact: codeArtifact() })
+    if (first.kind !== 'stored') throw new Error('not stored')
+
+    const again = await ingestReferenceFile(deps, { ...file, artifact: codeArtifact() })
+
+    expect(again).toEqual({ kind: 'already-stored', snapshot: first.snapshot })
+  })
+
   it('stores a schema artifact with its table count', async () => {
     const result = await ingestReferenceFile(deps, {
       workspaceId: WORKSPACE,

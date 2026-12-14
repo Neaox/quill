@@ -39,6 +39,13 @@ export interface ReferenceSnapshotRow {
 export interface ReferenceSnapshotRepository {
   insert(row: ReferenceSnapshotRow): Promise<void>
   findById(id: string): Promise<ReferenceSnapshotRow | null>
+  /** The snapshot of this commit captured at this instant, the pair a snapshot is unique by. */
+  findBySource(
+    workspaceId: WorkspaceId,
+    kind: ReferenceKind,
+    sourceCommit: string,
+    capturedAt: Date,
+  ): Promise<ReferenceSnapshotRow | null>
   /**
    * The most recent snapshot of one kind, by capture time and then write
    * time: what the reference surface serves. Null before the first ingestion.

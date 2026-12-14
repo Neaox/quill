@@ -1,0 +1,9 @@
+{
+  "name": "@fixture/members",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/emitter.ts"
+  }
+}

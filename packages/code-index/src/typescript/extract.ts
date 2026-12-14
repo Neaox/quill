@@ -9,7 +9,12 @@ import {
   type Project,
   type Symbol as CompilerSymbol,
 } from 'typescript/unstable/sync'
-import { SyntaxKind, type Node, type SourceFile } from 'typescript/unstable/ast'
+import {
+  SyntaxKind,
+  type ClassDeclaration,
+  type Node,
+  type SourceFile,
+} from 'typescript/unstable/ast'
 import {
   isArrowFunction,
   isBinaryExpression,
@@ -309,20 +314,23 @@ function declarations(source: SourceFile): Declared[] {
  * are internal to the file. A getter and a setter for one name are one
  * property, so the second is not a second symbol.
  */
-function classMembers(node: Node, owner: string, ownerExported: boolean): Declared[] {
+function classMembers(node: ClassDeclaration, owner: string, ownerExported: boolean): Declared[] {
   const members: Declared[] = []
   const accessors = new Set<string>()
-  const classNode = node as Node & { readonly members: readonly Node[] }
-  for (const member of classNode.members) {
-    const nameNode = (member as Node & { readonly name?: Node }).name
-    if (nameNode === undefined || !isIdentifier(nameNode)) continue
-    const name = nameNode.text
-    const exported = ownerExported && isPublicMember(member)
+  for (const member of node.members) {
     if (
-      isMethodDeclaration(member) ||
-      isGetAccessorDeclaration(member) ||
-      isSetAccessorDeclaration(member)
+      !isMethodDeclaration(member) &&
+      !isGetAccessorDeclaration(member) &&
+      !isSetAccessorDeclaration(member) &&
+      !isPropertyDeclaration(member)
     ) {
+      continue
+    }
+    const nameNode = member.name
+    if (!isIdentifier(nameNode)) continue
+    const name = nameNode.text
+    const exported = ownerExported && isPublicMember(member.modifiers)
+    if (!isPropertyDeclaration(member)) {
       if (isGetAccessorDeclaration(member) || isSetAccessorDeclaration(member)) {
         if (accessors.has(name)) continue
         accessors.add(name)
@@ -336,7 +344,7 @@ function classMembers(node: Node, owner: string, ownerExported: boolean): Declar
         exported,
         fn: member,
       })
-    } else if (isPropertyDeclaration(member)) {
+    } else {
       const init = member.initializer
       const fn =
         init !== undefined && (isArrowFunction(init) || isFunctionExpression(init))
@@ -356,8 +364,7 @@ function classMembers(node: Node, owner: string, ownerExported: boolean): Declar
   return members
 }
 
-function isPublicMember(node: Node): boolean {
-  const modifiers = (node as Node & { readonly modifiers?: readonly Node[] }).modifiers
+function isPublicMember(modifiers: readonly Node[] | undefined): boolean {
   return (
     modifiers?.some(
       (modifier) =>
@@ -376,7 +383,8 @@ function collapseOverloads(declared: Declared[]): Declared[] {
   const functions = new Map<string, Declared>()
   const collapsed: Declared[] = []
   for (const entry of declared) {
-    if (entry.kind !== 'function' || entry.fn === undefined) {
+    // A method's overloads collapse the same way as a function's, keyed by their class.
+    if ((entry.kind !== 'function' && entry.kind !== 'method') || entry.fn === undefined) {
       collapsed.push(entry)
       continue
     }

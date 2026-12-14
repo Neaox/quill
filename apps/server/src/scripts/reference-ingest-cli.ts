@@ -77,9 +77,11 @@ try {
     process.stderr.write(`No workspace ${workspace}\n`)
     process.exitCode = 1
   } else {
+    // A retry of an ingestion that already landed is not a failure: say which snapshot it is.
+    const verb = result.kind === 'stored' ? 'Stored' : 'Already stored:'
     process.stdout.write(
       [
-        `Stored ${result.snapshot.kind} snapshot ${result.snapshot.id}`,
+        `${verb} ${result.snapshot.kind} snapshot ${result.snapshot.id}`,
         `  artifact: ${result.snapshot.artifactHash} (${String(result.snapshot.artifactSize)} bytes)`,
         `  captured: ${result.snapshot.capturedAt.toISOString()} at ${result.snapshot.sourceCommit}`,
         ...(result.snapshot.kind === 'code'

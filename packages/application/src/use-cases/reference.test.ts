@@ -9,6 +9,7 @@ import type { InMemoryBlobStore } from '../test-support/in-memory-blob-store.ts'
 import { createInMemoryUnitOfWork } from '../test-support/in-memory-repositories.ts'
 import type { InMemoryUnitOfWork } from '../test-support/in-memory-repositories.ts'
 import {
+  findReferenceSnapshot,
   ingestReference,
   latestReference,
   listReferenceSnapshots,
@@ -130,6 +131,18 @@ describe('ingestReference', () => {
     expect(result.snapshot).toMatchObject({ kind: 'schema', tableCount: 207, symbolCount: 0 })
   })
 
+  it('answers the snapshot already stored for the same commit and capture time', async () => {
+    const first = await ingestReference(deps, command())
+    if (first.kind !== 'stored') throw new Error('not stored')
+
+    const again = await ingestReference(deps, command({ artifact: text('{"other":true}') }))
+
+    expect(again).toEqual({ kind: 'already-stored', snapshot: first.snapshot })
+    expect(await listReferenceSnapshots(deps, WORKSPACE, 'code')).toHaveLength(1)
+    // Nothing of the second artifact was written: the duplicate is found before the bytes.
+    expect(blobStore.objects.size).toBe(1)
+  })
+
   it('refuses an unknown workspace and stores nothing', async () => {
     const result = await ingestReference(deps, command({ workspaceId: OTHER }))
 
@@ -176,12 +189,27 @@ describe('snapshots of one capture time', () => {
   it('orders them by when they were written, newest first', async () => {
     const first = await ingestReference(deps, command())
     clock.advance(1_000)
-    const second = await ingestReference(deps, command())
+    // Another commit captured at the same instant; the same commit twice is one snapshot.
+    const second = await ingestReference(deps, command({ sourceCommit: 'def5678' }))
     if (first.kind !== 'stored' || second.kind !== 'stored') throw new Error('not stored')
 
     expect(first.snapshot.capturedAt).toEqual(second.snapshot.capturedAt)
     const list = await listReferenceSnapshots(deps, WORKSPACE, 'code', 10)
     expect(list.map((row) => row.id)).toEqual([second.snapshot.id, first.snapshot.id])
+  })
+})
+
+describe('findReferenceSnapshot', () => {
+  it('answers a snapshot only for its own workspace and kind', async () => {
+    await seedWorkspace(OTHER, 'product')
+    const result = await ingestReference(deps, command())
+    if (result.kind !== 'stored') throw new Error('not stored')
+    const { id } = result.snapshot
+
+    expect(await findReferenceSnapshot(deps, WORKSPACE, 'code', id)).toEqual(result.snapshot)
+    expect(await findReferenceSnapshot(deps, OTHER, 'code', id)).toBeNull()
+    expect(await findReferenceSnapshot(deps, WORKSPACE, 'schema', id)).toBeNull()
+    expect(await findReferenceSnapshot(deps, WORKSPACE, 'code', 'missing')).toBeNull()
   })
 })
 

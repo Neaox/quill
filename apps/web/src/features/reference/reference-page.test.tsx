@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { expectNoAccessibilityViolations } from '@quill/ui/testing/axe'
 
@@ -108,11 +108,22 @@ const CODE = {
         },
         {
           name: 'save',
+          moniker: 'typescript:accounts:store.ts#Account.save',
           kind: 'method',
           parent: { name: 'Account' },
           package: 'packages/accounts',
           module: 'store',
           signature: 'save(): void',
+          description: '',
+        },
+        {
+          name: 'save',
+          moniker: 'typescript:accounts:store.ts#Ledger.save',
+          kind: 'method',
+          parent: { name: 'Ledger' },
+          package: 'packages/accounts',
+          module: 'store',
+          signature: 'save(): Promise<void>',
           description: '',
         },
       ],
@@ -186,7 +197,7 @@ describe('ReferencePage', () => {
     expect(await screen.findByText('Code snapshot')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Load snapshot' }))
 
-    expect(await screen.findByText('3 symbols')).toBeInTheDocument()
+    expect(await screen.findByText('4 symbols')).toBeInTheDocument()
     await user.type(screen.getByLabelText('Find a symbol'), 'account')
     await user.keyboard('{Enter}')
     expect(await screen.findByText('createAccount')).toBeInTheDocument()
@@ -197,6 +208,77 @@ describe('ReferencePage', () => {
     const page = screen.getByRole('heading', { name: 'Reference' }).parentElement
     if (page === null) throw new Error('the reference page has no root')
     await expectNoAccessibilityViolations(page)
+  })
+
+  it('fetches the artifact again when Load again is pressed', async () => {
+    const user = userEvent.setup()
+    let fetches = 0
+    renderApp(
+      '/w/acme/reference',
+      routes({
+        'GET /api/workspaces/{id}/reference/{kind}/artifact': () => {
+          fetches += 1
+          return jsonResponse(200, SCHEMA)
+        },
+      }),
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Load snapshot' }))
+    await screen.findByText(/1 of 1 tables/)
+    expect(fetches).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: 'Load again' }))
+    await vi.waitFor(() => {
+      expect(fetches).toBe(2)
+    })
+  })
+
+  it('shows a kind’s contents only once that kind is loaded, even when they are cached', async () => {
+    const user = userEvent.setup()
+    const codeSnapshot = { ...SNAPSHOT, id: 'snapshot-2', kind: 'code', symbolCount: 4 }
+    renderApp(
+      '/w/acme/reference',
+      routes({
+        'GET /api/workspaces/{id}/reference/{kind}': (_request, params) => {
+          const latest = params['kind'] === 'code' ? codeSnapshot : SNAPSHOT
+          return jsonResponse(200, { latest, history: [latest] })
+        },
+        'GET /api/workspaces/{id}/reference/{kind}/artifact': (_request, params) =>
+          jsonResponse(200, params['kind'] === 'code' ? CODE : SCHEMA),
+      }),
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Load snapshot' }))
+    await screen.findByText(/1 of 1 tables/)
+    await user.click(screen.getByRole('button', { name: 'Code' }))
+    await user.click(await screen.findByRole('button', { name: 'Load snapshot' }))
+    await screen.findByText('4 symbols')
+
+    await user.click(screen.getByRole('button', { name: 'Schema' }))
+
+    expect(await screen.findByRole('button', { name: 'Load snapshot' })).toBeInTheDocument()
+    expect(screen.queryByText(/1 of 1 tables/)).not.toBeInTheDocument()
+  })
+
+  it('lists members of the same name in one module as separate symbols', async () => {
+    const user = userEvent.setup()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const codeSnapshot = { ...SNAPSHOT, kind: 'code', symbolCount: 4, tableCount: 0 }
+    renderApp(
+      '/w/acme/reference?kind=code&q=save',
+      routes({
+        'GET /api/workspaces/{id}/reference/{kind}': () =>
+          jsonResponse(200, { latest: codeSnapshot, history: [codeSnapshot] }),
+        'GET /api/workspaces/{id}/reference/{kind}/artifact': () => jsonResponse(200, CODE),
+      }),
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Load snapshot' }))
+
+    expect(await screen.findByText('Account.save')).toBeInTheDocument()
+    expect(screen.getByText('Ledger.save')).toBeInTheDocument()
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('same key')
+    errors.mockRestore()
   })
 
   it('switches kind through the URL', async () => {

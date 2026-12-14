@@ -2,7 +2,12 @@ import { Readable } from 'node:stream'
 
 import { Type } from '@sinclair/typebox'
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import { latestReference, listReferenceSnapshots, openReferenceArtifact } from '@quill/application'
+import {
+  findReferenceSnapshot,
+  latestReference,
+  listReferenceSnapshots,
+  openReferenceArtifact,
+} from '@quill/application'
 import type { ReferenceSnapshotRow } from '@quill/application'
 import type { WorkspaceId } from '@quill/domain'
 import type { FastifyPluginAsync } from 'fastify'
@@ -105,14 +110,13 @@ export function referenceRoutes(deps: AppDependencies): FastifyPluginAsync {
       async (request, reply) => {
         const workspaceId = await resolveWorkspaceId(deps, request.params.id)
         await requireWorkspaceAccess(authorizerFor(deps, request), workspaceId, 'view')
-        const snapshot = await deps.uow.repos.referenceSnapshots.findById(request.query.snapshot)
-        if (
-          snapshot === null ||
-          snapshot.workspaceId !== workspaceId ||
-          snapshot.kind !== request.params.kind
-        ) {
-          throw notFound('No such reference snapshot')
-        }
+        const snapshot = await findReferenceSnapshot(
+          deps,
+          workspaceId,
+          request.params.kind,
+          request.query.snapshot,
+        )
+        if (snapshot === null) throw notFound('No such reference snapshot')
         const body = await openReferenceArtifact(deps, snapshot)
         if (body === null) {
           throw notFound('That snapshot’s artifact is no longer stored')
