@@ -14,6 +14,7 @@ import { documentRoutes } from './routes/documents.ts'
 import { childPagesRoutes } from './routes/child-pages.ts'
 import { documentListRoutes } from './routes/document-lists.ts'
 import { documentLinksRoutes } from './routes/document-links.ts'
+import { documentRelationsRoutes } from './routes/document-relations.ts'
 import { draftRoutes } from './routes/drafts.ts'
 import { healthRoutes } from './routes/health.ts'
 import { lockRoutes } from './routes/locks.ts'
@@ -202,6 +203,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     app.register(childPagesRoutes(deps))
     app.register(documentListRoutes(deps))
     app.register(documentLinksRoutes(deps))
+    app.register(documentRelationsRoutes(deps))
     app.register(reviewRoutes(deps))
     app.register(notificationRoutes(deps))
     app.register(attachmentRoutes(deps))

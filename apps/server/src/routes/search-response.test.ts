@@ -130,7 +130,9 @@ describe('a search response', () => {
       toSearchResponse(
         'x',
         {
-          current: [{ ...hit(RUNBOOK, ENGINEERING, 'Takeovers are entered on the form'), ...hitOverrides }],
+          current: [
+            { ...hit(RUNBOOK, ENGINEERING, 'Takeovers are entered on the form'), ...hitOverrides },
+          ],
           elsewhere: [],
         },
         context({ replacements }),
