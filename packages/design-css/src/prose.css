@@ -1693,6 +1693,11 @@
  * theme changes keeps its zoom. The easing is only for a reader who has not asked for less
  * motion, and never while a finger or the pointer is dragging.
  */
+.prose figure.diagram-figure > .diagram[data-zoomable='true'] > svg {
+  /* Fit means the width of the frame: the drawing's own minimum would crop it at 100%. */
+  min-width: 0;
+}
+
 .prose figure.diagram-figure > .diagram[data-zoomable='true'] > :is(svg, .diagram-drawing) {
   transform: translate(var(--zoom-x, 0), var(--zoom-y, 0)) scale(var(--zoom-scale, 1));
   transform-origin: 0 0;
@@ -1752,6 +1757,19 @@
 .prose .figure-copy:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
+}
+
+/* A thumb on a phone: the toolbar's buttons and the description's Copy are 44 pixel targets. */
+@container grid (width < 40rem) {
+  .prose .figure-toolbar-button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .prose .figure-copy {
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+  }
 }
 
 .prose .figure-zoom-readout {
