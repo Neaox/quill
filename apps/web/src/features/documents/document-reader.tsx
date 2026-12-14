@@ -15,8 +15,8 @@ import {
 import {
   ApiError,
   useChildPagesOf,
+  useApiClient,
   useDocumentLinksLoader,
-  usePublishedMarkdownLoader,
   useRenderedDocument,
 } from '../../lib/api/index.ts'
 import { useDraft } from '../../lib/api/drafts.ts'
@@ -26,8 +26,7 @@ import type { LabelledRevision } from '../../lib/documents/revision-labels.ts'
 import { useFollowLink } from '../../lib/routing/use-follow-link.ts'
 import { shortRevision } from '../../lib/documents/revision-labels.ts'
 import { NewDocumentDialog } from '../workspaces/new-document-dialog.tsx'
-import { CopyMarkdownButton } from './copy-markdown-button.tsx'
-import { DocumentBody } from './document-body.tsx'
+import { DocumentBody, LazyCopyMarkdownButton } from './document-body.tsx'
 import { PreviewLink } from './preview-link.tsx'
 
 export const documentReaderStyles = tv({
@@ -126,8 +125,8 @@ function PublishedBody({
   const childPages = useChildPagesOf(documentId)
   // A link in the body to another document moves within the app (ADR-035).
   const followLink = useFollowLink()
+  const client = useApiClient()
   const loadLinks = useDocumentLinksLoader()
-  const loadMarkdown = usePublishedMarkdownLoader(documentId, title)
   const [creatingChild, setCreatingChild] = useState(false)
   const createChildPage = useCallback(() => {
     setCreatingChild(true)
@@ -199,7 +198,9 @@ function PublishedBody({
   // The Markdown route answers the current revision, so an older one on screen
   // is not offered: a copy would not be what the reader is looking at.
   const copyMarkdown =
-    revision === undefined ? <CopyMarkdownButton loadMarkdown={loadMarkdown} /> : undefined
+    revision === undefined ? (
+      <LazyCopyMarkdownButton source={{ kind: 'document', documentId }} client={client} />
+    ) : undefined
 
   return (
     <>
@@ -229,12 +230,7 @@ function PublishedBody({
       {bodyHasTitle ? undefined : (
         <LayoutGrid className="pt-8">
           <Block>
-            <div className="flex items-start justify-between gap-6">
-              <h1 className={styles.title()}>{title}</h1>
-              {copyMarkdown === undefined ? undefined : (
-                <span className="flex shrink-0 items-center gap-3 pt-1.5">{copyMarkdown}</span>
-              )}
-            </div>
+            <h1 className={styles.title()}>{title}</h1>
             {byline === undefined ? undefined : <div className="mt-4">{byline}</div>}
           </Block>
         </LayoutGrid>
@@ -251,7 +247,7 @@ function PublishedBody({
         loadChildPages={childPages}
         onCreateChildPage={canCreateChild ? createChildPage : undefined}
         afterTitle={bodyHasTitle ? byline : undefined}
-        pageActions={bodyHasTitle ? copyMarkdown : undefined}
+        pageActions={copyMarkdown}
         onFollowLink={followLink}
         loadLinks={loadLinks}
         className={styles.body()}

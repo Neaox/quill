@@ -265,7 +265,7 @@ describe('the reading view', () => {
     ).toBeInTheDocument()
   })
 
-  it('copies the published Markdown as a reader may have it: title first, no front matter, no notes', async () => {
+  it('copies the published Markdown as the server trims it for reading', async () => {
     const written: string[] = []
     const user = userEvent.setup()
     Object.defineProperty(window.navigator, 'clipboard', {
@@ -275,21 +275,24 @@ describe('the reading view', () => {
     onTestFinished(() => {
       Reflect.deleteProperty(window.navigator, 'clipboard')
     })
+    const asked: string[] = []
     renderApp(
       READING_PATH,
       readingRoutes({
-        'GET /api/documents/{id}/content': () =>
-          jsonResponse(200, {
+        'GET /api/documents/{id}/content': (request) => {
+          asked.push(new URL(request.url).search)
+          return jsonResponse(200, {
             revision: 'b'.repeat(40),
-            frontMatter: { id: 'doc-1' },
-            markdown:
-              '---\nid: doc-1\n---\n\n# Regional failover\n\nMove traffic.\n\n:::notes\nSay it aloud.\n:::\n',
-          }),
+            frontMatter: {},
+            markdown: '# Regional failover\n\nMove traffic.\n',
+          })
+        },
       }),
     )
 
     await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }))
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(asked).toEqual(['?for=reading'])
     expect(written).toEqual(['# Regional failover\n\nMove traffic.\n'])
   })
 

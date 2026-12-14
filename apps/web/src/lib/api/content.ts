@@ -1,9 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
 
 import type { ApiClient } from '@quill/api-client'
 
-import { importOnDemand } from '../on-demand-imports.ts'
 import { useApiClient } from './client-context.tsx'
 import { toApiError } from './errors.ts'
 import { request } from './http.ts'
@@ -166,26 +164,6 @@ export function usePublishedContent(documentId: string | undefined) {
     enabled: documentId !== undefined,
     staleTime: Number.POSITIVE_INFINITY,
   })
-}
-
-/**
- * The published Markdown of a document as a reader may copy it: front matter
- * and presenter notes removed, title first (`readerMarkdown`). Read when
- * asked, from the content route, so it is always the head revision and never
- * a stale copy; the Markdown pipeline is fetched on first use, as most
- * readers never copy a page.
- */
-export function usePublishedMarkdownLoader(documentId: string, title: string) {
-  const client = useApiClient()
-  return useCallback(async () => {
-    const [content, { readerMarkdown }] = await Promise.all([
-      request<PublishedContent>(
-        client.GET('/api/documents/{id}/content', { params: { path: { id: documentId } } }),
-      ),
-      importOnDemand(() => import('@quill/markdown/reader-markdown')),
-    ])
-    return readerMarkdown({ markdown: content.markdown, title })
-  }, [client, documentId, title])
 }
 
 /** Every revision that touched this document, newest first. */

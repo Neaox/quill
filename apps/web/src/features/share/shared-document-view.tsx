@@ -1,14 +1,13 @@
 import { tv } from '@quill/ui'
 
 import {
-  useSharedMarkdownLoader,
+  useApiClient,
   type OutlineEntry,
   type SharedDocument,
   type SharedNode,
 } from '../../lib/api/index.ts'
 import { useFollowLink } from '../../lib/routing/use-follow-link.ts'
-import { CopyMarkdownButton } from '../documents/copy-markdown-button.tsx'
-import { DocumentBody } from '../documents/document-body.tsx'
+import { DocumentBody, LazyCopyMarkdownButton } from '../documents/document-body.tsx'
 import { PublicFactsByline } from '../documents/properties/facts-byline.tsx'
 import { TableOfContents } from '../documents/table-of-contents.tsx'
 import { SharedNavigation } from './shared-navigation.tsx'
@@ -69,7 +68,10 @@ export function SharedDocumentView({
   documentRef,
 }: SharedDocumentViewProps) {
   const copyMarkdown = (
-    <CopyMarkdownButton loadMarkdown={useSharedMarkdownLoader(token, documentRef)} />
+    <LazyCopyMarkdownButton
+      source={{ kind: 'share', token, reference: documentRef }}
+      client={useApiClient()}
+    />
   )
   // A document written from a template or by hand opens with its own title as
   // an `h1` in the body. Adding the page's title above it would show it twice
@@ -85,10 +87,7 @@ export function SharedDocumentView({
       <main className={styles.main()}>
         {bodyHasTitle ? undefined : (
           <>
-            <div className="flex items-start justify-between gap-6">
-              <h1 className={styles.title()}>{title}</h1>
-              <span className="flex shrink-0 items-center gap-3 pt-1.5">{copyMarkdown}</span>
-            </div>
+            <h1 className={styles.title()}>{title}</h1>
             <PublicFactsByline facts={facts} className="mt-4" />
           </>
         )}
@@ -97,7 +96,7 @@ export function SharedDocumentView({
           html={html}
           label={title}
           afterTitle={bodyHasTitle ? <PublicFactsByline facts={facts} /> : undefined}
-          pageActions={bodyHasTitle ? copyMarkdown : undefined}
+          pageActions={copyMarkdown}
           onFollowLink={followLink}
         />
       </main>

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { enhanceCodeBlocks } from '@quill/design-css/code-blocks'
@@ -12,6 +12,7 @@ import { readableBodyLinks, routeBodyLinks } from './body-links.ts'
 import type { DocumentLinksLoader } from './body-links.ts'
 import { fillChildPageSlots } from './child-pages-slots.ts'
 import type { ChildPagesSlotsOptions } from './child-pages-slots.ts'
+import type { CopyMarkdownProps } from './copy-markdown-button.tsx'
 import { LinkPeek } from './link-peek/link-peek.tsx'
 import { importOnDemand } from '../../lib/on-demand-imports.ts'
 
@@ -307,4 +308,25 @@ function addEyebrow(article: Element, eyebrow: string | undefined): void {
   paragraph.dataset['eyebrow'] = 'collection'
   paragraph.textContent = eyebrow
   title.before(paragraph)
+}
+
+const CopyMarkdown = lazy(() =>
+  importOnDemand(() => import('./copy-markdown-button.tsx')).then((loaded) => ({
+    default: loaded.CopyMarkdown,
+  })),
+)
+
+/**
+ * "Copy as Markdown", fetched after the page has drawn: the reading route has
+ * a byte budget (`quill-plan.md` section 31), and most readers never press it.
+ * Until it arrives the slot it is drawn into (`.page-actions`) holds
+ * its height, so the title and the body do not move when it does. Declared beside the body's own
+ * on-demand import, so the two share one preload list.
+ */
+export function LazyCopyMarkdownButton(props: CopyMarkdownProps) {
+  return (
+    <Suspense fallback={null}>
+      <CopyMarkdown {...props} />
+    </Suspense>
+  )
 }
