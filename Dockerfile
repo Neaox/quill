@@ -67,9 +67,12 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 
 FROM alpine:${ALPINE_VERSION} AS runtime
 # Node links against libstdc++, libgcc and libatomic. git: a workspace that
-# reads a repository fetches it with the git CLI, over HTTPS only (ADR-061).
+# reads a repository fetches it with the git CLI, over HTTPS only (ADR-061),
+# and a backup bundles each workspace with it. postgresql-client: `pg_dump`
+# and `pg_restore` for backup and restore; they must be at least as new as the
+# database, and Alpine's default is its newest major, which reads older ones.
 # The server handles SIGTERM itself, so it runs as PID 1 without an init.
-RUN apk add --no-cache libstdc++ libgcc libatomic git ca-certificates \
+RUN apk add --no-cache libstdc++ libgcc libatomic git postgresql-client ca-certificates \
  && addgroup -g 1000 node \
  && adduser -u 1000 -G node -s /bin/sh -D node \
  && mkdir -p /data && chown node:node /data
@@ -77,6 +80,11 @@ COPY --from=base /usr/local/bin/node /usr/local/bin/node
 # A library a new Node release links against and this list lacks fails the
 # build here, not the container at start.
 RUN node --version
+# `git backfill` needs git 2.49 (ADR-061, MINIMUM_GIT_VERSION). An Alpine
+# release that ships an older git fails the build here, not a sync at runtime.
+RUN git --version \
+ && [ "$(git --version | sed -n 's/^git version \([0-9]*\.[0-9]*\).*/\1/p' | { cat; echo 2.49; } | sort -V | head -n 1)" = "2.49" ] \
+ && pg_dump --version
 WORKDIR /app
 COPY --from=runtime-tree --chown=node:node /app /app
 USER node

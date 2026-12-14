@@ -70,7 +70,8 @@ A new PostgreSQL minor release is a restart. A new major cannot open the previou
 | A Postgres major in development waits for approval | `renovate.json`, `dependencyDashboardApproval` | Built |
 | Supported PostgreSQL range tested at both ends | CI matrix on the oldest and newest major | To build: CI runs 17 only today, which is the whole range |
 | Below-minimum PostgreSQL refused on start | a check in the server's start-up, beside the migrator | To build |
-| Backup before migrating | the migrator calls `quill backup` when a destination is configured | To build, with `quill backup` (M4) |
+| `backup` and `restore` commands | `apps/server/src/scripts/backup/`, and the restore drill in CI (`container`) | Built; the commands are `backup-cli.ts` and `restore-cli.ts`, not `quill backup` |
+| Backup before migrating | the migrator calls the backup when a destination is configured | To build |
 | Automatic Postgres major upgrade for bundled databases | the upgrade step in the reference Compose file and Helm chart, with an upgrade test from each supported major | To build, with the Compose file and chart (M4) |
 | Breaking changes only in majors from the first beta | ADR-033's OpenAPI diff, migration lint and format corpus | As ADR-033 |
 

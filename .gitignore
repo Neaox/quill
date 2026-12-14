@@ -44,3 +44,5 @@ Thumbs.db
 # Throw-away Playwright probes: scratch, never committed (they fail the gate by design).
 e2e/.probe-*
 e2e/.drawio-*
+
+quill.env
