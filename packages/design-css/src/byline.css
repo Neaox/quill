@@ -225,8 +225,7 @@ dl.byline-facts {
   color: var(--color-warning);
 }
 
-.byline-lifecycle[data-lifecycle='lapsed']::before,
-.lifecycle-notice::before {
+.byline-lifecycle[data-lifecycle='lapsed']::before {
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 0;
@@ -259,68 +258,104 @@ dl.byline-facts {
   color: var(--color-border-strong);
 }
 
-/* --- The deprecation notice ------------------------------------------------- */
+/* --- The superseded banner --------------------------------------------------- */
 
 /*
- * "This page is deprecated." with its replacement, under the byline on every
- * surface that reads the page: the React `LifecycleNotice` and the public
- * site's `templates/lifecycle-notice.ts` draw this one markup.
+ * "This page no longer applies." above the title of a deprecated page, with
+ * the page that replaces it one button away. The React `SupersededBanner` and
+ * the public site's `templates/superseded-banner.ts` draw this one markup. It
+ * stands outside the page's prose, so it never takes part in its rhythm: each
+ * surface sets it above the title and gives it the room it needs.
+ *
+ * Warning, not danger: nothing is broken, the page is old. The mark is a
+ * history clock drawn by a mask, so both renderers share it without an icon.
  */
-.lifecycle-notice {
+.superseded-banner {
   display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
   padding: 0.75rem 1rem;
-  border: 1px solid color-mix(in oklch, var(--color-danger) 28%, var(--color-border));
-  border-radius: 0.5rem;
-  background-color: var(--color-danger-subtle);
-  color: var(--color-foreground);
+  border-radius: 0.625rem;
+  background-color: var(--color-warning-subtle);
+  color: var(--color-warning);
   font-family: var(--font-sans);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   line-height: 1.375rem;
 }
 
-.lifecycle-notice::before {
-  content: '';
-  margin-top: 0.3125rem;
-  background-color: var(--color-danger);
-}
-
-.lifecycle-notice .lifecycle-notice-text {
-  margin: 0;
+.superseded-banner .superseded-banner-text {
+  flex: 1 1 18rem;
   min-width: 0;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
-.lifecycle-notice .lifecycle-notice-title {
-  font-weight: 600;
+.superseded-banner .superseded-banner-text::before {
+  content: '';
+  display: inline-block;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-inline-end: 0.625rem;
+  vertical-align: -0.1875rem;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E%3Cpath d='M12 7v5l4 2'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
-.lifecycle-notice a {
-  color: var(--color-foreground);
+.superseded-banner .superseded-banner-title {
+  font-weight: 650;
+}
+
+/* The primary action: a link that looks like the button it is for. */
+.superseded-banner .superseded-banner-action {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.5rem;
+  background-color: var(--color-accent);
+  color: var(--color-accent-foreground);
+  font-size: 0.8125rem;
   font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklch, var(--color-danger) 50%, transparent);
-  text-underline-offset: 0.2em;
+  line-height: 1.125rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
-.lifecycle-notice a:hover {
-  text-decoration-color: currentColor;
+.superseded-banner .superseded-banner-action::after {
+  content: '';
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='m12 5 7 7-7 7'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
-.lifecycle-notice a:focus-visible {
+.superseded-banner .superseded-banner-action:hover {
+  background-color: var(--color-accent-hover);
+}
+
+.superseded-banner .superseded-banner-action:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
-  border-radius: 2px;
 }
 
-.byline + .lifecycle-notice {
-  margin-top: 1rem;
-}
-
-/* Among prose's blocks, less what the byline leaves below it (below). */
-.prose > .byline + .lifecycle-notice {
-  margin-top: calc(1rem + var(--prose-space-block) - 1.5rem);
+/* On a phone the button is the whole width and a thumb's height. */
+@media (max-width: 40rem) {
+  .superseded-banner .superseded-banner-action {
+    flex: 1 1 100%;
+    justify-content: center;
+    min-height: 2.75rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
 }
 
 /* --- Review ---------------------------------------------------------------- */
@@ -415,7 +450,7 @@ dl.byline-facts {
  * In the application it arrives in a slot the reading view puts after the
  * title (`document-body.tsx`), which takes no room until something is in it.
  *
- * Below the byline and the deprecation notice the document starts 1.5rem on,
+ * Below the byline the document starts 1.5rem on,
  * whatever starts it. In prose's rhythm (`prose.css`) that is their bottom
  * margin, measured against the flow, so a plain block lands there; a heading
  * takes the flow instead of its own wider space, and an object or a rule has
@@ -426,16 +461,16 @@ dl.byline-facts {
   margin-top: calc(1rem + var(--prose-space-block) - var(--prose-space-after-title));
 }
 
-.prose > :where(.byline, [data-byline-slot], .lifecycle-notice):where(:not(:last-child)) {
+.prose > :where(.byline, [data-byline-slot]):where(:not(:last-child)) {
   margin-bottom: calc(1.5rem - var(--prose-space-block));
 }
 
-.prose > :is(.byline, [data-byline-slot], .lifecycle-notice):has(+ .table-block) {
+.prose > :is(.byline, [data-byline-slot]):has(+ .table-block) {
   margin-bottom: calc(1.5rem - var(--prose-space-object-before));
 }
 
 .prose
-  > :is(.byline, [data-byline-slot], .lifecycle-notice)
+  > :is(.byline, [data-byline-slot])
   + :where(
     h2,
     h3,
@@ -453,7 +488,7 @@ dl.byline-facts {
     .details,
     .accordion
   ),
-.prose > :is(.byline, [data-byline-slot], .lifecycle-notice) + .footnotes {
+.prose > :is(.byline, [data-byline-slot]) + .footnotes {
   margin-top: var(--prose-space-block);
 }
 
@@ -470,13 +505,74 @@ dl.byline-facts {
 @media (forced-colors: active) {
   .byline-status,
   .byline-lifecycle,
-  .lifecycle-notice,
+  .superseded-banner,
   .byline .byline-tag[class] {
     border: 1px solid CanvasText;
   }
 
-  .byline-lifecycle::before,
-  .lifecycle-notice::before {
+  .byline-lifecycle::before {
     background-color: CanvasText;
+  }
+
+  .superseded-banner .superseded-banner-action {
+    border: 1px solid ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+}
+
+/*
+ * The page's actions: "Copy as Markdown" at the top right of a reading
+ * surface, level with the title (docs-site board, page and superseded
+ * states). The public site draws it as a link and the reader script upgrades
+ * it to a button; the signed-in reader and the share page draw a button of the kit's. The
+ * public site's own button, `.copy-markdown`, is in `public-site.css`.
+ *
+ * Wide, the group sits over the content column's right edge and the title
+ * leaves it room; narrow, it is a line of its own above the title, because
+ * the title needs the whole measure on a phone.
+ */
+.page-actions {
+  grid-column: content;
+  justify-self: end;
+  min-height: 2rem;
+  margin-block-end: 0.5rem;
+}
+
+/*
+ * The group is the grid's first child and takes no part in the flow's
+ * spacing: the block after it keeps the top edge the group's absence gave it.
+ */
+.layout-grid:has(> .page-actions) > :nth-child(2) {
+  margin-top: 0;
+}
+
+/*
+ * The grid is its own container, and a container query never matches the
+ * container itself, so the anchor for the group's offset is set outside it.
+ * Left to the query, the group was placed against the viewport and sat behind
+ * the page's header.
+ */
+.layout-grid:has(> .page-actions) {
+  position: relative;
+}
+
+/* A phone's thumb: the button is a 44 pixel target where the group has a line to itself. */
+@container grid (width < 40rem) {
+  .layout-grid > .page-actions :is(button, .copy-markdown) {
+    height: 2.75rem;
+  }
+}
+
+@container grid (min-width: 40rem) {
+  .layout-grid > .page-actions {
+    position: absolute;
+    top: 0.25rem;
+    margin-block-end: 0;
+  }
+
+  /* Room for the group beside the title; the byline and the body keep the measure. */
+  .layout-grid:has(> .page-actions) > h1 {
+    padding-inline-end: 11rem;
   }
 }

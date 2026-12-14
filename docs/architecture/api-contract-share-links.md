@@ -45,6 +45,7 @@ ShareLink = {
 |---|---|---|
 | `GET /api/share/:token` | The link's target document | `200 SharedDocument`; `404` |
 | `GET /api/share/:token/documents/:id/rendered` | A document inside a subtree link | `200 SharedBody`; `304`; `404` |
+| `GET /api/share/:token/markdown`, `GET /api/share/:token/documents/:id/markdown` | The page's published Markdown for copying (`readerMarkdown`: title first, no front matter, presenter notes or scaffolding), under the same scope rules as the reads above; not in the OpenAPI description | `200 text/markdown`; `304`; `404` |
 
 ```ts
 SharedDocument = {
@@ -60,7 +61,7 @@ SharedNode = { id, shortId, title, slug, children: SharedNode[] }
 
 `:id` takes a document's UUID or its short key, with or without the title words in front of it (ADR-035), exactly as `/api/documents/:id` does.
 
-`GET /api/share/:token/documents/:id/rendered` sets an `ETag` of the render-cache key and honours `If-None-Match` (ADR-031) on an **exact match**, which is what a client that was handed the tag sends back. A weak validator (`W/"..."`) and a comma-separated list of tags are not honoured: the body is re-sent, which is correct if wasteful, and no client of this API produces either. `GET /api/share/:token` sets no tag: its body also carries the link and the navigation, neither of which is part of that key.
+The Markdown routes are one audited use of the link each, `noindex`, and refuse exactly as the reads do. `GET /api/share/:token/documents/:id/rendered` sets an `ETag` of the render-cache key and honours `If-None-Match` (ADR-031) on an **exact match**, which is what a client that was handed the tag sends back. A weak validator (`W/"..."`) and a comma-separated list of tags are not honoured: the body is re-sent, which is correct if wasteful, and no client of this API produces either. `GET /api/share/:token` sets no tag: its body also carries the link and the navigation, neither of which is part of that key.
 
 A subtree link's scope is resolved against the tree **on every request**, never against the tree as it was when the link was made — so moving a document out from under the target closes it to that link at once, with the same `404` as everything else.
 

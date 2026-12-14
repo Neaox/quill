@@ -1,0 +1,2 @@
+Changed: A deprecated page now opens with a banner above its title, "This page no longer applies", naming the page that replaced it with an "Open" button, in the app, on share links, on the public site and in the reader preview.
+Added: A deprecated page can carry `supersededOn`, the day it was superseded in YYYY-MM-DD form, which the banner states; the properties line offers it only for deprecated pages, and the API's deprecated lifecycle carries it as `supersededOn`.

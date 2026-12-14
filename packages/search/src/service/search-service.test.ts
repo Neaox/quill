@@ -9,6 +9,7 @@ import { createInMemorySearchIndex } from '../test-support/index.ts'
 import { shareVisibility, visibilityFilter } from '../visibility/visibility-filter.ts'
 import type { SearchHits, SearchIndex } from './search-index.ts'
 import { createSearchService } from './search-service.ts'
+import type { SearchService } from './search-service.ts'
 
 const WORKSPACE_A = workspaceId('11111111-1111-4111-8111-111111111111')
 const WORKSPACE_B = workspaceId('22222222-2222-4222-8222-222222222222')
@@ -19,7 +20,7 @@ const REVISION = revisionId('a'.repeat(40))
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: DOCUMENT_ID,
     revision: REVISION,
     workspaceId: WORKSPACE_A,
@@ -44,6 +45,9 @@ const numbered = (n: number) => documentId(`66666666-6666-4666-8666-${String(n).
 function filterFor(...workspaceIds: readonly WorkspaceId[]) {
   return visibilityFilter(workspaceIds, [])
 }
+
+const titles = (result: Awaited<ReturnType<SearchService['search']>>) =>
+  result.ok ? result.value.elsewhere.flatMap((group) => group.hits.map((hit) => hit.title)) : []
 
 describe('createSearchService', () => {
   it('returns a parse error for an unparseable query, without calling the index', async () => {
@@ -122,13 +126,19 @@ describe('createSearchService', () => {
       search,
       suggest: vi.fn<SearchIndex['suggest']>(),
       facets: vi.fn<SearchIndex['facets']>(),
+      list: vi.fn<SearchIndex['list']>(),
     }
     const service = createSearchService(index)
 
     await service.search({ queryText: 'hello', filter: filterFor(WORKSPACE_A) })
 
     expect(search).toHaveBeenCalledWith(
-      { clauses: [{ kind: 'term', value: 'hello', negated: false }] },
+      {
+        clauses: [
+          { kind: 'term', value: 'hello', negated: false },
+          filter('status', 'archived', true),
+        ],
+      },
       filterFor(WORKSPACE_A),
       DEFAULT_RANKING_PROFILE,
       { limit: 20 },
@@ -145,6 +155,7 @@ describe('createSearchService', () => {
       search,
       suggest: vi.fn<SearchIndex['suggest']>(),
       facets: vi.fn<SearchIndex['facets']>(),
+      list: vi.fn<SearchIndex['list']>(),
     }
     const profile = { ...DEFAULT_RANKING_PROFILE, exactPhraseBoost: 5 }
     const service = createSearchService(index, profile)
@@ -158,7 +169,12 @@ describe('createSearchService', () => {
     })
 
     expect(search).toHaveBeenCalledWith(
-      { clauses: [{ kind: 'term', value: 'hello', negated: false }] },
+      {
+        clauses: [
+          { kind: 'term', value: 'hello', negated: false },
+          filter('status', 'archived', true),
+        ],
+      },
       filterFor(WORKSPACE_A),
       profile,
       { limit: 5, cursor: 'page-2', currentWorkspaceId: WORKSPACE_B },
@@ -176,6 +192,7 @@ describe('createSearchService', () => {
       search,
       suggest: vi.fn<SearchIndex['suggest']>(),
       facets: vi.fn<SearchIndex['facets']>(),
+      list: vi.fn<SearchIndex['list']>(),
     }
     const service = createSearchService(index)
 
@@ -319,7 +336,12 @@ describe('createSearchService', () => {
       await service.search(asked)
       await service.facets({ ...asked, facets: [], propertyFacets: ['state'], limit: 8 })
 
-      const expected = { clauses: [{ ...filter('prop', 'state=proposed'), shorthand: true }] }
+      const expected = {
+        clauses: [
+          { ...filter('prop', 'state=proposed'), shorthand: true },
+          filter('status', 'archived', true),
+        ],
+      }
       expect(search.mock.calls[0]?.[0]).toEqual(expected)
       expect(facets).toHaveBeenCalledWith(expected, visibility.filter, {
         facets: [],
@@ -332,7 +354,9 @@ describe('createSearchService', () => {
       const search = vi.fn<SearchIndex['search']>().mockResolvedValue({ hits: [] })
       const service = createSearchService({ ...createInMemorySearchIndex(), search })
       await service.search({ queryText: 'state:proposed', filter: visibility.filter })
-      expect(search.mock.calls[0]?.[0]).toEqual({ clauses: [term('state:proposed')] })
+      expect(search.mock.calls[0]?.[0]).toEqual({
+        clauses: [term('state:proposed'), filter('status', 'archived', true)],
+      })
     })
   })
 
@@ -363,7 +387,12 @@ describe('createSearchService', () => {
       })
       expect(result).toEqual({ ok: true, value: { tag: [] } })
       expect(facets).toHaveBeenCalledWith(
-        { clauses: [{ kind: 'term', value: 'hello', negated: false }] },
+        {
+          clauses: [
+            { kind: 'term', value: 'hello', negated: false },
+            filter('status', 'archived', true),
+          ],
+        },
         filterFor(WORKSPACE_A),
         { facets: ['tag'], limit: 8 },
       )
@@ -397,5 +426,83 @@ describe('createSearchService', () => {
     const index = createInMemorySearchIndex()
     const service = createSearchService(index, DEFAULT_RANKING_PROFILE)
     expect(service.profile).toBe(DEFAULT_RANKING_PROFILE)
+  })
+
+  describe('archived pages', () => {
+    const live = aDocument({ documentId: numbered(1), title: 'Single region deployment live' })
+    const archived = aDocument({
+      documentId: numbered(2),
+      title: 'Single region deployment archived',
+      status: 'archived',
+    })
+
+    async function serviceWithBoth() {
+      const index = createInMemorySearchIndex({ now: () => UPDATED_AT })
+      await index.index(live)
+      await index.index(archived)
+      return createSearchService(index)
+    }
+    const asking = (queryText: string) => ({ queryText, filter: filterFor(WORKSPACE_A) })
+    it('leaves them out of results unless the query says archived:include', async () => {
+      const service = await serviceWithBoth()
+      expect(titles(await service.search(asking('region')))).toEqual([
+        'Single region deployment live',
+      ])
+      expect(titles(await service.search(asking('region archived:include')))).toHaveLength(2)
+    })
+
+    it('leaves them out of the counts the same way', async () => {
+      const service = await serviceWithBoth()
+      const counted = await service.facets({ ...asking('region'), facets: ['status'], limit: 8 })
+      expect(counted).toEqual({ ok: true, value: { status: [{ value: 'published', count: 1 }] } })
+    })
+
+    it('says how many it left out, and nothing when they are shown', async () => {
+      const service = await serviceWithBoth()
+      expect(await service.archivedHidden(asking('region'))).toEqual({ ok: true, value: 1 })
+      expect(await service.archivedHidden(asking('region archived:include'))).toEqual({
+        ok: true,
+        value: 0,
+      })
+      expect(await service.archivedHidden(asking('region status:draft'))).toEqual({
+        ok: true,
+        value: 0,
+      })
+    })
+
+    it('reports a query that does not parse instead of a count', async () => {
+      const service = await serviceWithBoth()
+      expect(await service.archivedHidden(asking('title:'))).toMatchObject({
+        ok: false,
+        error: { kind: 'empty-filter-value' },
+      })
+    })
+
+    it('counts within the workspace the reader is in and the visibility the request already resolved', async () => {
+      const service = await serviceWithBoth()
+      const visibleToA = filterFor(WORKSPACE_A)
+      expect(
+        await service.archivedHidden({
+          ...asking('region'),
+          currentWorkspaceId: WORKSPACE_A,
+          visibility: shareVisibility(visibleToA),
+        }),
+      ).toEqual({ ok: true, value: 1 })
+    })
+
+    it('counts only what the rest of the query matches', async () => {
+      const service = await serviceWithBoth()
+      expect(await service.archivedHidden(asking('nothing-like-this'))).toEqual({
+        ok: true,
+        value: 0,
+      })
+    })
+
+    it('shows them when the query asks for the status', async () => {
+      const service = await serviceWithBoth()
+      expect(titles(await service.search(asking('region status:archived')))).toEqual([
+        'Single region deployment archived',
+      ])
+    })
   })
 })

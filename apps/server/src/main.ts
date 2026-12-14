@@ -57,6 +57,7 @@ import { createUnitOfWork } from './infrastructure/repositories/unit-of-work.ts'
 import { createEnvelopeCipher } from './infrastructure/secrets/envelope-cipher.ts'
 import { createKeyProvider } from './infrastructure/secrets/key-provider.ts'
 import { createSecretResolver } from './infrastructure/secrets/resolve-secret.ts'
+import { ensureGroupGrants } from './application/group-grants.ts'
 import { validateSecretsConfigured } from './infrastructure/secrets/boot-validation.ts'
 import type { SecretExistenceCheck } from './infrastructure/secrets/boot-validation.ts'
 import { createSettingsStore } from './infrastructure/settings-store.ts'
@@ -212,6 +213,28 @@ if (config.mailer.driver === 'smtp' && config.mailer.user !== undefined) {
 await validateSecretsConfigured({ uow, secrets, clock, ids }, secretChecks, (message) =>
   warnAtStartup({ source: 'secrets' }, message),
 )
+// A group the provider fills can be given its role over the instance here, so
+// it does not wait for somebody to grant it by hand (`OIDC_<ID>_GROUP_GRANTS`).
+const groupGrants = await Promise.all(
+  config.oidcProviders.map(async (provider) => ({
+    provider,
+    ...(await ensureGroupGrants({ uow, clock, ids }, provider.groupPolicy.grants)),
+  })),
+)
+for (const { provider, granted, unmatched } of groupGrants) {
+  for (const name of granted) {
+    process.stdout.write(
+      `Granted the "${name}" group its role over the instance (${provider.id})\n`,
+    )
+  }
+  for (const name of unmatched) {
+    warnAtStartup(
+      { source: 'oidc-group-grants', provider: provider.id },
+      `${providerVariablePrefix(provider.id)}GROUP_GRANTS names "${name}", ` +
+        `which matches no group, or more than one: create it, or give the groups distinct names.`,
+    )
+  }
+}
 const blobStore = createBlobStore(config.blobStore)
 // A server killed mid-upload leaves a half-written temporary file behind; on
 // disk they would accumulate for ever. An hour is far longer than any upload

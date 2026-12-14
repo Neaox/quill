@@ -8,11 +8,13 @@
   "exports": {
     ".": "./src/index.ts",
     "./parse": "./src/pipeline/parse-document.ts",
+    "./reader-markdown": "./src/reader-markdown/reader-markdown.ts",
     "./chunks": "./src/pipeline/chunk-schedule.ts",
     "./parse-chunk": "./src/pipeline/parse-chunk.ts",
     "./blocks": "./src/prosemirror/blocks.ts",
     "./code-languages": "./src/code-group/languages.ts",
     "./child-pages-slot": "./src/navigation/slot-key.ts",
+    "./document-list-slot": "./src/documents/slot-key.ts",
     "./emoji-shortcodes": "./src/emoji/shortcodes.ts",
     "./emoji-names": "./src/emoji/names.ts",
     "./emoji-glyph": "./src/emoji/monochrome.ts",

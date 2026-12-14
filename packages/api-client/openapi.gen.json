@@ -4013,7 +4013,7 @@
               ],
               "properties": {
                 "name": {
-                  "pattern": "^(?!(?:title|tag|owner|status|collection|in|by|team|prop)$)[a-z][a-z0-9_-]{0,63}$",
+                  "pattern": "^(?!(?:title|tag|owner|status|collection|in|by|team|prop|archived)$)[a-z][a-z0-9_-]{0,63}$",
                   "type": "string"
                 },
                 "label": {
@@ -13166,6 +13166,17 @@
         "parameters": [
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "reading"
+              ]
+            },
+            "in": "query",
+            "name": "for",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string"
             },
             "in": "path",
@@ -13555,6 +13566,10 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "supersededOn": {
+                                  "format": "date",
+                                  "type": "string"
                                 }
                               }
                             }
@@ -14774,6 +14789,117 @@
         }
       }
     },
+    "/api/documents/{id}/document-list": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "slot",
+            "required": true
+          },
+          {
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "state",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "area",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 8,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "decided",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "sort",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "after",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "before",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "html",
+                    "count"
+                  ],
+                  "properties": {
+                    "html": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/documents/links": {
       "post": {
         "requestBody": {
@@ -14821,6 +14947,82 @@
                         ],
                         "properties": {
                           "reference": {
+                            "type": "string"
+                          },
+                          "href": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/relations": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "referencedBy",
+                    "related"
+                  ],
+                  "properties": {
+                    "referencedBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "documentId",
+                          "title",
+                          "href"
+                        ],
+                        "properties": {
+                          "documentId": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "href": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "related": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "documentId",
+                          "title",
+                          "href"
+                        ],
+                        "properties": {
+                          "documentId": {
+                            "type": "string"
+                          },
+                          "title": {
                             "type": "string"
                           },
                           "href": {
@@ -16641,7 +16843,8 @@
                           "tags",
                           "contributors",
                           "contributorCount",
-                          "alsoCalled"
+                          "alsoCalled",
+                          "deprecated"
                         ],
                         "properties": {
                           "documentId": {
@@ -16742,6 +16945,54 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "deprecated": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "supersededOn",
+                                  "replacement"
+                                ],
+                                "properties": {
+                                  "supersededOn": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "replacement": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "title",
+                                          "href"
+                                        ],
+                                        "properties": {
+                                          "title": {
+                                            "type": "string"
+                                          },
+                                          "href": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
                           }
                         }
                       }
@@ -16793,7 +17044,8 @@
                                 "tags",
                                 "contributors",
                                 "contributorCount",
-                                "alsoCalled"
+                                "alsoCalled",
+                                "deprecated"
                               ],
                               "properties": {
                                 "documentId": {
@@ -16892,6 +17144,54 @@
                                     },
                                     {
                                       "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deprecated": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "supersededOn",
+                                        "replacement"
+                                      ],
+                                      "properties": {
+                                        "supersededOn": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "replacement": {
+                                          "anyOf": [
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "title",
+                                                "href"
+                                              ],
+                                              "properties": {
+                                                "title": {
+                                                  "type": "string"
+                                                },
+                                                "href": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
                                     }
                                   ]
                                 }
@@ -17019,6 +17319,10 @@
                           }
                         }
                       }
+                    },
+                    "archivedHidden": {
+                      "minimum": 1,
+                      "type": "integer"
                     }
                   }
                 }
@@ -17087,44 +17391,9 @@
         "parameters": [
           {
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "enum": [
-                    "by"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "team"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "tag"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "collection"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "in"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "status"
-                  ]
-                }
-              ]
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "maxLength": 64,
+              "type": "string"
             },
             "in": "query",
             "name": "field",
@@ -17539,6 +17808,10 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "supersededOn": {
+                                  "format": "date",
+                                  "type": "string"
                                 }
                               }
                             }
@@ -17742,6 +18015,10 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "supersededOn": {
+                                  "format": "date",
+                                  "type": "string"
                                 }
                               }
                             }
@@ -18177,7 +18454,7 @@
                             ],
                             "properties": {
                               "name": {
-                                "pattern": "^(?!(?:title|tag|owner|status|collection|in|by|team|prop)$)[a-z][a-z0-9_-]{0,63}$",
+                                "pattern": "^(?!(?:title|tag|owner|status|collection|in|by|team|prop|archived)$)[a-z][a-z0-9_-]{0,63}$",
                                 "type": "string"
                               },
                               "label": {
@@ -18515,7 +18792,7 @@
                           ],
                           "properties": {
                             "name": {
-                              "pattern": "^(?!(?:title|tag|owner|status|collection|in|by|team|prop)$)[a-z][a-z0-9_-]{0,63}$",
+                              "pattern": "^(?!(?:title|tag|owner|status|collection|in|by|team|prop|archived)$)[a-z][a-z0-9_-]{0,63}$",
                               "type": "string"
                             },
                             "label": {
@@ -18730,7 +19007,7 @@
                             ],
                             "properties": {
                               "name": {
-                                "pattern": "^(?!(?:title|tag|owner|status|collection|in|by|team|prop)$)[a-z][a-z0-9_-]{0,63}$",
+                                "pattern": "^(?!(?:title|tag|owner|status|collection|in|by|team|prop|archived)$)[a-z][a-z0-9_-]{0,63}$",
                                 "type": "string"
                               },
                               "label": {

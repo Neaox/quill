@@ -33,7 +33,7 @@ import { ReviewActions } from '../review/review-actions.tsx'
 import { MountOnFirstOpen } from '../../lib/mount-on-first-open.tsx'
 import { DocumentReader } from './document-reader.tsx'
 import { DraftNotice } from './draft-notice.tsx'
-import { FactsByline } from './properties/facts-byline.tsx'
+import { FactsBanner, FactsByline } from './properties/facts-byline.tsx'
 import { HealthSignals } from './health-signals.tsx'
 import { PreviewLink, readerPreviewHref } from './preview-link.tsx'
 import { RevisionPanel } from './revision-panel.tsx'
@@ -49,6 +49,12 @@ const RenameDocumentDialog = lazy(async () => ({
     .RenameDocumentDialog,
 }))
 
+// Related pages and what links here are read after the page is: their own
+// chunk, so the reading route carries none of it (quill-plan.md section 31).
+const DocumentRelationsPanel = lazy(async () => ({
+  default: (await importOnDemand(() => import('./document-relations-panel.tsx')))
+    .DocumentRelationsPanel,
+}))
 const AttachmentsPanel = lazy(async () => ({
   default: (await importOnDemand(() => import('./attachments-panel.tsx'))).AttachmentsPanel,
 }))
@@ -332,6 +338,7 @@ export function DocumentPage() {
               workspaceId: document.data.workspaceId,
               collectionId: document.data.collectionId ?? undefined,
             }}
+            banner={<FactsBanner facts={envelope.data?.facts} />}
             byline={
               <FactsByline
                 workspaceSlug={workspaceSlug}
@@ -359,6 +366,9 @@ export function DocumentPage() {
           */}
             <div className="flex flex-col gap-9">
               <TableOfContents key={onScreen} outline={rendered.data?.body.outline ?? NO_OUTLINE} />
+              <Suspense fallback={undefined}>
+                <DocumentRelationsPanel documentId={documentId} />
+              </Suspense>
               <RevisionPanel
                 documentId={documentId}
                 workspaceSlug={workspaceSlug}

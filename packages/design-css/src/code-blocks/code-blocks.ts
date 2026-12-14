@@ -1,6 +1,7 @@
 import type { ClipboardWriter, CopyButton } from './copy.ts'
 import { codeSource, createCopyButton } from './copy.ts'
 import { watchScrollingCode } from './scrolling-code.ts'
+import { make, makeButton } from '../element.ts'
 
 /**
  * Code blocks and code groups, enhanced (ADR-041).
@@ -163,25 +164,20 @@ function enhanceGroup(
   groupsMade += 1
   const id = `code-group-${groupsMade}`
   const key = syncOf(element)
-  const header = doc.createElement('div')
-  header.className = 'code-group-header'
-  const strip = doc.createElement('div')
-  strip.className = 'code-tabs'
+  const header = make(doc, 'div', 'code-group-header')
+  const strip = make(doc, 'div', 'code-tabs')
   strip.setAttribute('role', 'tablist')
   strip.setAttribute('aria-label', 'Code examples')
 
   const tabOf = (card: HTMLElement, index: number): Tab => {
     const label = labelOf(card) || `Code ${index + 1}`
-    const button = doc.createElement('button')
-    button.type = 'button'
-    button.className = 'code-tab'
+    const button = makeButton(doc, 'code-tab')
     button.id = `${id}-tab-${index}`
     button.setAttribute('role', 'tab')
     button.setAttribute('aria-controls', `${id}-panel-${index}`)
     button.dataset['label'] = label
     button.textContent = label
-    const panel = doc.createElement('div')
-    panel.className = 'code-panel'
+    const panel = make(doc, 'div', 'code-panel')
     panel.id = `${id}-panel-${index}`
     panel.setAttribute('role', 'tabpanel')
     panel.setAttribute('aria-labelledby', button.id)
@@ -326,8 +322,7 @@ export function enhanceCodeBlocks(
   /* A block from before cards, or from anywhere else, is given one, so its button has a corner. */
   for (const pre of root.querySelectorAll<HTMLElement>('pre')) {
     if (pre.matches(':is(.code-block, .diagram) > pre')) continue
-    const card = doc.createElement('div')
-    card.className = 'code-block'
+    const card = make(doc, 'div', 'code-block')
     pre.before(card)
     card.append(pre)
     undo.push(() => {

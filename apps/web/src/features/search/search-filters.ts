@@ -44,6 +44,12 @@ export const FILTERS: readonly FilterDescription[] = [
   { key: 'owner', label: 'Owner', hint: 'A named owner of the document', suggests: false },
   { key: 'prop', label: 'Property', hint: 'A custom property: key=value', suggests: false },
   { key: 'title', label: 'Title', hint: 'Words in the title only', suggests: false },
+  {
+    key: 'archived',
+    label: 'Archived',
+    hint: 'Include pages that have been archived',
+    suggests: false,
+  },
 ]
 
 function describe(key: FieldFilterKey): FilterDescription {
@@ -245,14 +251,92 @@ export function tokenAt(text: string, caret: number): QueryToken {
 }
 
 /**
- * The filters a half-typed word begins ("te" offers Team), so discovering a
- * filter does not mean knowing its name. Nothing for an empty word, which would
- * list every filter on every space, and nothing for a word that already is one.
+ * The declared property a token writes, and what has been typed of its value:
+ * `state:pro` when `state` is declared. The query language reads such a token
+ * as a word until the name is declared, so the token itself says nothing; the
+ * declarations decide.
  */
-export function keySuggestions(word: string): readonly FilterDescription[] {
+export function declaredToken(
+  token: QueryToken,
+  properties: readonly DeclaredProperty[],
+): { readonly property: DeclaredProperty; readonly value: string } | undefined {
+  if (token.key !== null) return undefined
+  const body = token.negated ? token.raw.slice(1) : token.raw
+  const match = DECLARED_PREFIX.exec(body)
+  const name = match?.[1]?.toLowerCase()
+  const property = properties.find((candidate) => candidate.name === name)
+  if (match === null || property === undefined) return undefined
+  return { property, value: unquote(body.slice(match[0].length)) }
+}
+
+const DECLARED_PREFIX = /^([A-Za-z][A-Za-z0-9_-]*):/u
+
+/** {@link acceptSuggestion} for a declared property: `state:` and the chosen value, written as people would type it. */
+export function acceptPropertyValue(
+  text: string,
+  token: QueryToken,
+  property: DeclaredProperty,
+  value: string,
+): Edit {
+  const sign = token.negated ? '-' : ''
+  const written = serializeQuery({
+    clauses: [
+      {
+        kind: 'filter',
+        key: 'prop',
+        value: `${property.name}=${value}`,
+        negated: false,
+        shorthand: true,
+      },
+    ],
+  })
+  return replaceToken(text, token, `${sign}${written}`)
+}
+
+/** A filter offered for a half-typed name: a built-in one, or a property the search declares. */
+export interface KeySuggestion {
+  readonly key: string
+  /** What it is called to a person. */
+  readonly label: string
+  /** One line on what it finds. */
+  readonly hint: string
+}
+
+/**
+ * The filters a half-typed word begins ("te" offers Team), so discovering a
+ * filter does not mean knowing its name: the built-in filters first, then the
+ * declared properties. Nothing for an empty word, which would list every filter
+ * on every space, and nothing for a word that already is one.
+ */
+export function keySuggestions(
+  word: string,
+  properties: readonly DeclaredProperty[] = [],
+): readonly KeySuggestion[] {
   const needle = word.toLowerCase()
   if (needle === '') return []
-  return FILTERS.filter((filter) => filter.key.startsWith(needle) && filter.key !== needle)
+  const builtIn = FILTERS.filter((filter) => filter.key.startsWith(needle) && filter.key !== needle)
+  const taken = new Set<string>(FILTERS.map((filter) => filter.key))
+  const declared = properties
+    .filter(
+      (property) =>
+        property.name.startsWith(needle) && property.name !== needle && !taken.has(property.name),
+    )
+    .map((property): KeySuggestion => ({
+      key: property.name,
+      label: property.label,
+      hint: `Pages by their ${property.label.toLowerCase()}`,
+    }))
+  return [...builtIn, ...declared]
+}
+
+/** The text with `token` replaced by a filter's name and its colon, the caret after it, so its values are offered next. */
+export function acceptFilterName(text: string, token: QueryToken, name: string): Edit {
+  const replacement = `${token.negated ? '-' : ''}${name}:`
+  const before = text.slice(0, token.start)
+  return {
+    text: `${before}${replacement}${text.slice(token.end)}`,
+    caret: before.length + replacement.length,
+  }
 }
 
 export interface Edit {
@@ -287,7 +371,13 @@ export function acceptSuggestion(
     const replacement = `${sign}${key}:`
     return { text: `${before}${replacement}${after}`, caret: before.length + replacement.length }
   }
-  const replacement = `${sign}${filterText(key, value)}`
+  return replaceToken(text, token, `${sign}${filterText(key, value)}`)
+}
+
+/** The text with `token` replaced, a space after unless one follows, and the caret after both. */
+function replaceToken(text: string, token: QueryToken, replacement: string): Edit {
+  const before = text.slice(0, token.start)
+  const after = text.slice(token.end)
   const needsSpace = after === '' || !WHITESPACE.test(after.charAt(0))
   const spaced = needsSpace ? `${replacement} ` : replacement
   return {

@@ -1,8 +1,10 @@
 import type { ClipboardWriter } from '../code-blocks/copy.ts'
 import { announce, writeClipboard } from '../code-blocks/copy.ts'
 import type { ResizeObserverClass } from '../viewer/viewer.ts'
+import { pathIcon } from '../icon.ts'
 import { hintFor, iconButton, openViewer, VIEWER_ICONS, viewerControl } from '../viewer/viewer.ts'
 import { readTable, tableToCsv, tableToMarkdown } from './table-text.ts'
+import { make } from '../element.ts'
 
 /**
  * A table, full screen (ADR-040): the same viewer a diagram opens in
@@ -27,8 +29,7 @@ export interface TableViewerOptions {
 /** A table this much wider than the stage overflows it; less is rounding. */
 const TOLERANCE = 2
 
-const FIT_ICON =
-  '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 8h11M5 5.5 2.5 8 5 10.5M11 5.5l2.5 2.5-2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const FIT_ICON = pathIcon('M2.5 8h11M5 5.5 2.5 8 5 10.5M11 5.5l2.5 2.5-2.5 2.5')
 
 /** The attributes the stylesheet reads off a table block, carried onto its frame in the viewer. */
 const CARRIED = ['data-freeze', 'data-headers', 'data-responsive', 'data-sort', 'data-caption']
@@ -113,8 +114,7 @@ export function addTableViewer(
   }
 
   const open = (): void => {
-    const frame = doc.createElement('div')
-    frame.className = 'table-block'
+    const frame = make(doc, 'div', 'table-block')
     frame.dataset['enhanced'] = 'viewer'
     for (const name of CARRIED) {
       const value = block.getAttribute(name)

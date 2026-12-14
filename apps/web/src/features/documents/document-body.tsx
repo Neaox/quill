@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { enhanceCodeBlocks } from '@quill/design-css/code-blocks'
@@ -10,8 +10,11 @@ import { cx, onDemand, Prose, SHELL_HEADER_HEIGHT_PX } from '@quill/ui'
 
 import { readableBodyLinks, routeBodyLinks } from './body-links.ts'
 import type { DocumentLinksLoader } from './body-links.ts'
+import { blockStylesToLoad } from './block-styles.ts'
 import { fillChildPageSlots } from './child-pages-slots.ts'
+import type { ApiClient } from '@quill/api-client'
 import type { ChildPagesSlotsOptions } from './child-pages-slots.ts'
+import type { CopyMarkdownProps } from './copy-markdown-button.tsx'
 import { LinkPeek } from './link-peek/link-peek.tsx'
 import { importOnDemand } from '../../lib/on-demand-imports.ts'
 
@@ -38,6 +41,12 @@ export interface DocumentBodyProps {
    * stable: a new function asks again.
    */
   readonly loadChildPages?: ChildPagesSlotsOptions['load'] | undefined
+  /**
+   * Answers the body's document list slots for this reader and this address
+   * (ADR-058). Omitted, the slots keep their fallback line.
+   */
+  /** The client and document a list in the body is asked of; the code that does it loads on demand. */
+  readonly documentLists?: { readonly client: ApiClient; readonly documentId: string } | undefined
   /** Offered in an empty child pages list to someone who can write here. Keep it stable. */
   readonly onCreateChildPage?: (() => void) | undefined
   /**
@@ -47,6 +56,13 @@ export interface DocumentBodyProps {
    * relative date moving on — without the body being mounted again.
    */
   readonly afterTitle?: ReactNode
+  /**
+   * What goes at the top right of the page, level with its title: "Copy as
+   * Markdown". Rendered by React into a slot the mount puts first in the
+   * article (`.page-actions`, `byline.css`), so it survives a remount of the
+   * body and can change on its own.
+   */
+  readonly pageActions?: ReactNode
   /**
    * Follows a click on a link into the application — another document, a
    * workspace, a share page — without reloading it: normally the router's
@@ -105,8 +121,10 @@ export function DocumentBody({
   eyebrow,
   enhance,
   loadChildPages,
+  documentLists,
   onCreateChildPage,
   afterTitle,
+  pageActions,
   onFollowLink,
   loadLinks,
   expandImages = false,
@@ -122,10 +140,16 @@ export function DocumentBody({
     slot.dataset['bylineSlot'] = ''
     return slot
   })
+  const [actionsSlot] = useState(() => {
+    const slot = document.createElement('div')
+    slot.className = 'page-actions'
+    return slot
+  })
+  const hasActions = pageActions !== undefined
   const mounted = useEffectEvent(() => {
     onMounted?.()
   })
-  const childPages = useRef({ loadChildPages, onCreateChildPage, loadLinks })
+  const childPages = useRef({ loadChildPages, documentLists, onCreateChildPage, loadLinks })
   const followLink = useRef(onFollowLink)
   /* Synchronises the box the mounted body's link listener reads with the
      latest prop, so a new function from the caller costs no remount. */
@@ -136,8 +160,8 @@ export function DocumentBody({
      outside React, with the latest props: read when a body is mounted and
      when a list arrives, so permissions arriving later cause no remount. */
   useEffect(() => {
-    childPages.current = { loadChildPages, onCreateChildPage, loadLinks }
-  }, [loadChildPages, onCreateChildPage, loadLinks])
+    childPages.current = { loadChildPages, documentLists, onCreateChildPage, loadLinks }
+  }, [loadChildPages, documentLists, onCreateChildPage, loadLinks])
 
   /* Synchronises the DOM with eight things React does not render: the
      server's rendered HTML, every code block's copy button and every code
@@ -154,69 +178,96 @@ export function DocumentBody({
     const article = host.current?.querySelector('article')
     if (!(article instanceof HTMLElement)) return undefined
 
-    article.replaceChildren(...blocksOf(html, article.ownerDocument))
-    addEyebrow(article, eyebrow)
-    article.querySelector(':scope > h1')?.after(titleSlot)
+    const blocks = blocksOf(html, article.ownerDocument)
+    const mount = (): (() => void) => {
+      article.replaceChildren(...blocks)
+      addEyebrow(article, eyebrow)
+      article.querySelector(':scope > h1')?.after(titleSlot)
+      // First in the article, where the page's actions are drawn from (`byline.css`); only when
+      // there are some, so a body with none keeps its own first block first.
+      if (hasActions) article.prepend(actionsSlot)
 
-    const disposers = [
-      enhanceCodeBlocks(article, { languageLabel }),
-      enhanceTables(article),
-      enhanceDetails(article),
-      // Every table of contents in the body marks the section being read,
-      // as the rail beside it does (ADR-058).
-      enhanceContents(article.ownerDocument, {
-        links: 'article nav.toc a[href^="#"]',
-        topInset: () => SHELL_HEADER_HEIGHT_PX,
-      }),
-      // The pages under this one, for this reader (ADR-032, ADR-058).
-      ...(childPages.current.loadChildPages === undefined
-        ? []
-        : [
-            fillChildPageSlots(article, {
-              load: childPages.current.loadChildPages,
-              get createChildPage() {
-                return childPages.current.onCreateChildPage
-              },
-            }),
-          ]),
-      // Links into the application are followed by the router (ADR-035).
-      routeBodyLinks(article, () => followLink.current),
-      // Each stored link under its readable address, for this reader.
-      ...(childPages.current.loadLinks === undefined
-        ? []
-        : [readableBodyLinks(article, childPages.current.loadLinks)]),
-      ...(enhance === undefined ? [] : [enhance(article)]),
-    ]
-    // What changes the layout is applied above, with the body, so nothing
-    // shifts; the code's ranges, the diagrams and the animated emoji follow from
-    // their own chunk (`deferred-enhancements.ts`), which is normally here
-    // already — it is asked for when this module loads, below.
-    mounted()
-    let afterDrawing: readonly (() => void)[] = []
-    let attached = true
-    const deferred = deferredEnhancements.current()
-    if (deferred === undefined) {
-      deferredEnhancements.load().then(
-        (arrived) => {
-          if (attached) afterDrawing = arrived.enhanceAfterDrawing(article, { expandImages })
-        },
-        // Without the chunk the body still reads; it is asked for again on
-        // the next mount.
-        () => undefined,
-      )
-    } else {
-      afterDrawing = deferred.enhanceAfterDrawing(article, { expandImages })
+      const disposers = [
+        enhanceCodeBlocks(article, { languageLabel }),
+        enhanceTables(article),
+        enhanceDetails(article),
+        // Every table of contents in the body marks the section being read,
+        // as the rail beside it does (ADR-058).
+        enhanceContents(article.ownerDocument, {
+          links: 'article nav.toc a[href^="#"]',
+          topInset: () => SHELL_HEADER_HEIGHT_PX,
+        }),
+        // The pages under this one, for this reader (ADR-032, ADR-058).
+        ...(childPages.current.loadChildPages === undefined
+          ? []
+          : [
+              fillChildPageSlots(article, {
+                load: childPages.current.loadChildPages,
+                get createChildPage() {
+                  return childPages.current.onCreateChildPage
+                },
+              }),
+            ]),
+        // Links into the application are followed by the router (ADR-035).
+        routeBodyLinks(article, () => followLink.current),
+        // Each stored link under its readable address, for this reader.
+        ...(childPages.current.loadLinks === undefined
+          ? []
+          : [readableBodyLinks(article, childPages.current.loadLinks)]),
+        ...(enhance === undefined ? [] : [enhance(article)]),
+      ]
+      // What changes the layout is applied above, with the body, so nothing
+      // shifts; the code's ranges, the diagrams and the animated emoji follow from
+      // their own chunk (`deferred-enhancements.ts`), which is normally here
+      // already — it is asked for when this module loads, below.
+      mounted()
+      let afterDrawing: readonly (() => void)[] = []
+      let attached = true
+      const deferred = deferredEnhancements.current()
+      if (deferred === undefined) {
+        deferredEnhancements.load().then(
+          (arrived) => {
+            if (attached)
+              afterDrawing = arrived.enhanceAfterDrawing(article, {
+                expandImages,
+                documentLists: childPages.current.documentLists,
+              })
+          },
+          // Without the chunk the body still reads; it is asked for again on
+          // the next mount.
+          () => undefined,
+        )
+      } else {
+        afterDrawing = deferred.enhanceAfterDrawing(article, {
+          expandImages,
+          documentLists: childPages.current.documentLists,
+        })
+      }
+      return () => {
+        attached = false
+        for (const dispose of [...disposers, ...afterDrawing].toReversed()) dispose()
+      }
     }
+
+    const styles = blockStylesToLoad(blocks)
+    if (styles.length === 0) return mount()
+    // A block's own stylesheet arrives before the block is drawn, so it is never seen bare.
+    let undo: (() => void) | undefined
+    let waiting = true
+    void Promise.all(styles).then(() => {
+      if (waiting) undo = mount()
+    })
     return () => {
-      attached = false
-      for (const dispose of [...disposers, ...afterDrawing].toReversed()) dispose()
+      waiting = false
+      undo?.()
     }
-  }, [html, eyebrow, enhance, expandImages, titleSlot])
+  }, [html, eyebrow, enhance, expandImages, titleSlot, actionsSlot, hasActions])
 
   return (
     <div ref={host} className={cx(className)}>
       <Prose label={label}>{null}</Prose>
       {afterTitle === undefined ? undefined : createPortal(afterTitle, titleSlot)}
+      {pageActions === undefined ? undefined : createPortal(pageActions, actionsSlot)}
       {linkPeek ? <LinkPeek host={host} /> : null}
     </div>
   )
@@ -289,4 +340,25 @@ function addEyebrow(article: Element, eyebrow: string | undefined): void {
   paragraph.dataset['eyebrow'] = 'collection'
   paragraph.textContent = eyebrow
   title.before(paragraph)
+}
+
+const CopyMarkdown = lazy(() =>
+  importOnDemand(() => import('./copy-markdown-button.tsx')).then((loaded) => ({
+    default: loaded.CopyMarkdown,
+  })),
+)
+
+/**
+ * "Copy as Markdown", fetched after the page has drawn: the reading route has
+ * a byte budget (`quill-plan.md` section 31), and most readers never press it.
+ * Until it arrives the slot it is drawn into (`.page-actions`) holds
+ * its height, so the title and the body do not move when it does. Declared beside the body's own
+ * on-demand import, so the two share one preload list.
+ */
+export function LazyCopyMarkdownButton(props: CopyMarkdownProps) {
+  return (
+    <Suspense fallback={null}>
+      <CopyMarkdown {...props} />
+    </Suspense>
+  )
 }

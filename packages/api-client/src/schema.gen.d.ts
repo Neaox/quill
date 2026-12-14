@@ -1158,7 +1158,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    for?: "reading";
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -1179,6 +1181,55 @@ export interface paths {
                             };
                             markdown: string;
                             revision: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/document-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    after?: string;
+                    area?: string;
+                    before?: string;
+                    decided?: string;
+                    q?: string;
+                    slot: string;
+                    sort?: string;
+                    state?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            count: number;
+                            html: string;
                         };
                     };
                 };
@@ -1452,6 +1503,8 @@ export interface paths {
                                     };
                                     /** @enum {string} */
                                     state: "deprecated";
+                                    /** Format: date */
+                                    supersededOn?: string;
                                 };
                                 owners: {
                                     label: string;
@@ -1817,6 +1870,54 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            referencedBy: {
+                                documentId: string;
+                                href: string;
+                                title: string;
+                            }[];
+                            related: {
+                                documentId: string;
+                                href: string;
+                                title: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3360,6 +3461,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            archivedHidden?: number;
                             current: {
                                 alsoCalled: string | null;
                                 breadcrumb: string[];
@@ -3367,6 +3469,13 @@ export interface paths {
                                 contributors: {
                                     name: string;
                                 }[];
+                                deprecated: null | {
+                                    replacement: null | {
+                                        href: string;
+                                        title: string;
+                                    };
+                                    supersededOn: string | null;
+                                };
                                 documentId: string;
                                 path: string;
                                 score: number;
@@ -3393,6 +3502,13 @@ export interface paths {
                                     contributors: {
                                         name: string;
                                     }[];
+                                    deprecated: null | {
+                                        replacement: null | {
+                                            href: string;
+                                            title: string;
+                                        };
+                                        supersededOn: string | null;
+                                    };
                                     documentId: string;
                                     path: string;
                                     score: number;
@@ -3511,7 +3627,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    field: "by" | "team" | "tag" | "collection" | "in" | "status";
+                    field: string;
                     limit?: number;
                     prefix?: string;
                     workspace?: string;
@@ -4005,6 +4121,8 @@ export interface paths {
                                     };
                                     /** @enum {string} */
                                     state: "deprecated";
+                                    /** Format: date */
+                                    supersededOn?: string;
                                 };
                                 /** @enum {string} */
                                 status?: "draft" | "published" | "archived";
@@ -4089,6 +4207,8 @@ export interface paths {
                                     };
                                     /** @enum {string} */
                                     state: "deprecated";
+                                    /** Format: date */
+                                    supersededOn?: string;
                                 };
                                 /** @enum {string} */
                                 status?: "draft" | "published" | "archived";

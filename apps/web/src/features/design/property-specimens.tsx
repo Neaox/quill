@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 // The entry of its own, not the package's: the package's brings the whole editor.
 import { DocumentProperties, type PeopleDirectory } from '@quill/editor/properties'
-import { DocumentByline, LifecycleNotice, PlainLink, TokenInput } from '@quill/ui'
+import { DocumentByline, PlainLink, SupersededBanner, TokenInput } from '@quill/ui'
 
 import { now as wallClock } from '../../lib/time/clock.ts'
 import { Specimen } from './specimen-layout.tsx'
@@ -134,22 +134,44 @@ export function PropertySpecimens() {
           now={NOW}
         />
       </Specimen>
-      <Specimen label="Byline, deprecated" note="the notice says where to go instead">
-        <div>
-          <DocumentByline
-            owners={[{ label: 'Alex Chen', person: true }]}
-            lifecycle={{ state: 'deprecated' }}
-            reviewDue={{ at: new Date(NOW.getTime() + 6 * DAY), overdue: false, soon: true }}
-            now={NOW}
-          />
-          <LifecycleNotice
+      <Specimen
+        label="Byline, deprecated"
+        note="the banner above the title says it no longer applies"
+      >
+        <div className="flex flex-col gap-4">
+          <SupersededBanner
+            supersededOn="2026-12-02"
             replacement={{
               target: { to: '/design', hash: 'runbook-v2' },
               title: 'Failover runbook, v2',
             }}
             linkComponent={PlainLink}
           />
+          <DocumentByline
+            owners={[{ label: 'Alex Chen', person: true }]}
+            lifecycle={{ state: 'deprecated' }}
+            reviewDue={{ at: new Date(NOW.getTime() + 6 * DAY), overdue: false, soon: true }}
+            now={NOW}
+          />
         </div>
+      </Specimen>
+      <Specimen
+        label="Superseded banner, no day"
+        note="a page that does not say when leaves the day out"
+      >
+        <SupersededBanner
+          replacement={{
+            target: { to: '/design', hash: 'runbook-v2' },
+            title: 'Failover runbook, v2',
+          }}
+          linkComponent={PlainLink}
+        />
+      </Specimen>
+      <Specimen
+        label="Superseded banner, no replacement"
+        note="nothing to lead to: the page is kept for reference"
+      >
+        <SupersededBanner supersededOn="2026-12-02" />
       </Specimen>
       <Specimen
         label="Properties, as an author edits them"

@@ -21,7 +21,7 @@ function nextDocumentId(): DocumentId {
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 4,
+    version: 5,
     documentId: nextDocumentId(),
     revision: REVISION,
     workspaceId: WORKSPACE_A,
@@ -58,6 +58,20 @@ describe('createInMemorySearchIndex', () => {
     const result = await index.search(query(term('started')), noFilter(), DEFAULT_RANKING_PROFILE, {
       limit: 10,
     })
+    expect(result.hits.map((hit) => hit.documentId)).toEqual([doc.documentId])
+  })
+
+  it('takes archived:include as a clause that restricts nothing', async () => {
+    const index = createInMemorySearchIndex({ now: () => NOW })
+    const doc = aDocument()
+    await index.index(doc)
+
+    const result = await index.search(
+      query(term('started'), filter('archived', 'include')),
+      noFilter(),
+      DEFAULT_RANKING_PROFILE,
+      { limit: 10 },
+    )
     expect(result.hits.map((hit) => hit.documentId)).toEqual([doc.documentId])
   })
 
@@ -556,6 +570,25 @@ describe('createInMemorySearchIndex: suggestions', () => {
     expect(await index.suggest({ field: 'by', prefix: 'sam', limit: 5 }, granted)).toEqual([
       'Sam Taylor',
     ])
+  })
+
+  it("completes a declared property's values from the documents the caller may read", async () => {
+    const index = createInMemorySearchIndex({ now: () => NOW })
+    const open = aDocument({ properties: { state: ['proposed', 'current'] } })
+    const secret = aDocument({ properties: { state: ['superseded'], kind: ['decision'] } })
+    const elsewhere = aDocument({ workspaceId: WORKSPACE_B, properties: { state: ['hidden'] } })
+    for (const doc of [open, secret, elsewhere]) await index.index(doc)
+    index.grant(secret.documentId, ['user:someone-else'])
+    const suggest = (property: string | undefined, prefix = '') =>
+      index.suggest(
+        { field: 'property', ...(property === undefined ? {} : { property }), prefix, limit: 10 },
+        { workspaceIds: [WORKSPACE_A], principalKeys: ['user:me'] },
+      )
+
+    expect(await suggest('state')).toEqual(['current', 'proposed'])
+    expect(await suggest('state', 'pro')).toEqual(['proposed'])
+    expect(await suggest('missing')).toEqual([])
+    expect(await suggest(undefined)).toEqual([])
   })
 
   it('returns the tags a hit was indexed with', async () => {

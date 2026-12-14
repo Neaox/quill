@@ -54,7 +54,12 @@ describe('a body drawn before its deferred enhancements arrive', () => {
   it('leaves a body that has gone alone when the chunk arrives late', async () => {
     const { DocumentBody, arrive } = await freshBody()
     const { unmount } = render(<DocumentBody html={BODY} label="Shipping" />)
-    const picture = screen.getByRole('article', { name: 'Shipping' }).querySelector('picture')
+    // The table's own stylesheet arrives before the body is drawn (`block-styles.ts`).
+    const picture = await waitFor(() => {
+      const found = screen.getByRole('article', { name: 'Shipping' }).querySelector('picture')
+      expect(found).not.toBeNull()
+      return found
+    })
     unmount()
 
     arrive()

@@ -7,6 +7,7 @@ import type {
   WorkspaceId,
 } from '@quill/domain'
 
+import type { SearchProperty } from '../settings/search-properties.ts'
 import type { ExternalSource, ExternalSourceFailure, SourceRevisionId } from './external-source.ts'
 
 /**
@@ -350,6 +351,13 @@ export interface SourceLayoutRecord {
    * kept, which reads as none until the next sync records them.
    */
   readonly collectionRoots?: readonly (readonly [root: string, collection: string])[] | undefined
+  /**
+   * The search properties the manifest declared, as of the last sync: read by
+   * a search from the workspace beside the organisation's and the
+   * workspace's own settings (ADR-010, amendment of 2026-12-14). Absent in a
+   * record from before they were kept, which reads as none until the next sync.
+   */
+  readonly searchProperties?: readonly SearchProperty[] | undefined
 }
 
 /**

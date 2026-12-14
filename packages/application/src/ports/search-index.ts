@@ -44,7 +44,9 @@ import type {
  * `tag` is hierarchical (`/` separates a tag from its parent): `tag:area`
  * finds a document tagged `area` or anything beneath it. `prop` is `key=value`
  * over the front-matter keys that are not core fields; it is available to
- * signed-in callers only, like `by` and `team`.
+ * signed-in callers only, like `by` and `team`. `archived:include` asks for
+ * the archived pages a search leaves out by default; `createSearchService` reads
+ * it and no engine is asked it.
  */
 export type FieldFilterKey =
   | 'title'
@@ -56,6 +58,7 @@ export type FieldFilterKey =
   | 'by'
   | 'team'
   | 'prop'
+  | 'archived'
 
 /** A bare word, unquoted, matched against any indexed field. */
 export interface TermClause {
@@ -148,6 +151,14 @@ export interface IndexableDocumentV1 {
    */
   readonly lifecycle?: LifecycleState | undefined
   /**
+   * For a deprecated document, the reference to what replaced it and the day,
+   * `YYYY-MM-DD`, as its front matter says (`documentFacts`), so a search hit can
+   * say "No longer applies" and name the page to read instead. Optional, as
+   * {@link lifecycle} is: a row written before they existed has neither.
+   */
+  readonly supersededBy?: string | undefined
+  readonly supersededOn?: string | undefined
+  /**
    * What the document is about in a sentence or two — its `description`, or
    * its first paragraph — for lists that show it under its title (ADR-058).
    * Optional, so a projection written before it existed still reads.
@@ -205,7 +216,17 @@ export interface IndexableDocumentV4 extends Omit<IndexableDocumentV3, 'version'
   readonly aliases: readonly string[]
 }
 
-export type IndexableDocument = IndexableDocumentV4
+/**
+ * Version 5 indexes the front matter's `type` as a property (`prop:type=decision`),
+ * which `::documents{type=…}` lists by (ADR-058). The shape is version 4's; a row
+ * indexed before carries no `type` until it is next published or `quill reindex`
+ * runs.
+ */
+export interface IndexableDocumentV5 extends Omit<IndexableDocumentV4, 'version'> {
+  readonly version: 5
+}
+
+export type IndexableDocument = IndexableDocumentV5
 
 // ---------------------------------------------------------------------------
 // Ranking, as data
@@ -321,6 +342,12 @@ export interface SearchHit {
   readonly tags: readonly string[]
   /** The other names it was indexed with, as written; empty for a row indexed before version 4. */
   readonly aliases: readonly string[]
+  /** The status the index holds: what `status:` matches, `archived` among them; see {@link IndexableDocumentV1.status}. */
+  readonly status?: DocumentStatus | undefined
+  /** The author's lifecycle, and for a deprecated page what replaced it and when; see {@link IndexableDocumentV1.lifecycle}. */
+  readonly lifecycle?: LifecycleState | undefined
+  readonly supersededBy?: string | undefined
+  readonly supersededOn?: string | undefined
   readonly score: number
 }
 
@@ -392,6 +419,65 @@ export interface SearchIndex {
   ): Promise<SearchHits>
   suggest(request: SuggestionRequest, filter: VisibilityFilter): Promise<readonly string[]>
   facets(query: SearchQuery, filter: VisibilityFilter, options: FacetsOptions): Promise<FacetCounts>
+  list(request: DocumentListRequest, filter: VisibilityFilter): Promise<DocumentListPage>
+}
+
+/**
+ * A page of documents ordered by what their front matter says, for `::documents`
+ * (ADR-058): the same index and the same visibility filter as a search, but
+ * ordered by a column and paged by keyset, because a list is read in order and
+ * not by relevance.
+ *
+ * It lists one workspace, and may be narrowed to one collection (a public site
+ * is one). The `filter` is applied inside the query, as for a search: a document
+ * the caller may not read is never listed, counted or paged past, so neither a
+ * title nor a total can name it.
+ */
+export interface DocumentListRequest {
+  readonly workspaceId: WorkspaceId
+  readonly collectionId?: CollectionId
+  /** The front matter's `type`, folded (version 5 of the index). */
+  readonly type?: string
+  /** A tag; the tags beneath it match too. */
+  readonly tag?: string
+  /** A word of the title, or of the start of one of `textProperties`. */
+  readonly text?: string
+  readonly textProperties: readonly string[]
+  /** Each front-matter key held to one value, both folded. */
+  readonly where: Readonly<Record<string, string>>
+  /** A date key at or after a day, `YYYY-MM-DD`. */
+  readonly since?: { readonly key: string; readonly from: string }
+  /** `title`, `updated`, or a front-matter key. */
+  readonly sort: { readonly key: string; readonly descending: boolean }
+  /** The front-matter keys each row carries. */
+  readonly columns: readonly string[]
+  /** Property keys to count, each over the list narrowed by everything but its own filter. */
+  readonly facets: readonly string[]
+  readonly limit: number
+  /** What a page's `next` or `previous` said; never both. */
+  readonly after?: string
+  readonly before?: string
+}
+
+export interface DocumentListRow {
+  readonly documentId: DocumentId
+  readonly title: string
+  readonly updatedAt: Date
+  /** Only the keys asked for in `columns`. */
+  readonly properties: Readonly<Record<string, readonly string[]>>
+}
+
+export interface DocumentListPage {
+  readonly rows: readonly DocumentListRow[]
+  /** How many documents the request's narrowing matches. */
+  readonly matched: number
+  /** How many the type, tag and collection match before any narrowing by the reader. */
+  readonly total: number
+  /** The position of the first row, from 1; 0 for none. */
+  readonly first: number
+  readonly next?: string
+  readonly previous?: string
+  readonly facets: Readonly<Record<string, readonly FacetCount[]>>
 }
 
 /** The facets a search can count (ADR-010, amendment of 2026-10-17). */
@@ -449,10 +535,15 @@ export interface FacetsOptions {
  * documents carry. The other filters complete from tables the index does not
  * own (workspaces, collections, groups) and are answered by the application.
  */
-export type IndexedSuggestionField = 'by' | 'tag'
+export type IndexedSuggestionField = 'by' | 'tag' | 'property'
 
 export interface SuggestionRequest {
   readonly field: IndexedSuggestionField
+  /**
+   * The front-matter key, as folded, whose values are wanted when `field` is
+   * `property`: a declared property's (ADR-010, amendment of 2026-12-14).
+   */
+  readonly property?: string
   /** Matched as a case-insensitive substring; empty matches everything. */
   readonly prefix: string
   readonly limit: number

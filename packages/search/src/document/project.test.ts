@@ -60,8 +60,8 @@ describe('projectIndexableDocument: who has published', () => {
     ])
   })
 
-  it('writes version 3 of the document', () => {
-    expect(project().version).toBe(4)
+  it('writes version 5 of the document', () => {
+    expect(project().version).toBe(5)
   })
 })
 
@@ -242,6 +242,36 @@ describe('projectIndexableDocument', () => {
     expect(result.status).toBe('published')
   })
 
+  it('carries what replaced a deprecated page, and the day, as the banner reads them', () => {
+    const result = projectIndexableDocument({
+      ...location(),
+      frontMatter: {
+        ...MINIMAL_FRONT_MATTER,
+        status: 'deprecated',
+        supersededBy: '0172',
+        supersededOn: '2026-12-02',
+      },
+      ast: parseMarkdown('# Title'),
+    })
+    expect(result.supersededBy).toBe('0172')
+    expect(result.supersededOn).toBe('2026-12-02')
+  })
+
+  it('carries a replacement only for a page that is deprecated, and a day only when it is a date', () => {
+    const current = projectIndexableDocument({
+      ...location(),
+      frontMatter: { ...MINIMAL_FRONT_MATTER, supersededBy: '0172' },
+      ast: parseMarkdown('# Title'),
+    })
+    expect(current.supersededBy).toBeUndefined()
+    const odd = projectIndexableDocument({
+      ...location(),
+      frontMatter: { ...MINIMAL_FRONT_MATTER, status: 'deprecated', supersededOn: 'soon' },
+      ast: parseMarkdown('# Title'),
+    })
+    expect(odd.supersededOn).toBeUndefined()
+  })
+
   it('carries the document’s identity, placement, and version', () => {
     const ast = parseMarkdown('# Title')
     const result = projectIndexableDocument({
@@ -249,7 +279,7 @@ describe('projectIndexableDocument', () => {
       frontMatter: MINIMAL_FRONT_MATTER,
       ast,
     })
-    expect(result.version).toBe(4)
+    expect(result.version).toBe(5)
     expect(result.documentId).toBe(DOCUMENT_ID)
     expect(result.workspaceId).toBe(WORKSPACE_ID)
     expect(result.collectionId).toBe(COLLECTION_ID)

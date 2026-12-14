@@ -2,6 +2,7 @@ import { isSourceGlob, sourcePatternMatcher, sourcePatternPrefix } from '@quill/
 import type { SourceCollectionOrder } from '@quill/domain'
 
 import type { CollectionId } from '../ports/persistence.ts'
+import type { SearchProperty } from '../settings/search-properties.ts'
 import type { SourceCollection } from '../ports/source-sync.ts'
 import type { ManifestEntry, ManifestNote, UnknownManifestKey } from './source-manifest.ts'
 import { SOURCE_MANIFEST_PATH } from './source-manifest.ts'
@@ -37,6 +38,8 @@ export interface SourceLayout {
   readonly assets: readonly string[]
   /** Old path to new path: an added file takes the id of the removed file redirected to it. */
   readonly redirects: ReadonlyMap<string, string>
+  /** The manifest's declared search properties (ADR-010, amendment of 2026-12-14); none from settings. */
+  readonly searchProperties: readonly SearchProperty[]
   /** Equal for two layouts that place every file the same way. */
   readonly fingerprint: string
   /** The manifest's keys this release does not read, for the source's admin page. */
@@ -98,6 +101,7 @@ export function layoutFromManifest(
     exclude: entry.exclude,
     assets: entry.assets,
     redirects: new Map(entry.redirects),
+    searchProperties: entry.searchProperties,
     fingerprint: JSON.stringify({
       origin: 'manifest',
       tree: LAYOUT_TREE,
@@ -111,6 +115,17 @@ export function layoutFromManifest(
       // imported keeps its fingerprint; a change of them re-plans the tree,
       // which imports what they newly name.
       ...(entry.assets.length === 0 ? {} : { assets: canonical(entry.assets) }),
+      // Likewise: only when declared, so no recorded layout changes its fingerprint.
+      ...(entry.searchProperties.length === 0
+        ? {}
+        : {
+            // In the order written: it decides which are counted.
+            searchProperties: entry.searchProperties.map(({ name, label, facet }) => [
+              name,
+              label,
+              facet,
+            ]),
+          }),
     }),
     unknownKeys,
     notes,
@@ -138,6 +153,7 @@ export function layoutFromSettings(
     exclude: [],
     assets: [],
     redirects: new Map(),
+    searchProperties: [],
     fingerprint: JSON.stringify({
       origin: 'settings',
       tree: LAYOUT_TREE,
@@ -239,7 +255,10 @@ export interface Orderable {
   readonly createdAt: Date
 }
 
-const COLLATOR = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+const COLLATOR = new Intl.Collator('en', {
+  numeric: true,
+  sensitivity: 'base',
+})
 
 /** Strings in code-point order: the same on every system and in every locale. */
 export function byCodePoint(left: string, right: string): number {

@@ -1,12 +1,15 @@
 import {
   CHILDREN_DIRECTIVE_NAME,
+  DOCUMENT_LIST_DIRECTIVE_NAME,
   childPagesAttributes,
+  documentListAttributes,
+  documentListFrom,
   childPagesFrom,
   TOC_DIRECTIVE_NAME,
   tableOfContentsAttributes,
   tableOfContentsFrom,
 } from '@quill/markdown'
-import type { ChildPagesBlock, TableOfContents } from '@quill/markdown'
+import type { ChildPagesBlock, DocumentListBlock, TableOfContents } from '@quill/markdown'
 import { closeHistory } from '@tiptap/pm/history'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
@@ -22,7 +25,10 @@ import { nodeType } from '../schema/node-type.ts'
  * never read a block differently, and write a model back as one transaction.
  */
 
-export type NavigationBlockName = typeof TOC_DIRECTIVE_NAME | typeof CHILDREN_DIRECTIVE_NAME
+export type NavigationBlockName =
+  | typeof TOC_DIRECTIVE_NAME
+  | typeof CHILDREN_DIRECTIVE_NAME
+  | typeof DOCUMENT_LIST_DIRECTIVE_NAME
 
 const LEAF = 'leafDirective'
 
@@ -30,7 +36,11 @@ const LEAF = 'leafDirective'
 export function navigationBlockOf(node: PMNode): NavigationBlockName | undefined {
   if (node.type.name !== LEAF) return undefined
   const name = node.attrs['name']
-  return name === TOC_DIRECTIVE_NAME || name === CHILDREN_DIRECTIVE_NAME ? name : undefined
+  return name === TOC_DIRECTIVE_NAME ||
+    name === CHILDREN_DIRECTIVE_NAME ||
+    name === DOCUMENT_LIST_DIRECTIVE_NAME
+    ? name
+    : undefined
 }
 
 function attributesOf(node: PMNode): Record<string, string> {
@@ -52,12 +62,19 @@ export function childPagesOf(node: PMNode): ChildPagesBlock {
   return childPagesFrom(attributesOf(node), node.textContent)
 }
 
+export function documentListOf(node: PMNode): DocumentListBlock {
+  return documentListFrom(attributesOf(node), node.textContent)
+}
+
 /**
  * Replaces the block at `pos` with the same block holding these options:
  * one transaction, so one undo takes a change back. The attributes it does
  * not own are kept (AGENTS.md rule 7).
  */
-export function setNavigationBlock(pos: number, model: TableOfContents | ChildPagesBlock): Command {
+export function setNavigationBlock(
+  pos: number,
+  model: TableOfContents | ChildPagesBlock | DocumentListBlock,
+): Command {
   return (state, dispatch) => {
     const node = state.doc.nodeAt(pos)
     const name = node === null ? undefined : navigationBlockOf(node)
@@ -65,7 +82,9 @@ export function setNavigationBlock(pos: number, model: TableOfContents | ChildPa
     const attributes =
       'levels' in model
         ? tableOfContentsAttributes(attributesOf(node), model)
-        : childPagesAttributes(attributesOf(node), model)
+        : 'columns' in model
+          ? documentListAttributes(attributesOf(node), model)
+          : childPagesAttributes(attributesOf(node), model)
     const title = model.title?.trim() ?? ''
     const replacement = node.type.create(
       { ...node.attrs, attributes },

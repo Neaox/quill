@@ -165,6 +165,42 @@ describe('drawings', () => {
     expect(html).not.toContain('script')
   })
 
+  it('sit directly in a titled figure, where its zoom frame is drawn', () => {
+    const html = renderHtml(
+      parseMarkdown(
+        `::::figure[The loop]\n![The loop, end to end](${url} "A title")\n\n:::description\n1. Marks make it prompt.\n:::\n\nCaption.\n::::\n`,
+      ),
+      { drawings },
+    )
+
+    expect(html).toContain('<figure class="diagram-figure"')
+    expect(html).toMatch(
+      /<p class="figure-title"[^>]*>The loop<\/p>\s*<div class="diagram" data-diagram="svg">/,
+    )
+    expect(html.match(/<figure/g)).toHaveLength(1)
+    expect(html).toContain('<figcaption><p>Caption.</p></figcaption>')
+    expect(html).not.toContain('A title')
+  })
+
+  it('sit in a figure with a title and no description, or a description and no title', () => {
+    const titled = renderHtml(parseMarkdown(`::::figure[The loop]\n![The loop](${url})\n::::\n`), {
+      drawings,
+    })
+    expect(titled).toMatch(/<figure class="diagram-figure" aria-labelledby="[^"]*\.title">/)
+    expect(titled).not.toContain('aria-describedby')
+
+    const described = renderHtml(
+      parseMarkdown(
+        `:::::figure\n![The loop](${url})\n\n:::description\nMarks make it prompt.\n:::\n:::::\n`,
+      ),
+      { drawings },
+    )
+    expect(described).toMatch(
+      /<figure class="diagram-figure" aria-describedby="[^"]*\.description">/,
+    )
+    expect(described).not.toContain('figure-title')
+  })
+
   it('give each drawing on a page its own ids', () => {
     const html = renderHtml(parseMarkdown(`![a](${url})\n\n![b](${url})\n`), { drawings })
 

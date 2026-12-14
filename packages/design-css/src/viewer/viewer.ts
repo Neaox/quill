@@ -17,6 +17,9 @@
  * (`../tables/table-viewer.ts`) are its two callers.
  */
 
+import { pathIcon } from '../icon.ts'
+import { make, makeButton, makeHidden } from '../element.ts'
+
 /** What a reader can do on this device, which decides what the hint says. */
 export interface Device {
   readonly touch: boolean
@@ -56,13 +59,12 @@ export function hintFor(
     : { text: words.touch, turn: false }
 }
 
-const icon = (path: string): string =>
-  `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-
 /** The icons the viewer's callers share. */
 export const VIEWER_ICONS = {
-  expand: icon('M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9'),
-  close: icon('M4 4l8 8M12 4l-8 8'),
+  expand: pathIcon('M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9'),
+  close: pathIcon('M4 4l8 8M12 4l-8 8'),
+  out: pathIcon('M3.5 8h9'),
+  in: pathIcon('M3.5 8h9M8 3.5v9'),
 } as const
 
 /**
@@ -71,13 +73,32 @@ export const VIEWER_ICONS = {
  * showing which way (`.lightbox-turn` in `prose.css`).
  */
 const TURN_ICON = [
-  '<svg class="lightbox-turn" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">',
-  '<path class="lightbox-turn-arrow" d="M4.5 9.5a8 8 0 0 1 6-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
-  '<path class="lightbox-turn-arrow" d="M8.5 3.2l2 .3-.6 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
-  '<g class="lightbox-turn-phone"><rect x="8.5" y="7" width="7" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>',
-  '<path d="M11 16.5h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></g>',
+  '<svg class="lightbox-turn" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">',
+  '<path class="lightbox-turn-arrow" d="M4.5 9.5a8 8 0 0 1 6-6"/>',
+  '<path class="lightbox-turn-arrow" d="M8.5 3.2l2 .3-.6 2"/>',
+  '<g class="lightbox-turn-phone"><rect x="8.5" y="7" width="7" height="12" rx="1.5"/>',
+  '<path d="M11 16.5h2"/></g>',
   '</svg>',
 ].join('')
+
+/*
+ * Zooming in and out are used all the time, so at a limit they stay where
+ * they are, disabled with the reason (`docs/design/feedback.md`, "Disable
+ * or hide"): `aria-disabled`, not `disabled`, so they stay focusable and
+ * the reason can be read.
+ */
+export function limit(button: HTMLButtonElement, reached: boolean, reason: string): void {
+  if (reached) {
+    button.setAttribute('aria-disabled', 'true')
+    button.title = reason
+  } else {
+    button.removeAttribute('aria-disabled')
+    button.removeAttribute('title')
+  }
+}
+
+/** Why zoom in is unavailable at the top of the range. */
+export const LARGEST = 'Already at the largest size'
 
 /** An icon button named for what it does. */
 export function iconButton(
@@ -86,9 +107,7 @@ export function iconButton(
   label: string,
   html: string,
 ): HTMLButtonElement {
-  const element = doc.createElement('button')
-  element.type = 'button'
-  element.className = className
+  const element = makeButton(doc, className)
   element.setAttribute('aria-label', label)
   element.innerHTML = html
   return element
@@ -150,24 +169,23 @@ let captions = 0
 
 /** Opens the viewer over the page. */
 export function openViewer(doc: Document, options: ViewerOptions): Viewer {
-  const dialog = doc.createElement('dialog')
-  dialog.className = 'lightbox'
+  const dialog = make(doc, 'dialog', 'lightbox')
   dialog.setAttribute('aria-label', options.label)
   dialog.tabIndex = -1
 
-  const controls = doc.createElement('div')
-  controls.className = 'lightbox-controls'
+  const controls = make(doc, 'div', 'lightbox-controls')
   const close = viewerControl(doc, 'close', 'Close', VIEWER_ICONS.close)
   close.addEventListener('click', () => {
     dialog.close()
   })
   controls.append(...options.controls, close)
 
-  const stage = doc.createElement('div')
-  stage.className = ['lightbox-stage', 'prose', options.stageClass ?? ''].join(' ').trim()
-  const hint = doc.createElement('p')
-  hint.className = 'lightbox-hint'
-  hint.setAttribute('aria-hidden', 'true')
+  const stage = make(
+    doc,
+    'div',
+    ['lightbox-stage', 'prose', options.stageClass ?? ''].join(' ').trim(),
+  )
+  const hint = makeHidden(doc, 'p', 'lightbox-hint')
   const media = (query: string): MediaQueryList | undefined => doc.defaultView?.matchMedia?.(query)
   const portrait = media('(orientation: portrait)')
   const writeHint = (): void => {
@@ -188,8 +206,7 @@ export function openViewer(doc: Document, options: ViewerOptions): Viewer {
   // The caption sits under what is shown, as a figure's does, and leaves the
   // top to the controls. Without one, the dialog's name says what it is.
   if (options.caption !== null) {
-    const footer = doc.createElement('p')
-    footer.className = 'lightbox-caption'
+    const footer = make(doc, 'p', 'lightbox-caption')
     footer.id = `lightbox-caption-${(captions += 1)}`
     footer.textContent = options.caption
     dialog.append(footer)

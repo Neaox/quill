@@ -1,4 +1,4 @@
-import type { DocumentId, WorkspaceId } from '@quill/domain'
+import type { DocumentId, DocumentStatus, LifecycleState, WorkspaceId } from '@quill/domain'
 
 import type { Snippet } from '../snippet/snippet.ts'
 
@@ -15,6 +15,13 @@ export interface SearchServiceHit {
    * none of the words searched for (`also-called.ts`); null otherwise.
    */
   readonly alsoCalled: string | null
+  /** The status the index holds (`archived` is what a search leaves out). */
+  readonly status?: DocumentStatus | undefined
+  /** The author's lifecycle, when the page says one. */
+  readonly lifecycle?: LifecycleState | undefined
+  /** For a deprecated page, the reference to what replaced it and the day, `YYYY-MM-DD`: each when it says. */
+  readonly supersededBy?: string | undefined
+  readonly supersededOn?: string | undefined
   readonly score: number
 }
 

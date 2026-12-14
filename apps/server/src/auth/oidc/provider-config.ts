@@ -7,7 +7,17 @@ export interface ProviderGroupPolicy {
   readonly map: ReadonlyMap<string, readonly string[]>
   /** Claimed groups of which a person must hold at least one; empty for no requirement. */
   readonly required: readonly string[]
+  /**
+   * Quill group names to the role the whole instance gives them, ensured at
+   * boot (`OIDC_<ID>_GROUP_GRANTS`, `application/group-grants.ts`).
+   */
+  readonly grants: ReadonlyMap<string, GroupGrantRole>
 }
+
+/** Roles a variable may give a group; administration is never granted by configuration. */
+export const GROUP_GRANT_ROLES = ['viewer', 'contributor', 'editor'] as const
+
+export type GroupGrantRole = (typeof GROUP_GRANT_ROLES)[number]
 
 /**
  * One configured identity provider, read from the environment and validated
@@ -84,7 +94,8 @@ export interface OidcProviderConfig {
    * `OIDC_<ID>_GROUP_MAP` is entries separated by `;` or new lines, each
    * `claim=Group name`; a claim named twice maps to both groups, and a group
    * name may hold commas. `OIDC_<ID>_REQUIRED_GROUPS` is claims separated by
-   * commas or spaces.
+   * commas or spaces. `OIDC_<ID>_GROUP_GRANTS` is `Group name=role` entries,
+   * the same separators.
    */
   readonly groupPolicy: ProviderGroupPolicy
 }
@@ -179,6 +190,29 @@ function parseGroupMap(
   return map
 }
 
+function parseGroupGrants(
+  raw: string | undefined,
+  variable: string,
+): ReadonlyMap<string, GroupGrantRole> {
+  const grants = new Map<string, GroupGrantRole>()
+  for (const entry of (raw ?? '').split(/[;\n]/)) {
+    if (entry.trim().length === 0) continue
+    const split = entry.lastIndexOf('=')
+    const group = split < 0 ? '' : entry.slice(0, split).trim()
+    const role = split < 0 ? '' : entry.slice(split + 1).trim()
+    const known = GROUP_GRANT_ROLES.find((candidate) => candidate === role)
+    if (group.length === 0 || known === undefined) {
+      throw new Error(
+        `${variable} entry "${entry.trim()}" must be Group name=role, with role one of ` +
+          GROUP_GRANT_ROLES.join(', '),
+      )
+    }
+    if (grants.has(group)) throw new Error(`${variable} names "${group}" twice`)
+    grants.set(group, known)
+  }
+  return grants
+}
+
 function loadProvider(
   env: NodeJS.ProcessEnv,
   id: string,
@@ -212,6 +246,7 @@ function loadProvider(
     required: (optional(env, `${prefix}REQUIRED_GROUPS`) ?? '')
       .split(/[\s,]+/)
       .filter((name) => name.length > 0),
+    grants: parseGroupGrants(optional(env, `${prefix}GROUP_GRANTS`), `${prefix}GROUP_GRANTS`),
   }
   if (groups === null && (groupPolicy.map.size > 0 || groupPolicy.required.length > 0)) {
     throw new Error(

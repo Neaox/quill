@@ -66,11 +66,15 @@ links to the site's own search). They never see owners, verifiers or review
 due dates: an owner is a person, and the organisation's review cadence is
 internal process (ADR-059).
 
-**Deprecated pages say so.** Under the byline of a deprecated page, on every
-reading surface, a notice: "This page is deprecated. Use *Replacement*
-instead." The replacement is linked only where the reader may open it; when
-they may not, or none is set, it reads "It is kept for reference and may be
-out of date." Deprecated pages rank lower in search.
+**Deprecated pages say so.** Above the title of a deprecated page, on every
+reading surface, a banner: "This page no longer applies. It was superseded
+on *Wed 2 Dec 2026* by “*Replacement*”." with an "Open *Replacement*" button.
+The day is the page's `supersededOn` (`YYYY-MM-DD`, optional); without it the
+sentence reads "It was superseded by “*Replacement*”." The replacement is
+named and linked only where the reader may open it; when they may not, or none
+is set, it reads "It is kept for reference." and has no button. The day is a
+calendar date, so it reads the same in every reader's zone. Deprecated pages
+rank lower in search.
 
 ## Publication, lifecycle and freshness
 

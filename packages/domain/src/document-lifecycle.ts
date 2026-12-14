@@ -50,6 +50,9 @@ export function isLifecycleState(value: unknown): value is LifecycleState {
  * and is named as a person only by a surface that may show people.
  * `supersededBy` is a document reference (AGENTS.md rule 8), resolved by
  * each surface into an address its reader may follow, or into nothing.
+ * `supersededOn` is the day the page stopped applying, `YYYY-MM-DD`, only
+ * when it is a real date; a page that does not say leaves the banner without
+ * a day.
  */
 export type DocumentLifecycle =
   | { readonly state: 'in-review' }
@@ -59,7 +62,11 @@ export type DocumentLifecycle =
       /** `YYYY-MM-DD`, only when it is a real date. */
       readonly verifiedAt: string | undefined
     }
-  | { readonly state: 'deprecated'; readonly supersededBy: string | undefined }
+  | {
+      readonly state: 'deprecated'
+      readonly supersededBy: string | undefined
+      readonly supersededOn: string | undefined
+    }
 
 /** The lifecycle states in words, for every surface. */
 const LABELS: Readonly<Record<LifecycleState, string>> = {
@@ -107,4 +114,25 @@ export function reviewFreshness(dueAt: Date, now: Date): ReviewFreshness {
   const remaining = dueAt.getTime() - now.getTime()
   if (remaining < 0) return 'overdue'
   return remaining <= REVIEW_DUE_SOON_DAYS * MS_PER_DAY ? 'due' : 'current'
+}
+
+const WEEKDAY_DATE = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/**
+ * A calendar day as the superseded banner says it: `Wed 2 Dec 2026`, weekday
+ * first and no comma. The day is a date somebody wrote, not an instant, so it
+ * reads the same in every reader's zone and is formatted in UTC, where the
+ * date it was written as is the date it is.
+ */
+export function weekdayDate(day: string): string {
+  const parts = new Map<string, string>(
+    WEEKDAY_DATE.formatToParts(new Date(`${day}T00:00:00Z`)).map((part) => [part.type, part.value]),
+  )
+  return ['weekday', 'day', 'month', 'year'].map((type) => parts.get(type)).join(' ')
 }

@@ -29,6 +29,7 @@ import { cardsDirective } from '../directives/cards.ts'
 import type { DirectiveContent } from '../directives/definition.ts'
 import { claims } from '../directives/definition.ts'
 import { findDirective } from '../directives/registry.ts'
+import type { Figure } from '../directives/figure.ts'
 import { figureDirective } from '../directives/figure.ts'
 import { guidanceDirective } from '../directives/guidance.ts'
 import { kbdDirective } from '../directives/kbd.ts'
@@ -54,6 +55,8 @@ import { HEADING_ID_PREFIX, headingId } from './slug.ts'
 import type { Handlers, State } from './hast-state.ts'
 import { createTableRenderer } from './table-block.ts'
 import type { TableShape } from './table-block.ts'
+import { documentsDirective } from '../documents/documents.ts'
+import { documentListSlotElement } from '../documents/render.ts'
 import { childrenDirective } from '../navigation/children.ts'
 import { childPagesSlotElement, tableOfContentsElement } from '../navigation/render.ts'
 import { tableOfContentsEntries, tocDirective } from '../navigation/toc.ts'
@@ -130,10 +133,7 @@ function isStatusPart(child: PhrasingContent, labels: ReadonlySet<string>): bool
 function splitStatus(
   children: readonly PhrasingContent[],
   labels: ReadonlySet<string>,
-): {
-  readonly status: PhrasingContent[]
-  readonly detail: PhrasingContent[]
-} {
+): { readonly status: PhrasingContent[]; readonly detail: PhrasingContent[] } {
   const end = isPill(children[0], labels)
     ? children.findIndex((child) => !isStatusPart(child, labels))
     : 0
@@ -191,6 +191,28 @@ export interface HandlerOptions {
    * id its heading carries. Asked only when the body holds one.
    */
   readonly outline: () => readonly OutlineEntry[]
+}
+
+/**
+ * A drawing on its own line is a figure of its own, and inside a titled figure that is a
+ * figure in a figure: the frame the zoom is drawn on is the figure's own child, so the
+ * drawing's wrapper goes and its title survives only when the directive has no caption.
+ */
+function unwrapDrawings(content: ElementContent[], model: Figure): ElementContent[] {
+  return model.title === undefined && model.description === undefined
+    ? content
+    : content.flatMap((child) =>
+        child.type === 'element' &&
+        child.tagName === 'figure' &&
+        child.properties['className'] === undefined
+          ? child.children.filter(
+              (inner) =>
+                inner.type !== 'element' ||
+                inner.tagName !== 'figcaption' ||
+                model.caption.length === 0,
+            )
+          : [child],
+      )
 }
 
 function element(tagName: string, properties: Properties, children: ElementContent[]): Element {
@@ -441,6 +463,7 @@ export function createHandlers(options: HandlerOptions): Handlers {
   const table = (state: State, node: Table): Element =>
     tableBlock(state, node, DEFAULT_TABLE_OPTIONS)
 
+  let figures = 0
   let callouts = 0
 
   /**
@@ -539,12 +562,60 @@ export function createHandlers(options: HandlerOptions): Handlers {
         captionContent(state, node, model.caption),
       )
     }
-    const subject = state.all({ ...node, children: model.subject })
+    const subject = unwrapDrawings(state.all({ ...node, children: model.subject }), model)
     const caption =
       model.caption.length === 0
         ? []
         : [element('figcaption', {}, state.wrap(state.all({ ...node, children: model.caption })))]
-    return element('figure', {}, state.wrap([...subject, ...caption], true))
+    if (model.title === undefined && model.description === undefined) {
+      return element('figure', {}, state.wrap([...subject, ...caption], true))
+    }
+    return titledFigure(state, node, model, [...subject, ...caption])
+  }
+
+  /**
+   * A figure with a title, a description or both. The title is a paragraph above the drawing and
+   * names the figure; the description is real text in an aside beside it (below on a narrow
+   * screen) that the figure points to with `aria-describedby`, so the meaning never depends on
+   * seeing the drawing. The reader script adds the zoom toolbar and the description's Copy
+   * button to what is here.
+   */
+  const titledFigure = (
+    state: State,
+    node: ContainerDirective,
+    model: Figure,
+    content: ElementContent[],
+  ): Element => {
+    const id = `figure.${(figures += 1)}`
+    const title =
+      model.title === undefined
+        ? []
+        : [element('p', { className: ['figure-title'], id: `${id}.title` }, [text(model.title)])]
+    const framed = element(
+      'figure',
+      {
+        className: ['diagram-figure'],
+        ariaLabelledBy: model.title === undefined ? undefined : [`${id}.title`],
+        ariaDescribedBy: model.description === undefined ? undefined : [`${id}.description`],
+      },
+      state.wrap([...title, ...content], true),
+    )
+    if (model.description === undefined) return framed
+    const aside = element(
+      'aside',
+      { className: ['figure-description'], ariaLabelledBy: [`${id}.label`] },
+      [
+        element('p', { className: ['figure-description-label'], id: `${id}.label` }, [
+          text('Text description'),
+        ]),
+        element(
+          'div',
+          { className: ['figure-description-body'], id: `${id}.description` },
+          state.wrap(state.all({ ...node, children: model.description }), true),
+        ),
+      ],
+    )
+    return element('div', { className: ['figure-described'] }, [framed, aside])
   }
 
   const cards = (state: State, node: ContainerDirective): Element => {
@@ -671,6 +742,7 @@ export function createHandlers(options: HandlerOptions): Handlers {
    */
   let contents = 0
   let childPages = 0
+  let documentLists = 0
 
   /**
    * The navigation blocks (ADR-058): a table of contents drawn from the
@@ -690,6 +762,10 @@ export function createHandlers(options: HandlerOptions): Handlers {
     if (claims(childrenDirective, node)) {
       childPages += 1
       return childPagesSlotElement(childrenDirective.parse(node), childPages)
+    }
+    if (claims(documentsDirective, node)) {
+      documentLists += 1
+      return documentListSlotElement(documentsDirective.parse(node), documentLists)
     }
     return undefined
   }

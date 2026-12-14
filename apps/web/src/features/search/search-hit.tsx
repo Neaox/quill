@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
 
-import { Badge, RelativeTime, tv } from '@quill/ui'
+import { lifecycleLabel } from '@quill/domain'
+import { Badge, RelativeTime, tv, weekdayDate } from '@quill/ui'
 
 import type { SearchHit } from '../../lib/api/index.ts'
 import {
@@ -25,6 +26,8 @@ export const searchHitStyles = tv({
     step: 'truncate',
     separator: 'text-border-strong',
     // Facts about the document, in a quieter voice than the words that matched.
+    // One line under the words that matched: the page is old, and nothing has gone wrong.
+    superseded: 'rounded-sm bg-warning-subtle px-2 py-1 text-2xs text-warning',
     meta: 'flex min-w-0 items-center gap-x-3 gap-y-1 text-2xs text-muted',
     contributors: 'min-w-0 truncate',
     updated: 'whitespace-nowrap',
@@ -110,6 +113,31 @@ export function SearchSnippetText({ hit }: { readonly hit: SearchHit }) {
 }
 
 /**
+ * "No longer applies. Superseded on Wed 2 Dec 2026 by “Title”." The words of
+ * the superseded banner (`SupersededBanner`) for a row: the day only when the
+ * page gives one, and the replacement only when the server named it, which it
+ * does for a reader who may open it. Text and not a link, because a result is
+ * already a link and an anchor may not hold another.
+ */
+function SupersededLine({ supersededOn, replacement }: NonNullable<SearchHit['deprecated']>) {
+  const superseded = supersededOn !== null || replacement !== null
+  return (
+    <>
+      No longer applies.
+      {superseded ? ' Superseded' : undefined}
+      {supersededOn === null ? undefined : (
+        <>
+          {' on '}
+          <time dateTime={supersededOn}>{weekdayDate(supersededOn)}</time>
+        </>
+      )}
+      {replacement === null ? undefined : ` by “${replacement.title}”`}
+      {superseded ? '.' : undefined}
+    </>
+  )
+}
+
+/**
  * Everything about a result *except* its title: the matched words in context,
  * and where the document lives.
  *
@@ -149,6 +177,11 @@ export function SearchHitDetail({
         </span>
       )}
       <SearchSnippetText hit={hit} />
+      {hit.deprecated === null ? undefined : (
+        <span data-lifecycle="deprecated" className={styles.superseded()}>
+          <SupersededLine {...hit.deprecated} />
+        </span>
+      )}
       <span className={styles.breadcrumb()}>
         {trail.map(({ step, id }, index) => (
           <span key={id} className={styles.step()}>
@@ -165,6 +198,9 @@ export function SearchHitDetail({
         {/* The words are the meaning; the neutral tone is only quiet. A
             published document is the ordinary case and says nothing. */}
         {hit.status === 'published' ? undefined : <Badge>{hit.status}</Badge>}
+        {hit.deprecated === null ? undefined : (
+          <Badge tone="warning">{lifecycleLabel('deprecated')}</Badge>
+        )}
         {credit === undefined ? undefined : <span className={styles.contributors()}>{credit}</span>}
         <span className={styles.updated()}>
           Updated <RelativeTime value={hit.updatedAt} />

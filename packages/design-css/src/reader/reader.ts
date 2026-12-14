@@ -4,6 +4,7 @@ import { languageLabel } from '@quill/markdown/code-languages'
 
 import { enhanceAnimatedImages } from '../animated-images/animated-images.ts'
 import { enhanceCodeBlocks } from '../code-blocks/code-blocks.ts'
+import { enhanceCopyMarkdown } from '../copy-markdown/copy-markdown.ts'
 import { enhanceContents } from '../contents-spy/contents-spy.ts'
 import { enhanceDetails } from '../details/details.ts'
 import { enhanceDiagrams } from '../lightbox/lightbox.ts'
@@ -22,6 +23,9 @@ import { enhanceTables } from '../tables/tables.ts'
  *   block is still the plain, readable monospace it was.
  * - **Code can be copied, and code groups become tabs**
  *   (`../code-blocks/code-blocks.ts`, ADR-041).
+ * - **"Copy as Markdown" copies** (`../copy-markdown/copy-markdown.ts`): the
+ *   page's link to its `.md` twin becomes a button that copies it, and stays a
+ *   link that opens the Markdown without this script.
  * - **Diagrams open in the lightbox** (`../lightbox/lightbox.ts`).
  * - **Tables get their reading tools** (`../tables/tables.ts`, ADR-040): a
  *   header and footer that stay in view, click-to-sort, scroll shadows and
@@ -56,6 +60,7 @@ export function enhanceReader(view: ReaderWindow): () => void {
   // the move would be painted over nothing.
   const disposers = [
     enhanceCodeBlocks(view.document, { languageLabel }),
+    enhanceCopyMarkdown(view.document),
     ...applyHighlighting(rootOf(view.document), environment),
     trackStickyChrome(view.document.querySelector('.site-header'), view.document.documentElement),
     // After the header is measured, so the contents' band starts below it.

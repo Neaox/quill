@@ -75,7 +75,7 @@ describe('factsResponse', () => {
   it('gives a deprecated document the replacement this reader may open, and none otherwise', () => {
     const deprecated: FactsView = {
       ...NOTHING_STATED,
-      lifecycle: { state: 'deprecated', supersededBy: 'overview-k3' },
+      lifecycle: { state: 'deprecated', supersededBy: 'overview-k3', supersededOn: undefined },
     }
     expect(factsResponse(deprecated, REPLACEMENT).lifecycle).toEqual({
       state: 'deprecated',
@@ -83,6 +83,17 @@ describe('factsResponse', () => {
     })
     // The reference itself never goes on the wire: it may name a page the reader cannot see.
     expect(factsResponse(deprecated).lifecycle).toEqual({ state: 'deprecated' })
+  })
+
+  it('gives the day a deprecated document was superseded, when it says', () => {
+    const deprecated: FactsView = {
+      ...NOTHING_STATED,
+      lifecycle: { state: 'deprecated', supersededBy: undefined, supersededOn: '2026-12-02' },
+    }
+    expect(factsResponse(deprecated).lifecycle).toEqual({
+      state: 'deprecated',
+      supersededOn: '2026-12-02',
+    })
   })
 })
 
@@ -117,7 +128,10 @@ describe('publicFactsResponse', () => {
   it('gives a deprecated document its replacement on this surface', () => {
     expect(
       publicFactsResponse(
-        { ...PUBLIC_NOTHING, lifecycle: { state: 'deprecated', supersededBy: 'overview-k3' } },
+        {
+          ...PUBLIC_NOTHING,
+          lifecycle: { state: 'deprecated', supersededBy: 'overview-k3', supersededOn: undefined },
+        },
         REPLACEMENT,
       ).lifecycle,
     ).toEqual({ state: 'deprecated', replacement: REPLACEMENT })

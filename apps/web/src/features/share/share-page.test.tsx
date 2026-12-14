@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { expectNoAccessibilityViolations } from '@quill/ui/testing/axe'
 
@@ -61,9 +61,18 @@ const CHILD = {
 function shared(overrides: Record<string, unknown> = {}) {
   return () =>
     jsonResponse(200, {
-      link: { scope: 'document', role: 'viewer', expiresAt: '2026-10-01T00:00:00.000Z' },
+      link: {
+        scope: 'document',
+        role: 'viewer',
+        expiresAt: '2026-10-01T00:00:00.000Z',
+      },
       document: TARGET,
-      rendered: { revision: 'b'.repeat(40), html: BODY_HTML, outline: OUTLINE, slots: [] },
+      rendered: {
+        revision: 'b'.repeat(40),
+        html: BODY_HTML,
+        outline: OUTLINE,
+        slots: [],
+      },
       children: [],
       ...overrides,
     })
@@ -81,7 +90,14 @@ const childBody = () =>
     rendered: {
       revision: 'c'.repeat(40),
       html: '<article><h1 id="failover-drill">Failover drill</h1><p>Run it quarterly.</p></article>',
-      outline: [{ id: 'failover-drill', depth: 1, text: 'Failover drill', children: [] }],
+      outline: [
+        {
+          id: 'failover-drill',
+          depth: 1,
+          text: 'Failover drill',
+          children: [],
+        },
+      ],
       slots: [],
     },
   })
@@ -112,7 +128,9 @@ describe('the share-link page', () => {
   it('renders the published body for a reader with no session', async () => {
     renderApp(`/share/${TOKEN}`, shareRoutes())
 
-    const article = await screen.findByRole('article', { name: 'Regional failover' })
+    const article = await screen.findByRole('article', {
+      name: 'Regional failover',
+    })
     expect(within(article).getByText('How to move traffic between regions.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Regional failover' })).toBeInTheDocument()
   })
@@ -126,7 +144,11 @@ describe('the share-link page', () => {
             status: 'archived',
             lifecycle: {
               state: 'deprecated',
-              replacement: { href: `/share/${TOKEN}/d/setup-k7m3q9v2rt`, title: 'Setting up' },
+              supersededOn: '2026-12-02',
+              replacement: {
+                href: `/share/${TOKEN}/d/setup-k7m3q9v2rt`,
+                title: 'Setting up',
+              },
             },
             tags: ['ops'],
             lastReviewed: '2026-01-02',
@@ -134,15 +156,89 @@ describe('the share-link page', () => {
         }),
       }),
     )
-    const facts = await screen.findByRole('group', { name: 'Document properties' })
+    const facts = await screen.findByRole('group', {
+      name: 'Document properties',
+    })
     // A status from before the lifecycle is never shown; the lifecycle is.
     expect(facts).not.toHaveTextContent('Archived')
     expect(facts).toHaveTextContent('Deprecated')
-    expect(screen.getByRole('note', { name: 'Deprecated' })).toHaveTextContent(
-      'This page is deprecated. Use Setting up instead.',
+    const banner = screen.getByRole('note', { name: 'No longer applies' })
+    expect(banner).toHaveTextContent(
+      'This page no longer applies. It was superseded on Wed 2 Dec 2026 by “Setting up”.',
     )
+    expect(within(banner).getByRole('link', { name: 'Open Setting up' })).toHaveAttribute(
+      'href',
+      `/share/${TOKEN}/d/setup-k7m3q9v2rt`,
+    )
+    // Above the title, not among the facts under it.
+    expect(facts).not.toContainElement(banner)
+    expect(
+      banner.compareDocumentPosition(screen.getByRole('heading', { level: 1 })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(facts).toHaveTextContent('Reviewed 2 Jan 2026')
     expect(facts).toHaveTextContent('ops')
+  })
+
+  describe('Copy as Markdown', () => {
+    const original = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      if (original === undefined) Reflect.deleteProperty(window.navigator, 'clipboard')
+      else Object.defineProperty(window.navigator, 'clipboard', original)
+    })
+
+    it('asks the link’s own Markdown route, without credentials, and copies the answer', async () => {
+      const requests: [string, RequestInit | undefined][] = []
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        requests.push([url, init])
+        return new Response('# Regional failover\n', { status: 200 })
+      })
+      const user = userEvent.setup()
+      const written: string[] = []
+      Object.defineProperty(window.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text: string) => void written.push(text) },
+      })
+      renderApp(`/share/${TOKEN}`, shareRoutes())
+
+      await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }))
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+      expect(requests[0]?.[0]).toBe(`/api/share/${TOKEN}/markdown`)
+      expect(requests[0]?.[1]?.credentials).toBe('omit')
+      expect(written).toEqual(['# Regional failover\n'])
+    })
+
+    it('asks the page’s own route inside a subtree link', async () => {
+      const urls: string[] = []
+      vi.stubGlobal('fetch', async (url: string) => {
+        urls.push(url)
+        return new Response('# Failover drill\n', { status: 200 })
+      })
+      const user = userEvent.setup()
+      Object.defineProperty(window.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async () => undefined },
+      })
+      renderApp(CHILD_PATH, shareRoutes({ 'GET /api/share/{token}': subtree }))
+
+      await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }))
+      await screen.findByRole('button', { name: 'Copied' })
+      expect(urls).toEqual([`/api/share/${TOKEN}/documents/doc-2/markdown`])
+    })
+
+    it('says it could not copy when the link no longer answers', async () => {
+      vi.stubGlobal('fetch', async () => new Response('', { status: 404 }))
+      const user = userEvent.setup()
+      Object.defineProperty(window.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async () => undefined },
+      })
+      renderApp(`/share/${TOKEN}`, shareRoutes())
+
+      await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }))
+      expect(await screen.findByText('Couldn’t copy. Try again.')).toBeInTheDocument()
+    })
   })
 
   it('says the reader was given a link, and when it runs out', async () => {
@@ -166,7 +262,9 @@ describe('the share-link page', () => {
   it('lists the document’s own sections', async () => {
     renderApp(`/share/${TOKEN}`, shareRoutes())
 
-    const contents = await screen.findByRole('navigation', { name: 'On this page' })
+    const contents = await screen.findByRole('navigation', {
+      name: 'On this page',
+    })
     expect(
       within(contents)
         .getAllByRole('link')
@@ -236,7 +334,9 @@ describe('a subtree link', () => {
   it('offers the documents it opens, and nothing else', async () => {
     renderApp(`/share/${TOKEN}`, shareRoutes({ 'GET /api/share/{token}': subtree }))
 
-    const navigation = await screen.findByRole('navigation', { name: 'Shared documents' })
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Shared documents',
+    })
     expect(navigation.textContent).toContain('Regional failover')
     expect(within(navigation).getByRole('link', { name: 'Failover drill' })).toHaveAttribute(
       'href',
@@ -257,7 +357,9 @@ describe('a subtree link', () => {
       }),
     )
 
-    const navigation = await screen.findByRole('navigation', { name: 'Shared documents' })
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Shared documents',
+    })
     await userEvent.click(within(navigation).getByRole('link', { name: 'Failover drill' }))
 
     expect(await screen.findByRole('article', { name: 'Failover drill' })).toBeInTheDocument()
@@ -280,8 +382,12 @@ describe('a subtree link', () => {
         },
       }),
     )
-    const navigation = await screen.findByRole('navigation', { name: 'Shared documents' })
-    const child = within(navigation).getByRole('link', { name: 'Failover drill' })
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Shared documents',
+    })
+    const child = within(navigation).getByRole('link', {
+      name: 'Failover drill',
+    })
 
     await user.hover(child)
     child.focus()
@@ -343,7 +449,9 @@ describe('a link that does not open anything', () => {
   })
 
   it('has no axe violations', async () => {
-    const { container } = renderApp(`/share/${TOKEN}`, { 'GET /api/share/{token}': refused })
+    const { container } = renderApp(`/share/${TOKEN}`, {
+      'GET /api/share/{token}': refused,
+    })
     await screen.findByRole('heading', { name: NOT_AVAILABLE })
 
     await expectNoAccessibilityViolations(container)

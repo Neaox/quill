@@ -125,6 +125,8 @@ const InReviewSchema = Type.Object({ state: Type.Literal('in-review') })
 const DeprecatedSchema = Type.Object({
   state: Type.Literal('deprecated'),
   replacement: Type.Optional(ReplacementSchema),
+  /** The day it was superseded, when the page says. */
+  supersededOn: Type.Optional(Type.String({ format: 'date' })),
 })
 
 /**
@@ -400,6 +402,15 @@ export const SourceComparisonSchema = Type.Object({
   wordsRemoved: Type.Integer(),
 })
 
+/**
+ * `for=reading` answers the Markdown as a reader may copy it, rather than the
+ * source: no front matter, no presenter notes, the title first
+ * (`readerMarkdown`). Omitted, the source as published.
+ */
+export const ContentQuerySchema = Type.Object({
+  for: Type.Optional(Type.Literal('reading')),
+})
+
 export const RenderedQuerySchema = Type.Object({ revision: Type.Optional(RevisionSchema) })
 
 export const CreateDocumentBodySchema = Type.Object({
@@ -556,7 +567,11 @@ function lifecycleResponse(
     case 'in-review':
       return { state: 'in-review' }
     case 'deprecated':
-      return { state: 'deprecated', ...(replacement === undefined ? {} : { replacement }) }
+      return {
+        state: 'deprecated',
+        ...(replacement === undefined ? {} : { replacement }),
+        ...(lifecycle.supersededOn === undefined ? {} : { supersededOn: lifecycle.supersededOn }),
+      }
     case 'verified':
       return {
         state: 'verified',

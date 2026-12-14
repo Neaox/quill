@@ -1222,9 +1222,13 @@ describe('tags, properties and facets', () => {
         { name: 'severity', label: 'Severity', facet: true },
         { name: 'owner-team', label: 'Owning team', facet: false },
       ]
-      expect(await properties()).toEqual({ properties: organisation })
+      const builtIn = [
+        { name: 'audience', label: 'Audience', facet: true },
+        { name: 'type', label: 'Kind', facet: true },
+      ]
+      expect(await properties()).toEqual({ properties: [...organisation, ...builtIn] })
       expect(await properties({ workspace: tenancy.workspaceId })).toEqual({
-        properties: organisation,
+        properties: [...organisation, ...builtIn],
       })
       const fromMarketing = await harness.app.inject({
         method: 'GET',
@@ -1232,7 +1236,12 @@ describe('tags, properties and facets', () => {
         cookies: editor,
       })
       expect(fromMarketing.json()).toEqual({
-        properties: [...organisation, { name: 'regions', label: 'Regions', facet: true }],
+        properties: [
+          ...organisation,
+          { name: 'regions', label: 'Regions', facet: true },
+          { name: 'audience', label: 'Audience', facet: true },
+          { name: 'type', label: 'Kind', facet: true },
+        ],
       })
       const unsigned = await harness.app.inject({ method: 'GET', url: '/api/search/properties' })
       expect(unsigned.statusCode).toBe(401)
@@ -1258,12 +1267,239 @@ describe('tags, properties and facets', () => {
       expect(body.facets?.status).toBeDefined()
     })
 
+    const suggest = (field: string, cookies: Record<string, string> = editor, workspace?: string) =>
+      harness.app.inject({
+        method: 'GET',
+        url: `/api/search/suggestions?${new URLSearchParams({ field, ...(workspace === undefined ? {} : { workspace }) }).toString()}`,
+        cookies,
+      })
+    const valuesOf = async (
+      field: string,
+      prefix = '',
+      cookies: Record<string, string> = editor,
+      workspace?: string,
+    ) => {
+      const response = await harness.app.inject({
+        method: 'GET',
+        url: `/api/search/suggestions?${new URLSearchParams({ field, prefix, ...(workspace === undefined ? {} : { workspace }) }).toString()}`,
+        cookies,
+      })
+      return (
+        response.json() as { readonly suggestions: readonly { readonly value: string }[] }
+      ).suggestions.map((item) => item.value)
+    }
+
+    it("suggests a declared property's values from the documents the caller may read", async () => {
+      expect(await valuesOf('severity')).toEqual(['high', 'low'])
+      expect(await valuesOf('severity', 'HI')).toEqual(['high'])
+    })
+
+    it("offers a workspace's declarations only from that workspace", async () => {
+      expect(await valuesOf('regions', '', editor, marketing)).toEqual(['eu', 'us'])
+      const elsewhere = await suggest('regions')
+      expect(elsewhere.statusCode).toBe(400)
+      expect(elsewhere.json()).toMatchObject({ error: { code: 'unknown_field' } })
+    })
+
+    it('refuses a name that is neither a filter nor declared', async () => {
+      const response = await suggest('nothing')
+      expect(response.statusCode).toBe(400)
+      expect(response.json()).toMatchObject({ error: { code: 'unknown_field' } })
+    })
+
     it('refuses a facet that is not declared, or declared without counting', async () => {
       for (const facets of ['regions', 'owner-team', 'tag,nothing']) {
         const response = await search('zebra', editor, { facets })
         expect({ facets, status: response.statusCode }).toEqual({ facets, status: 400 })
         expect(response.json()).toMatchObject({ error: { code: 'unknown_facet' } })
       }
+    })
+  })
+})
+
+const page = (lines: readonly string[], title: string) =>
+  ['---', ...lines, '---', '', `# ${title}`, '', 'The quokka handover covers every region.'].join(
+    '\n',
+  )
+
+describe('what a search leaves out, and what it says about a page that no longer applies', () => {
+  interface Facet {
+    readonly value: string
+    readonly label: string
+    readonly count: number
+  }
+  interface CountedResponse extends SearchResponse {
+    readonly facets?: {
+      readonly properties?: readonly {
+        readonly name: string
+        readonly label: string
+        readonly values: readonly Facet[]
+      }[]
+    }
+    readonly archivedHidden?: number
+  }
+  interface DeprecatedHit extends SearchHitResponse {
+    readonly deprecated: {
+      readonly supersededOn: string | null
+      readonly replacement: { readonly title: string; readonly href: string } | null
+    } | null
+  }
+
+  let successor: DocumentId
+  let replaced: DocumentId
+  let hiddenSuccessor: DocumentId
+  let replacedHidden: DocumentId
+  let archived: DocumentId
+
+  beforeAll(async () => {
+    harness.clock.advance(2 * 60 * 1000)
+    successor = await publishDocument(
+      'Quokka handover, current',
+      page(['type: decision', 'audience: internal'], 'Quokka handover, current'),
+    )
+    replaced = await publishDocument(
+      'Quokka handover, old',
+      page(
+        [
+          'type: decision',
+          'audience: internal',
+          'status: deprecated',
+          `supersededBy: ${successor}`,
+          'supersededOn: 2026-12-02',
+        ],
+        'Quokka handover, old',
+      ),
+    )
+    archived = await publishDocument(
+      'Quokka handover, retired',
+      page(['type: story', 'audience: customer', 'status: archived'], 'Quokka handover, retired'),
+    )
+    hiddenSuccessor = await publishDocument(
+      'Quokka private successor',
+      page(['type: decision'], 'Quokka private successor'),
+    )
+    replacedHidden = await publishDocument(
+      'Quokka handover, replaced privately',
+      page(
+        ['status: deprecated', `supersededBy: ${hiddenSuccessor}`],
+        'Quokka handover, replaced privately',
+      ),
+    )
+    const denied = await createGrant(harness.deps, {
+      principalKind: 'user',
+      principalId: tenancy.viewer,
+      scopeKind: 'document',
+      scopeId: hiddenSuccessor,
+      role: 'viewer',
+      effect: 'deny',
+      createdBy: tenancy.admin,
+    })
+    /* v8 ignore next -- the fixture's grants are valid by construction. */
+    if (denied.kind !== 'created') throw new Error(`fixture grant rejected: ${denied.kind}`)
+  }, 60_000)
+
+  const found = async (query: string, extra: Record<string, string> = {}, cookies = editor) =>
+    (await search(query, cookies, extra)).json() as CountedResponse
+
+  it('leaves archived pages out of results, and says how many it left out', async () => {
+    const body = await found('quokka', { facets: 'tag' })
+    expect(idsOf(body)).not.toContain(archived)
+    expect(idsOf(body)).toContain(successor)
+    expect(body.archivedHidden).toBe(1)
+  })
+
+  it('shows them when the query says archived:include, and then leaves nothing out', async () => {
+    const body = await found('quokka archived:include', { facets: 'tag' })
+    expect(idsOf(body)).toContain(archived)
+    expect(body.archivedHidden).toBeUndefined()
+    const hit = [...body.current, ...body.elsewhere.flatMap((group) => group.hits)].find(
+      (candidate) => candidate.documentId === archived,
+    )
+    expect(hit?.status).toBe('archived')
+  })
+
+  it('shows them when the query asks for the status, and never counts them in the facets by default', async () => {
+    expect(idsOf(await found('quokka status:archived'))).toEqual([archived])
+  })
+
+  it('does not ask for the count unless the facets are asked for', async () => {
+    expect((await found('quokka')).archivedHidden).toBeUndefined()
+  })
+
+  it('counts what the reader may read and nothing else', async () => {
+    const archivedPrivate = await publishDocument(
+      'Quokka archived and private',
+      page(['status: archived'], 'Quokka archived and private'),
+    )
+    const denied = await createGrant(harness.deps, {
+      principalKind: 'user',
+      principalId: tenancy.viewer,
+      scopeKind: 'document',
+      scopeId: archivedPrivate,
+      role: 'viewer',
+      effect: 'deny',
+      createdBy: tenancy.admin,
+    })
+    /* v8 ignore next -- the fixture's grants are valid by construction. */
+    if (denied.kind !== 'created') throw new Error(`fixture grant rejected: ${denied.kind}`)
+    harness.clock.advance(2 * 60 * 1000)
+    expect((await found('quokka', { facets: 'tag' }, editor)).archivedHidden).toBe(2)
+    expect((await found('quokka', { facets: 'tag' }, viewer)).archivedHidden).toBe(1)
+  })
+
+  describe('kind and audience, without anybody declaring them', () => {
+    it('counts both beside the built-in facets, under their labels', async () => {
+      harness.clock.advance(2 * 60 * 1000)
+      const body = await found('quokka', { facets: 'audience,type' })
+      expect(body.facets?.properties).toEqual([
+        {
+          name: 'audience',
+          label: 'Audience',
+          values: [{ value: 'internal', label: 'internal', count: 2 }],
+        },
+        {
+          name: 'type',
+          label: 'Kind',
+          values: [{ value: 'decision', label: 'decision', count: 3 }],
+        },
+      ])
+    })
+
+    it('finds a page by either, written as a person would type it', async () => {
+      harness.clock.advance(2 * 60 * 1000)
+      expect(idsOf(await found('quokka type:decision audience:internal')).toSorted()).toEqual(
+        [replaced, successor].toSorted(),
+      )
+    })
+  })
+
+  describe('a page that no longer applies', () => {
+    const hitFor = (body: CountedResponse, id: DocumentId): DeprecatedHit | undefined =>
+      [...body.current, ...body.elsewhere.flatMap((group) => group.hits)].find(
+        (candidate) => candidate.documentId === id,
+      ) as DeprecatedHit | undefined
+
+    it('says so with the day and the page that replaced it', async () => {
+      harness.clock.advance(2 * 60 * 1000)
+      const hit = hitFor(await found('quokka'), replaced)
+      expect(hit?.deprecated?.supersededOn).toBe('2026-12-02')
+      expect(hit?.deprecated?.replacement?.title).toBe('Quokka handover, current')
+      expect(hit?.deprecated?.replacement?.href).toMatch(/^\/w\/engineering\/d\//u)
+    })
+
+    it('names no replacement the reader may not open', async () => {
+      harness.clock.advance(2 * 60 * 1000)
+      const body = await found('quokka', {}, viewer)
+      expect(hitFor(body, replacedHidden)?.deprecated).toEqual({
+        supersededOn: null,
+        replacement: null,
+      })
+      expect(JSON.stringify(body)).not.toContain('Quokka private successor')
+    })
+
+    it('says nothing of a page that still applies', async () => {
+      harness.clock.advance(2 * 60 * 1000)
+      expect(hitFor(await found('quokka'), successor)?.deprecated).toBeNull()
     })
   })
 })

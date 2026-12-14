@@ -17,6 +17,9 @@
  * part of the code, are never part of what is copied.
  */
 
+import { strokeIcon } from '../icon.ts'
+import { make, makeButton, makeHidden } from '../element.ts'
+
 export type CopyMode = 'code' | 'selection'
 export type CopyState = 'idle' | 'copied' | 'failed'
 
@@ -56,8 +59,7 @@ export const COPIED_MS = 1500
 /** How long the keyboard hint stays after a refused copy: long enough to read and act on. */
 export const FAILED_MS = 4000
 
-const icon = (paths: string): string =>
-  `<svg class="code-copy-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
+const icon = (paths: string): string => strokeIcon(paths, 'code-copy-icon')
 
 const ICONS: Readonly<Record<CopyMode | 'copied', string>> = {
   code: icon(
@@ -101,8 +103,7 @@ export function announce(doc: Document, message: string, container: Element = do
   // live region is never heard, so a caller in one passes the dialog.
   let region = container.querySelector<HTMLElement>(`:scope > .${STATUS}`)
   if (region === null) {
-    region = doc.createElement('div')
-    region.className = STATUS
+    region = make(doc, 'div', STATUS)
     region.setAttribute('role', 'status')
     region.setAttribute('aria-live', 'polite')
     container.append(region)
@@ -131,14 +132,9 @@ function keepSelection(event: MouseEvent): void {
 
 /** A copy button for one block. Nothing happens until it is clicked. */
 export function createCopyButton(doc: Document, options: CopyButtonOptions): CopyButton {
-  const element = doc.createElement('button')
-  element.type = 'button'
-  element.className = 'code-copy'
-  const glyph = doc.createElement('span')
-  glyph.className = 'code-copy-glyph'
-  const text = doc.createElement('span')
-  text.className = 'code-copy-text'
-  text.setAttribute('aria-hidden', 'true')
+  const element = makeButton(doc, 'code-copy')
+  const glyph = make(doc, 'span', 'code-copy-glyph')
+  const text = makeHidden(doc, 'span', 'code-copy-text')
   element.append(glyph, text)
 
   let language = options.language

@@ -7,6 +7,7 @@ import {
   findShareLink,
   listShareLinks,
   readPublicFacts,
+  readPublished,
   recordShareLinkUse,
   renderDocument,
   resolveDocumentReference,
@@ -22,7 +23,7 @@ import type {
   SharedNavigationNode,
   ShareLinkRow,
 } from '@quill/application'
-import { rewriteLinks } from '@quill/markdown'
+import { readerMarkdown, rewriteLinks } from '@quill/markdown'
 import { isUuid, ROLES, SHARE_LINK_ROLES, SHARE_LINK_SCOPES, slugify } from '@quill/domain'
 import type { DocumentId, Role, ShareLinkId, ShareLinkRole, ShareLinkScope } from '@quill/domain'
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
@@ -342,6 +343,34 @@ export function shareLinkRoutes(deps: AppDependencies): FastifyPluginAsync {
   }
 
   /**
+   * The Markdown of a shared document, as a reader may copy it
+   * (`readerMarkdown`): the published source only, with no front matter,
+   * presenter notes or draft. Refused as everything else here is when there is
+   * nothing published, and drawn the same for whoever holds the link — a
+   * directive that would list other pages stays as its text, so nothing
+   * outside the link's scope can enter it.
+   */
+  const sharedMarkdown = async (document: DocumentRow): Promise<string> => {
+    const published = await readPublished(deps, { documentId: document.id })
+    if (published.kind !== 'found') throw notFound(SHARE_REFUSAL)
+    return readerMarkdown({ markdown: published.markdown, title: document.title })
+  }
+
+  /** Sends Markdown with a validator, as a private answer: it is for whoever holds the token. */
+  const sendMarkdown = (
+    request: { readonly headers: Record<string, unknown> },
+    reply: FastifyReply,
+    markdown: string,
+  ) => {
+    const etag = `"${deps.hasher.contentHash(markdown)}"`
+    reply.header('etag', etag)
+    reply.header('cache-control', 'private, no-cache')
+    reply.type('text/markdown; charset=utf-8')
+    if (request.headers['if-none-match'] === etag) throw notModified()
+    return markdown
+  }
+
+  /**
    * A shared body with its links to other documents readdressed (ADR-035,
    * ADR-046): a page inside the link's scope is read under the same token,
    * the shared page itself at the token's own address, and every other page
@@ -558,6 +587,57 @@ export function shareLinkRoutes(deps: AppDependencies): FastifyPluginAsync {
         // and no client of this API produces either.
         if (request.headers['if-none-match'] === etag) throw notModified()
         return body
+      },
+    )
+
+    app.get(
+      '/api/share/:token/markdown',
+      {
+        config: addressRateLimit(SHARE_READ_BUCKET),
+        schema: { params: TokenParamsSchema, hide: true },
+      },
+      async (request, reply) => {
+        noIndex(reply)
+        const authorizer = authorizerFor(deps, request, request.params.token)
+        const resolved = await authorizer.shareLink()
+        if (resolved === null) throw notFound(SHARE_REFUSAL)
+
+        const access = await requireSharedDocument(authorizer, resolved.document.id, request.log)
+        const markdown = await sharedMarkdown(access.document)
+        // Copying a page is reading it: the same audited use of the link.
+        await recordShareLinkUse(deps, {
+          link: resolved.link,
+          documentId: access.document.id,
+          actorUserId: null,
+          address: request.ip,
+        })
+        return sendMarkdown(request, reply, markdown)
+      },
+    )
+
+    app.get(
+      '/api/share/:token/documents/:id/markdown',
+      {
+        config: addressRateLimit(SHARE_READ_BUCKET),
+        schema: { params: TokenDocumentParamsSchema, hide: true },
+      },
+      async (request, reply) => {
+        noIndex(reply)
+        const authorizer = authorizerFor(deps, request, request.params.token)
+        const resolved = await authorizer.shareLink()
+        if (resolved === null) throw notFound(SHARE_REFUSAL)
+
+        const documentId = await sharedDocumentId(request.params.id)
+        if (documentId === null) throw notFound(SHARE_REFUSAL)
+        const access = await requireSharedDocument(authorizer, documentId, request.log)
+        const markdown = await sharedMarkdown(access.document)
+        await recordShareLinkUse(deps, {
+          link: resolved.link,
+          documentId: access.document.id,
+          actorUserId: null,
+          address: request.ip,
+        })
+        return sendMarkdown(request, reply, markdown)
       },
     )
   }

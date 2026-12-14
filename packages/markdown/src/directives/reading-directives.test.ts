@@ -124,6 +124,10 @@ describe('figure', () => {
     expect(model.caption).toEqual([])
   })
 
+  it('has nothing to say about a directive that is not a container', () => {
+    expect(figureDirective.validate(inline('A :badge[word].\n'))).toEqual([])
+  })
+
   it('warns about an empty figure and writes a figure back', () => {
     const empty = container(':::figure\n:::\n')
     const full = container(':::figure\n```mermaid\nx\n```\n\nCaption.\n:::\n')
@@ -133,6 +137,54 @@ describe('figure', () => {
     expect(write(figureDirective.serialize(figureDirective.parse(full)))).toBe(
       ':::figure\n```mermaid\nx\n```\n\nCaption.\n:::\n',
     )
+  })
+})
+
+describe('figure title and description', () => {
+  const source = [
+    '::::figure[How a booking travels]',
+    '```mermaid',
+    'flowchart LR',
+    '```',
+    '',
+    ':::description',
+    '1. Your app sends a booking.',
+    '2. The API keeps one calendar.',
+    ':::',
+    '',
+    'One calendar in the middle.',
+    '::::',
+    '',
+  ].join('\n')
+
+  it('reads the label as the title and the description block apart from the caption', () => {
+    const model = figureDirective.parse(container(source))
+
+    expect(model.title).toBe('How a booking travels')
+    expect(model.subject.map((child) => child.type)).toEqual(['code'])
+    expect(model.caption.map((child) => child.type)).toEqual(['paragraph'])
+    expect(model.description?.map((child) => child.type)).toEqual(['list'])
+  })
+
+  it('has neither when the author wrote neither', () => {
+    const model = figureDirective.parse(container(':::figure\n```mermaid\nx\n```\n:::\n'))
+
+    expect(model.title).toBeUndefined()
+    expect(model.description).toBeUndefined()
+  })
+
+  it('writes the title, the description and the caption back as they were', () => {
+    const node = container(source)
+
+    expect(write(figureDirective.serialize(figureDirective.parse(node)))).toBe(source)
+  })
+
+  it('warns about a description with nothing in it', () => {
+    const empty = container(':::::figure\n```mermaid\nx\n```\n\n:::description\n:::\n:::::\n')
+
+    expect(figureDirective.validate(empty).map((found) => found.message)).toEqual([
+      'A description needs words.',
+    ])
   })
 })
 

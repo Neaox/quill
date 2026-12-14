@@ -18,6 +18,7 @@ import {
   updateDocument,
 } from '@quill/application'
 import type { CollectionId, CompareRevisionsCommand, PublishAuthor } from '@quill/application'
+import { readerMarkdown } from '@quill/markdown'
 import { hasSourceRecord, revisionId } from '@quill/domain'
 import type { DocumentId, DocumentStatus, RevisionId } from '@quill/domain'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
@@ -60,6 +61,7 @@ import {
   MergeRequiredSchema,
   PublishBodySchema,
   PublishedSchema,
+  ContentQuerySchema,
   RenderedQuerySchema,
   RenderedSchema,
   PutBackDraftSchema,
@@ -136,13 +138,29 @@ export function documentRoutes(deps: AppDependencies): FastifyPluginAsync {
       '/api/documents/:id/content',
       {
         preHandler: app.requireSession,
-        schema: { params: IdParamsSchema, response: { 200: ContentSchema } },
+        schema: {
+          params: IdParamsSchema,
+          querystring: ContentQuerySchema,
+          response: { 200: ContentSchema },
+        },
       },
       async (request) => {
         const documentId = await resolveDocumentId(deps, request.params.id)
-        await requireDocumentAccess(authorizerFor(deps, request), documentId, 'view')
+        const access = await requireDocumentAccess(authorizerFor(deps, request), documentId, 'view')
         const published = await readPublished(deps, { documentId })
         if (published.kind !== 'found') throw notFound('This document has not been published yet')
+        if (request.query.for === 'reading') {
+          // What "Copy as Markdown" puts on the clipboard: the same text the
+          // public site's `.md` twin answers (`readerMarkdown`).
+          return {
+            revision: published.revision,
+            markdown: readerMarkdown({
+              markdown: published.markdown,
+              title: access.document.title,
+            }),
+            frontMatter: {},
+          }
+        }
         return {
           revision: published.revision,
           markdown: published.markdown,

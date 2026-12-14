@@ -1,5 +1,7 @@
 import type {
   Clock,
+  DocumentListPage,
+  DocumentListRequest,
   FacetCounts,
   FacetName,
   FacetsOptions,
@@ -14,12 +16,19 @@ import type {
   SuggestionRequest,
   VisibilityFilter,
 } from '@quill/application'
-import { rankSuggestions, suggestion } from '@quill/domain'
-import type { DocumentId, WorkspaceId } from '@quill/domain'
-import { addCounts, rankFacetCounts } from '@quill/search'
+import { isDocumentStatus, isLifecycleState, rankSuggestions, suggestion } from '@quill/domain'
+import type { DocumentId, LifecycleState, WorkspaceId } from '@quill/domain'
+import {
+  addCounts,
+  decodeListCursor,
+  encodeListCursor,
+  normaliseTag,
+  rankFacetCounts,
+} from '@quill/search'
 import { eq, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
+import { requireRow } from '../db/rows.ts'
 import { documentSearch } from '../db/schema.ts'
 import type { DrizzleClient } from '../db/types.ts'
 import { decodeSearchCursor, encodeSearchCursor } from './cursor.ts'
@@ -134,6 +143,10 @@ interface HitRecord extends Record<string, unknown> {
   tags: string[]
   /** One a line, as `index-entry.ts` wrote them. */
   aliases: string
+  status: string
+  lifecycle: LifecycleState | null
+  superseded_by: string | null
+  superseded_on: string | null
   score: number
 }
 
@@ -245,6 +258,10 @@ export function createPostgresSearchIndex(deps: PostgresSearchIndexDependencies)
     ): Promise<FacetCounts> {
       return countFacets({ deps, resolveBatch, trigramAvailable }, query, filter, options)
     },
+
+    async list(request: DocumentListRequest, filter: VisibilityFilter): Promise<DocumentListPage> {
+      return listPage(deps, resolveBatch, request, filter)
+    },
   }
 }
 
@@ -312,16 +329,7 @@ function suggestionQuery(request: SuggestionRequest, batch: VisibleDocumentsBatc
   const startsWith = `${needle}%`
   const visible = allOf(visibilityPredicates(batch.visible, batch.workspaceIds))
 
-  const distinctValues =
-    request.field === 'tag'
-      ? // Every node of the hierarchy, so `area` is offered beside `area/billing`.
-        sql`SELECT DISTINCT tag AS value FROM ${documentSearch}, unnest(${documentSearch.tagPaths}) AS tag WHERE ${visible}`
-      : sql`SELECT DISTINCT ON (lower(u.display_name)) u.display_name AS value
-          FROM users u
-          WHERE u.display_name NOT LIKE '%@%' AND lower(trim(u.email)) IN (
-            SELECT DISTINCT unnest(${documentSearch.contributorEmails}) FROM ${documentSearch} WHERE ${visible}
-          )
-          ORDER BY lower(u.display_name), u.display_name`
+  const distinctValues = distinctValuesOf(request, visible)
 
   return sql`
     SELECT value FROM (${distinctValues}) AS distinct_values
@@ -329,6 +337,24 @@ function suggestionQuery(request: SuggestionRequest, batch: VisibleDocumentsBatc
     ORDER BY (lower(value) NOT LIKE ${startsWith} ESCAPE '\\'), lower(value), value
     LIMIT ${request.limit}::int
   `
+}
+
+function distinctValuesOf(request: SuggestionRequest, visible: SQL): SQL {
+  switch (request.field) {
+    case 'tag':
+      // Every node of the hierarchy, so `area` is offered beside `area/billing`.
+      return sql`SELECT DISTINCT tag AS value FROM ${documentSearch}, unnest(${documentSearch.tagPaths}) AS tag WHERE ${visible}`
+    case 'property':
+      // The values the index folded for one key, as a facet counts them; the key is a bound parameter.
+      return sql`SELECT DISTINCT property_value AS value FROM ${documentSearch}, jsonb_array_elements_text(${documentSearch.properties} -> ${request.property ?? ''}::text) AS property_value WHERE ${visible}`
+    case 'by':
+      return sql`SELECT DISTINCT ON (lower(u.display_name)) u.display_name AS value
+          FROM users u
+          WHERE u.display_name NOT LIKE '%@%' AND lower(trim(u.email)) IN (
+            SELECT DISTINCT unnest(${documentSearch.contributorEmails}) FROM ${documentSearch} WHERE ${visible}
+          )
+          ORDER BY lower(u.display_name), u.display_name`
+  }
 }
 
 /** What counting facets needs besides the query: the database, the walk, and whether typos are tolerated. */
@@ -519,7 +545,10 @@ async function runArms(
   limit: number,
 ): Promise<{ readonly rows: readonly HitRecord[]; readonly arm: SearchArm }> {
   if (cursor !== null) {
-    return { rows: await run(deps, plan, cursor.arm, cursor, limit + 1), arm: cursor.arm }
+    return {
+      rows: await run(deps, plan, cursor.arm, cursor, limit + 1),
+      arm: cursor.arm,
+    }
   }
 
   const widenable = plan.translated.widenable && !plan.translated.hasPhrase
@@ -596,7 +625,7 @@ function pageQuery(
         ${documentSearch.documentId} AS document_id,
         ${documentSearch.workspaceId} AS workspace_id,
         ${documentSearch.title} AS title,
-        ${scoreExpression(plan, match)} AS score
+        ${scoreExpression(plan, match, arm)} AS score
       FROM matched
       JOIN ${documentSearch} ON ${documentSearch.documentId} = matched.document_id
     )
@@ -607,7 +636,11 @@ function pageQuery(
       scored.score,
       ${bodyExpression(match)} AS body,
       ${documentSearch.tags} AS tags,
-      ${documentSearch.aliases} AS aliases
+      ${documentSearch.aliases} AS aliases,
+      ${documentSearch.status} AS status,
+      ${documentSearch.lifecycle} AS lifecycle,
+      ${documentSearch.supersededBy} AS superseded_by,
+      ${documentSearch.supersededOn} AS superseded_on
     FROM scored
     JOIN ${documentSearch} ON ${documentSearch.documentId} = scored.document_id
     ${keysetPredicate(cursor)}
@@ -772,7 +805,7 @@ function excludePredicate(translated: TranslatedQuery): readonly SQL[] {
  * the full-text query did not match at all has a relevance of zero and would
  * otherwise stay at zero however close its title is.
  */
-function scoreExpression(plan: QueryPlan, match: SQL | null): SQL {
+function scoreExpression(plan: QueryPlan, match: SQL | null, arm: SearchArm): SQL {
   const relevance =
     match === null
       ? // A query with no text makes every document that passed the filters
@@ -785,7 +818,35 @@ function scoreExpression(plan: QueryPlan, match: SQL | null): SQL {
       ? sql`(${relevance} + similarity(${documentSearch.title}, ${plan.translated.text})::float8)`
       : relevance
 
-  return sql`${withTypos} * ${recencyExpression(plan)} * ${phraseExpression(plan)} * ${affinityExpression(plan)} * ${deprecationExpression(plan)}`
+  return sql`${withTypos} * ${coverageExpression(plan, arm)} * ${recencyExpression(plan)} * ${phraseExpression(plan)} * ${affinityExpression(plan)} * ${deprecationExpression(plan)}`
+}
+
+/**
+ * How many of the question's words a document holds, as a multiplier, on the
+ * widened arm only (ADR-010, amendment of 2026-12-14).
+ *
+ * The OR widening admits a document for one shared word, and `ts_rank_cd` rates
+ * how densely the words it found sit together, not how many of them there were.
+ * A sentence typed as a question ("what happens when two guests are double
+ * booked") then ranks a page that says "booking" many times above the one that
+ * names both "double" and "booking". The multiplier is the share of the
+ * words that mean something to the engine (a stop word has an empty `tsquery`
+ * and is left out of both counts) that the document matches, so a page holding
+ * more of the question's words wins the tie. The AND arm needs none: every
+ * document in it holds every word.
+ */
+function coverageExpression(plan: QueryPlan, arm: SearchArm): SQL {
+  const terms = plan.translated.terms
+  if (arm === 'all' || terms.length < 2) return sql`1.0::float8`
+  const meaningful = terms.map((term) => sql`(numnode(${term}) > 0)::int`)
+  const matched = terms.map(
+    (term) => sql`(numnode(${term}) > 0 AND ${documentSearch.searchVector} @@ ${term})::int`,
+  )
+  return sql`(${sumOf(matched)})::float8 / GREATEST(${sumOf(meaningful)}, 1)::float8`
+}
+
+function sumOf(parts: readonly SQL[]): SQL {
+  return parts.reduce((total, part) => sql`${total} + ${part}`)
 }
 
 /**
@@ -919,6 +980,220 @@ function toHit(record: HitRecord): SearchHit {
     body: record.body,
     tags: record.tags,
     aliases: record.aliases === '' ? [] : record.aliases.split('\n'),
+    status: isDocumentStatus(record.status) ? record.status : undefined,
+    lifecycle: isLifecycleState(record.lifecycle) ? record.lifecycle : undefined,
+    supersededBy: record.superseded_by ?? undefined,
+    supersededOn: record.superseded_on ?? undefined,
     score: Number(record.score),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Document lists (ADR-058)
+// ---------------------------------------------------------------------------
+
+/** The most values one facet returns. */
+const LIST_FACET_LIMIT = 50
+
+interface ListRowRecord extends Record<string, unknown> {
+  document_id: DocumentId
+  title: string
+  updated_at: Date | string
+  properties: Record<string, string[]>
+  sort_key: string
+}
+
+/**
+ * What a list orders by, as text compared byte for byte (`COLLATE "C"`), which
+ * is what `listSortKey` in `@quill/search` does in code: a front-matter value
+ * of only digits is padded to twenty so that numbers order as numbers.
+ */
+function listSortExpression(key: string): SQL {
+  if (key === 'title') return sql`lower(${documentSearch.title})`
+  if (key === 'updated') {
+    return sql`to_char(${documentSearch.updatedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
+  }
+  const value = sql`COALESCE(${documentSearch.properties} -> ${key}::text ->> 0, '')`
+  return sql`(CASE WHEN ${value} ~ '^[0-9]{1,20}$' THEN lpad(${value}, 20, '0') ELSE ${value} END)`
+}
+
+function likeEscaped(value: string): string {
+  return value.replace(/[\\%_]/gu, '\\$&')
+}
+
+/** What the type, tag and collection decide, before the reader narrows anything. */
+function listScope(request: DocumentListRequest): readonly SQL[] {
+  const tag = request.tag === undefined ? null : normaliseTag(request.tag)
+  return [
+    sql`${documentSearch.workspaceId} = ${request.workspaceId}`,
+    ...(request.collectionId === undefined
+      ? []
+      : [sql`${documentSearch.collectionId} = ${request.collectionId}`]),
+    ...(request.type === undefined
+      ? []
+      : [sql`${documentSearch.properties} @> ${JSON.stringify({ type: [request.type] })}::jsonb`]),
+    ...(tag === null ? [] : [sql`${documentSearch.tagPaths} @> ARRAY[${tag}]::text[]`]),
+  ]
+}
+
+/** What the reader narrows by, leaving out `skip`: how a facet counts without its own filter. */
+function listNarrowing(request: DocumentListRequest, skip?: string): readonly SQL[] {
+  const needle = request.text?.toLowerCase()
+  return [
+    ...(needle === undefined
+      ? []
+      : [
+          sql`(lower(${documentSearch.title}) LIKE ${`%${likeEscaped(needle)}%`} ESCAPE '\\' OR ${allOfAny(
+            request.textProperties.map(
+              (key) =>
+                sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(${documentSearch.properties} -> ${key}::text, '[]'::jsonb)) AS held(value) WHERE held.value LIKE ${`${likeEscaped(needle)}%`} ESCAPE '\\')`,
+            ),
+          )})`,
+        ]),
+    ...Object.entries(request.where)
+      .filter(([key]) => key !== skip)
+      .map(
+        ([key, value]) =>
+          sql`${documentSearch.properties} @> ${JSON.stringify({ [key]: [value] })}::jsonb`,
+      ),
+    ...(request.since === undefined || request.since.key === skip
+      ? []
+      : [
+          sql`(${documentSearch.properties} -> ${request.since.key}::text ->> 0) COLLATE "C" >= ${request.since.from}::text COLLATE "C"`,
+        ]),
+  ]
+}
+
+function allOfAny(predicates: readonly SQL[]): SQL {
+  return predicates.length === 0
+    ? sql`false`
+    : predicates.reduce((all, next) => sql`${all} OR ${next}`)
+}
+
+function andAll(predicates: readonly SQL[]): SQL {
+  return predicates.length === 0
+    ? sql`true`
+    : predicates.reduce((all, next) => sql`${all} AND ${next}`)
+}
+
+function countsOf(rows: readonly { value: string; count: number }[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  addCounts(
+    counts,
+    rows.map((row) => ({ value: row.value, count: Number(row.count) })),
+  )
+  return counts
+}
+
+/**
+ * One page of a list. Visibility is the batch the resolver answers for the
+ * caller, applied in every statement below, so a document the caller may not
+ * read is neither listed, nor counted in a total or a facet, nor paged past.
+ * The statements are: the page, the count before it (for "Showing 5 to 8"),
+ * the two totals, and one grouping per facet.
+ */
+async function listPage(
+  deps: PostgresSearchIndexDependencies,
+  resolveBatch: BatchResolver,
+  request: DocumentListRequest,
+  filter: VisibilityFilter,
+): Promise<DocumentListPage> {
+  const empty: DocumentListPage = { rows: [], matched: 0, total: 0, first: 0, facets: {} }
+  if (!filter.workspaceIds.includes(request.workspaceId)) return empty
+  const batch = await resolveBatch(
+    { filter, currentWorkspaceId: request.workspaceId, from: 0 },
+    undefined,
+  )
+
+  const scope = andAll([
+    ...visibilityPredicates(batch.visible, batch.workspaceIds),
+    ...listScope(request),
+  ])
+  const narrowed = andAll(listNarrowing(request))
+  const sortKey = listSortExpression(request.sort.key)
+  const id = sql`${documentSearch.documentId}`
+  const backwards = request.before !== undefined && request.after === undefined
+  const cursor = decodeListCursor(request.after ?? request.before ?? '')
+  const descending = request.sort.descending !== backwards
+  const direction = descending ? sql`DESC` : sql`ASC`
+  // The rows strictly after the cursor in the page's own direction.
+  const keyset =
+    cursor === null
+      ? sql`true`
+      : sql`(${sortKey} COLLATE "C", ${id} COLLATE "C") ${descending ? sql`<` : sql`>`} (${cursor.key}::text COLLATE "C", ${cursor.id}::text COLLATE "C")`
+
+  const { rows: fetched } = await deps.db.execute<ListRowRecord>(sql`
+    SELECT ${id} AS document_id, ${documentSearch.title} AS title, ${documentSearch.updatedAt} AS updated_at,
+      ${documentSearch.properties} AS properties, ${sortKey} AS sort_key
+    FROM ${documentSearch}
+    WHERE ${scope} AND ${narrowed} AND ${keyset}
+    ORDER BY ${sortKey} COLLATE "C" ${direction}, ${id} COLLATE "C" ${direction}
+    LIMIT ${request.limit + 1}::int
+  `)
+  const more = fetched.length > request.limit
+  const page = fetched.slice(0, request.limit)
+  const ordered = backwards ? page.toReversed() : page
+  const first = ordered[0]
+  const last = ordered.at(-1)
+
+  const [{ rows: totalRows }, ...grouped] = await Promise.all([
+    deps.db.execute<{ matched: number; total: number }>(sql`
+      SELECT count(*) FILTER (WHERE ${narrowed})::int AS matched, count(*)::int AS total
+      FROM ${documentSearch} WHERE ${scope}
+    `),
+    ...request.facets.map((key) =>
+      deps.db.execute<{ value: string; count: number }>(sql`
+        SELECT held.value AS value, count(*)::int AS count
+        FROM ${documentSearch}, jsonb_array_elements_text(COALESCE(${documentSearch.properties} -> ${key}::text, '[]'::jsonb)) AS held(value)
+        WHERE ${scope} AND ${andAll(listNarrowing(request, key))}
+        GROUP BY held.value
+      `),
+    ),
+  ])
+
+  // Where the page starts: how many rows come before its first one in the list's own order.
+  let position = 1
+  if (first !== undefined && (request.after !== undefined || request.before !== undefined)) {
+    const listDescending = request.sort.descending
+    const { rows } = await deps.db.execute<{ before: number }>(sql`
+      SELECT count(*)::int AS before FROM ${documentSearch}
+      WHERE ${scope} AND ${narrowed}
+        AND (${sortKey} COLLATE "C", ${id} COLLATE "C") ${listDescending ? sql`>` : sql`<`} (${first.sort_key}::text COLLATE "C", ${first.document_id}::text COLLATE "C")
+    `)
+    position = Number(requireRow(rows[0], 'list: count(*) returned no row').before) + 1
+  }
+
+  const totals = requireRow(totalRows[0], 'list: count(*) returned no row')
+  const hasNext = backwards ? first !== undefined : more
+  const hasPrevious = backwards ? more : request.after !== undefined
+  return {
+    rows: ordered.map((row) => ({
+      documentId: row.document_id,
+      title: row.title,
+      updatedAt: new Date(row.updated_at),
+      properties: Object.fromEntries(
+        request.columns.flatMap((column) =>
+          row.properties[column] === undefined ? [] : [[column, row.properties[column]]],
+        ),
+      ),
+    })),
+    matched: Number(totals.matched),
+    total: Number(totals.total),
+    first: first === undefined ? 0 : position,
+    ...(last !== undefined && hasNext
+      ? { next: encodeListCursor({ key: last.sort_key, id: last.document_id }) }
+      : {}),
+    ...(first !== undefined && hasPrevious
+      ? { previous: encodeListCursor({ key: first.sort_key, id: first.document_id }) }
+      : {}),
+    facets: Object.fromEntries(
+      request.facets.map((key, at) => [
+        key,
+        rankFacetCounts(
+          countsOf(requireRow(grouped[at], 'list: a facet had no grouping').rows),
+          LIST_FACET_LIMIT,
+        ),
+      ]),
+    ),
   }
 }

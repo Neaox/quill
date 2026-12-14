@@ -2,6 +2,7 @@ import { workspaceId as toWorkspaceId, type UserId, type WorkspaceId } from '@qu
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { Layout } from '../settings/layout.ts'
+import { BUILT_IN_SEARCH_PROPERTIES } from '../settings/search-properties.ts'
 import {
   defaultOrganisationSettings,
   defaultWorkspaceSettings,
@@ -389,7 +390,7 @@ describe('declared search properties (ADR-010, 2026-12-14)', () => {
   const area = { name: 'area', label: 'Area', facet: true }
 
   it("read the organisation's, then the workspace's", async () => {
-    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([])
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([...BUILT_IN_SEARCH_PROPERTIES])
     await updateOrganisationSettings(
       deps,
       command({ ...defaultOrganisationSettings(), searchProperties: [state] }),
@@ -399,13 +400,71 @@ describe('declared search properties (ADR-010, 2026-12-14)', () => {
       WORKSPACE,
       command({ ...defaultWorkspaceSettings(WORKSPACE), searchProperties: [area] }),
     )
-    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([state, area])
-    expect(await readSearchProperties(deps, null)).toEqual([state])
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([
+      state,
+      area,
+      ...BUILT_IN_SEARCH_PROPERTIES,
+    ])
+    expect(await readSearchProperties(deps, null)).toEqual([state, ...BUILT_IN_SEARCH_PROPERTIES])
+  })
+
+  it("read the source manifest's between the organisation's and the workspace's, the organisation's label winning", async () => {
+    const kind = { name: 'kind', label: 'Kind', facet: true }
+    await updateOrganisationSettings(
+      deps,
+      command({ ...defaultOrganisationSettings(), searchProperties: [state] }),
+    )
+    await updateWorkspaceSettings(
+      deps,
+      WORKSPACE,
+      command({ ...defaultWorkspaceSettings(WORKSPACE), searchProperties: [area] }),
+    )
+    await deps.uow.repos.sourceSyncState.recordSynced({
+      workspaceId: WORKSPACE,
+      revision: 'c1',
+      refused: [],
+      layout: {
+        origin: 'manifest',
+        fingerprint: 'f',
+        collectionIds: [],
+        unknownKeys: [],
+        searchProperties: [kind, { name: 'state', label: 'Lifecycle', facet: false }],
+      },
+      brokenLinks: null,
+      now: new Date('2026-01-01T00:00:00.000Z'),
+    })
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([
+      state,
+      kind,
+      area,
+      // Four declared properties already count as facets, so the last built-in stops counting.
+      ...BUILT_IN_SEARCH_PROPERTIES.map((property, index, all) =>
+        index === all.length - 1 ? { ...property, facet: false } : property,
+      ),
+    ])
+    expect(await readSearchProperties(deps, null)).toEqual([state, ...BUILT_IN_SEARCH_PROPERTIES])
+  })
+
+  it('read a workspace with settings that declare nothing, and a layout recorded before they were kept', async () => {
+    await updateWorkspaceSettings(
+      deps,
+      WORKSPACE,
+      command({ ...defaultWorkspaceSettings(WORKSPACE) }),
+    )
+    await deps.uow.repos.sourceSyncState.recordSynced({
+      workspaceId: WORKSPACE,
+      revision: 'c1',
+      refused: [],
+      layout: { origin: 'manifest', fingerprint: 'f', collectionIds: [], unknownKeys: [] },
+      brokenLinks: null,
+      now: new Date('2026-01-01T00:00:00.000Z'),
+    })
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([...BUILT_IN_SEARCH_PROPERTIES])
   })
 
   it('are what can be read when a file cannot: a search never fails for its settings', async () => {
     settings.place(WORKSPACE, 'not: [valid\n')
     settings.place('organisation', encodeSettings({ ...defaultOrganisationSettings(), name: '' }))
-    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([])
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([...BUILT_IN_SEARCH_PROPERTIES])
   })
 })

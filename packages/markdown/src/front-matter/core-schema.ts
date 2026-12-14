@@ -51,6 +51,8 @@ export const CoreFrontMatterSchema = Type.Object(
     ),
     /** The document that replaces a deprecated one: its id (decision D17). */
     supersededBy: Type.Optional(Type.String({ minLength: 1 })),
+    /** The day a deprecated document stopped applying: `YYYY-MM-DD`, shown in its banner. */
+    supersededOn: Type.Optional(Type.String({ format: 'date' })),
     owners: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
     tags: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
     order: Type.Optional(Type.Integer()),

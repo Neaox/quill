@@ -888,6 +888,28 @@ describe('syncSource with a manifest', () => {
     expect((await state(h))?.layout?.unknownKeys).toEqual([{ key: 'owner', line: 4 }])
   })
 
+  it('records the search properties the manifest declares, and none once it stops declaring them', async () => {
+    const declared = [{ name: 'kind', label: 'Kind', facet: true }]
+    const h = harness([
+      {
+        id: 'c1',
+        files: {
+          [MANIFEST]: `${manifest(GUIDES_AT_DOCS)}\nsearchProperties:\n  - { name: kind, label: Kind, facet: true }`,
+          'docs/guides/a.md': '# A',
+        },
+      },
+    ])
+    await h.sync()
+    expect((await state(h))?.layout?.searchProperties).toEqual(declared)
+
+    h.source.push({
+      id: 'c2',
+      files: { [MANIFEST]: manifest(GUIDES_AT_DOCS), 'docs/guides/a.md': '# A' },
+    })
+    await h.sync()
+    expect((await state(h))?.layout?.searchProperties).toEqual([])
+  })
+
   it('reads the entry for its own workspace from a manifest of several', async () => {
     const h = harness([
       {

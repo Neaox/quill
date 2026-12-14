@@ -28,6 +28,9 @@ const here = (path: string): string => fileURLToPath(new URL(path, import.meta.u
 const STYLESHEETS: Readonly<Record<string, string>> = {
   'prose.css': styleSheetPath('prose.css'),
   'layout.css': styleSheetPath('layout.css'),
+  'tables.css': styleSheetPath('tables.css'),
+  'doc-kit.css': styleSheetPath('doc-kit.css'),
+  'link-previews.css': styleSheetPath('link-previews.css'),
   'byline.css': styleSheetPath('byline.css'),
   'comparison.css': styleSheetPath('comparison.css'),
   'public-site.css': styleSheetPath('public-site.css'),
@@ -42,7 +45,7 @@ const OBJECTS_BUT_TABLES =
   'figure, pre, blockquote, .table-scroll, .callout, .code-block, .code-group, .details, .accordion'
 const BODY_OBJECTS = 'figure, pre, blockquote, .table-block, .callout, .code-block, .code-group'
 const BODY_OBJECTS_BUT_TABLES = 'figure, pre, blockquote, .callout, .code-block, .code-group'
-const BYLINES = '.prose > :is(.byline, [data-byline-slot], .lifecycle-notice)'
+const BYLINES = '.prose > :is(.byline, [data-byline-slot])'
 const TABLE_ACTIVE =
   '.prose > :is(.table-block:has(> .table-editor[data-active]), .table-block.table-editor[data-active])'
 
@@ -50,10 +53,18 @@ const FOLLOWER =
   'the follower takes back what the block before it left below it; the subject is a heading, a rule, the footnotes or an object other than a table, and only those restyle'
 const BEFORE_TABLE =
   'a table restyles its whole body, so it is never the subject of a pair: the block before it asks about it instead'
-const BYLINE = 'the byline and the deprecation notice are never blocks of the editor'
+const BYLINE = 'the byline is never a block of the editor'
 
 /** Every sibling relation that stays, by file, with the reason it may. */
 const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'tables.css': {
+    ".prose :is(tfoot tr:not(:first-child) :is(th, td), [data-part='foot'] + [data-part='foot'] > *)":
+      'not rhythm: the rule between two footer rows of one table in the editor, keyed by its attribute',
+  },
+  'link-previews.css': {
+    '.prose p:has(> a.link-compact) + p:has(> a.link-compact)':
+      'a run of compact links is a list of references (ADR-042), a role of its own, whose lines sit closer than paragraphs; only another compact link is asked',
+  },
   'prose.css': {
     '.prose > :is(h2, h3, h4) + :is(h2, h3, h4)': `a heading straight after a heading sits at the after-heading space in its own units; ${FOLLOWER}`,
     '.prose > :is(h2, h3, h4) + hr': FOLLOWER,
@@ -64,8 +75,6 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     '.prose > h1 + .footnotes': FOLLOWER,
     '.prose > h1 + p':
       'the lede is a typographic role, the paragraph straight after the title, and it takes the title’s space in its own size',
-    ".prose :is(tfoot tr:not(:first-child) :is(th, td), [data-part='foot'] + [data-part='foot'] > *)":
-      'not rhythm: the rule between two footer rows of one table in the editor, keyed by its attribute',
     '.prose > hr:has(+ .table-block)': BEFORE_TABLE,
     [`.prose > hr + :is(h2, h3, h4, hr), .prose > hr + :where(${OBJECTS_BUT_TABLES})`]: FOLLOWER,
     '.prose > hr + .footnotes': FOLLOWER,
@@ -79,8 +88,6 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     '.prose > p:where(:first-child, .front-matter-node:first-child + p):has(+ h1)':
       'the eyebrow is a typographic role, the paragraph that opens the document straight before the title; only the first paragraph is asked',
     '.prose > p + h1': 'the title under its eyebrow; the subject is the title',
-    '.prose p:has(> a.link-compact) + p:has(> a.link-compact)':
-      'a run of compact links is a list of references (ADR-042), a role of its own, whose lines sit closer than paragraphs; only another compact link is asked',
     '.prose > h1 + p + p:has(> small:only-child)':
       'small print under the lede; only a paragraph holding nothing but `<small>` matches',
     '.prose > .details + .details, .prose .details-body > .details + .details':
@@ -105,8 +112,6 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
       'not rhythm: the dot between the parts of one byline sentence',
     '.byline-review-part + .byline-review-part::before':
       'not rhythm: the dot between the parts of one byline sentence',
-    '.byline + .lifecycle-notice': BYLINE,
-    '.prose > .byline + .lifecycle-notice': BYLINE,
     '.prose > h1 + :is(.byline, [data-byline-slot])': BYLINE,
     [`${BYLINES}:has(+ .table-block)`]: BYLINE,
     [`${BYLINES} + :where(h2, h3, h4, h5, h6, hr, ${OBJECTS_BUT_TABLES}), ${BYLINES} + .footnotes`]:
@@ -135,12 +140,14 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
  * one, which might be asked of every block, is a decision rather than a drift.
  */
 const HAS_ALLOWED: Readonly<Record<string, readonly string[]>> = {
-  'prose.css': [
+  'tables.css': [
     '.table-block:has(> .table-scroll:focus-visible)',
     '.prose table:has(> colgroup)',
     '.prose .table-block table:has(> colgroup)',
     '.lightbox[open]:has(> .lightbox-stage-table)',
     '.lightbox:has(> .lightbox-stage-table) > .lightbox-controls',
+  ],
+  'prose.css': [
     '.prose .badge[data-label]:has(> .emoji)::before',
     '.prose figure:has(> .diagram), .prose :not(figure) > .diagram',
     '.prose figure:has(> .diagram) figcaption',
@@ -149,13 +156,24 @@ const HAS_ALLOWED: Readonly<Record<string, readonly string[]>> = {
     ".prose .diagram[data-expandable='true']:has(svg)",
     ".prose figure:has(> .diagram[data-diagram='mermaid']:not([data-state='drawn'])) > .diagram-expand, .prose .diagram[data-diagram='mermaid']:not([data-state='drawn']) > .diagram-expand",
     '.prose .child-page:has(> .child-page-link .child-page-icon) > .child-page-excerpt',
-    // The documentation kit (ADR-060): a badge led by its own emoji, and a
-    // route in a cell with no arrow among its own children.
+    // The documentation kit (ADR-060): a badge led by its own emoji.
     '.prose .badge:is([data-badge], .qb-step-chip):has(> .emoji:first-child)',
+  ],
+  'doc-kit.css': [
+    // A route in a cell with no arrow among its own children.
     '.prose td .qb-route:not(:has(.qb-route-leg))',
     '.prose td .qb-route:not(:has(.qb-route-leg)) > .qb-route-party',
   ],
+  'byline.css': [
+    // The page's actions (`.page-actions`) sit over the title: the grid that holds
+    // them is the positioning context and its title leaves them room. A child
+    // test, asked of the grid only, and only where the group is drawn.
+    '.layout-grid:has(> .page-actions)',
+    '.layout-grid:has(> .page-actions) > h1',
+    '.layout-grid:has(> .page-actions) > :nth-child(2)',
+  ],
   'layout.css': [
+    '.layout-grid > .document-list:has(th:nth-child(4))',
     ".layout-grid > figure:has(> .diagram[data-diagram='svg']), .layout-grid > :is(.table-block, .table-scroll)",
     ".layout-grid > .layout-wide, .layout-grid > .layout-full, .layout-grid > figure:has(> .diagram[data-diagram='svg']), .layout-grid > :is(.table-block, .table-scroll), .layout-grid > .table-block[data-width], .document-editor-content > [data-layout='wide'], .document-editor-content > [data-layout='full']",
     ".layout-grid > .layout-wide, .layout-grid > figure:has(> .diagram[data-diagram='svg']), .layout-grid > :is(.table-block, .table-scroll), .layout-grid > .table-block[data-width='wide'], .document-editor-content > [data-layout='wide']",

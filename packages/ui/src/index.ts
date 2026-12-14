@@ -286,7 +286,7 @@ export {
   type BylineOwner,
   type DocumentBylineProps,
 } from './components/document-byline.tsx'
-export { LifecycleNotice, type LifecycleNoticeProps } from './components/lifecycle-notice.tsx'
+export { SupersededBanner, type SupersededBannerProps } from './components/superseded-banner.tsx'
 export {
   ChoiceMenu,
   type ChoiceMenuOption,
@@ -303,7 +303,7 @@ export {
   type Token,
   type TokenInputProps,
 } from './components/token-input.tsx'
-export { absoluteDate, relativeDate } from './lib/dates.ts'
+export { absoluteDate, relativeDate, weekdayDate } from './lib/dates.ts'
 export {
   RevisionPicker,
   revisionPickerStyles,

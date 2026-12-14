@@ -26,6 +26,8 @@ export interface TranslatedQuery {
   readonly any: SQL | null
   /** Everything the author excluded with `-`, as one `tsquery`, or null. */
   readonly exclude: SQL | null
+  /** Each positive clause as its own `tsquery`, for how many of them a document matches when the search is widened. */
+  readonly terms: readonly SQL[]
   /** The quoted phrases alone, for `RankingProfile.exactPhraseBoost`, or null. */
   readonly phrases: SQL | null
   /** Whether the author quoted anything. A phrase is an exact demand, so nothing fuzzy may widen past it. */
@@ -53,6 +55,7 @@ export function translateQuery(query: SearchQuery, asker: Asker): TranslatedQuer
     all: allOfQueries(positive),
     any: anyOfQueries(positive),
     exclude: anyOfQueries(negative),
+    terms: positive.map(toTsQuery),
     phrases: allOfQueries(phrases),
     hasPhrase: phrases.length > 0,
     widenable: positive.length > 1,
@@ -190,6 +193,10 @@ function filterPredicate(clause: FilterClause, asker: Asker): SQL {
       return publishedByTeam(value)
     case 'prop':
       return hasProperty(value)
+    // `archived:include` widens a search, and the search service reads it
+    // before any engine is asked (`archivedPolicy`), so it restricts nothing.
+    case 'archived':
+      return sql`true`
   }
 }
 

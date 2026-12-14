@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { lazy, useCallback, useState, type ReactNode } from 'react'
+import { lazy, useCallback, useMemo, useState, type ReactNode } from 'react'
 
 import {
   Block,
@@ -15,6 +15,7 @@ import {
 import {
   ApiError,
   useChildPagesOf,
+  useApiClient,
   useDocumentLinksLoader,
   useRenderedDocument,
 } from '../../lib/api/index.ts'
@@ -26,7 +27,7 @@ import { useFollowLink } from '../../lib/routing/use-follow-link.ts'
 import { shortRevision } from '../../lib/documents/revision-labels.ts'
 import { importOnDemand } from '../../lib/on-demand-imports.ts'
 import { MountOnFirstOpen } from '../../lib/mount-on-first-open.tsx'
-import { DocumentBody } from './document-body.tsx'
+import { DocumentBody, LazyCopyMarkdownButton } from './document-body.tsx'
 import { PreviewLink } from './preview-link.tsx'
 
 /** Fetched when a reader first adds a child page, not with the reading route (quill-plan.md section 31). */
@@ -69,6 +70,11 @@ export interface DocumentReaderProps {
     | undefined
   /** The document's facts, under its title (`docs/design/properties.md`). */
   readonly byline?: ReactNode
+  /**
+   * Above everything else on the page, when the page no longer applies
+   * (`SupersededBanner`). It brings its own room; absent, there is none.
+   */
+  readonly banner?: ReactNode
 }
 
 /** What a reader calls a revision, falling back to its short hash. */
@@ -97,6 +103,7 @@ export function DocumentReader({
   eyebrow,
   placement,
   byline,
+  banner,
 }: DocumentReaderProps) {
   return (
     <PublishedBody
@@ -110,6 +117,7 @@ export function DocumentReader({
       eyebrow={eyebrow}
       placement={placement}
       byline={byline}
+      banner={banner}
     />
   )
 }
@@ -125,10 +133,13 @@ function PublishedBody({
   eyebrow,
   placement,
   byline,
+  banner,
 }: DocumentReaderProps) {
   const rendered = useRenderedDocument(documentId, revision)
   const styles = documentReaderStyles()
   const childPages = useChildPagesOf(documentId)
+  const client = useApiClient()
+  const documentLists = useMemo(() => ({ client, documentId }), [client, documentId])
   // A link in the body to another document moves within the app (ADR-035).
   const followLink = useFollowLink()
   const loadLinks = useDocumentLinksLoader()
@@ -200,9 +211,17 @@ function PublishedBody({
   // title, which arrives in the body as an `h1`. Adding the page's title
   // above it would show it twice and give the page two first-level headings.
   const bodyHasTitle = rendered.data.body.outline[0]?.depth === 1
+  // The Markdown route answers the current revision, so an older one on screen
+  // is not offered: a copy would not be what the reader is looking at.
+  const copyMarkdown =
+    revision === undefined ? (
+      <LazyCopyMarkdownButton source={{ kind: 'document', documentId }} client={client} />
+    ) : undefined
 
   return (
     <>
+      {banner}
+
       {isOlder ? (
         <LayoutGrid className="pt-8">
           <Block>
@@ -244,8 +263,10 @@ function PublishedBody({
         label={title}
         eyebrow={eyebrow}
         loadChildPages={childPages}
+        documentLists={documentLists}
         onCreateChildPage={canCreateChild ? createChildPage : undefined}
         afterTitle={bodyHasTitle ? byline : undefined}
+        pageActions={copyMarkdown}
         onFollowLink={followLink}
         loadLinks={loadLinks}
         className={styles.body()}

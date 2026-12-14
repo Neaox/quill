@@ -628,6 +628,15 @@ export type {
   ListChildPagesResult,
 } from './child-pages.ts'
 export { childPagesKey, listChildPages, MAX_CHILD_PAGES_DEPTH } from './child-pages.ts'
+export type {
+  DocumentListAnswer,
+  DocumentListChoices,
+  DocumentListDependencies,
+  DocumentListOptions,
+  DocumentListPeriod,
+  ListDocumentsCommand,
+} from './document-list.ts'
+export { listDocuments, periodStart } from './document-list.ts'
 
 export type {
   LinkPreviewDependencies,

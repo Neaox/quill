@@ -119,24 +119,31 @@ export async function readEffectiveSettings(
 
 /**
  * The declared properties a search from `workspaceId` reads (ADR-010,
- * amendment of 2026-12-14): the organisation's, then the workspace's, as
- * `searchPropertiesInEffect` merges them. The two files are read together.
+ * amendments of 2026-12-14): the organisation's, then the ones the workspace's
+ * source manifest declares, then the workspace's own settings, as
+ * `searchPropertiesInEffect` merges them. The files are read together.
  *
  * A file that cannot be read declares nothing: a search reads its text
  * without those names rather than failing, and the settings screen is where
- * the unreadable file is reported.
+ * the unreadable file is reported. The manifest's are as the last sync
+ * recorded them, so a repository's metadata is searchable by name without
+ * anyone opening settings.
  */
 export async function readSearchProperties(
-  deps: Pick<SettingsDependencies, 'settings'>,
+  deps: Pick<SettingsDependencies, 'settings' | 'uow'>,
   workspaceId: WorkspaceId | null,
 ): Promise<readonly SearchProperty[]> {
-  const [organisation, workspace] = await Promise.all([
+  const [organisation, workspace, sourced] = await Promise.all([
     deps.settings.readOrganisation(),
     workspaceId === null ? null : deps.settings.readWorkspace(workspaceId),
+    workspaceId === null ? null : deps.uow.repos.sourceSyncState.find(workspaceId),
   ])
   return searchPropertiesInEffect(
     organisation.kind === 'settings' ? organisation.document.searchProperties : undefined,
-    workspace?.kind === 'settings' ? workspace.document.searchProperties : undefined,
+    [
+      ...(sourced?.layout?.searchProperties ?? []),
+      ...(workspace?.kind === 'settings' ? (workspace.document.searchProperties ?? []) : []),
+    ],
   )
 }
 

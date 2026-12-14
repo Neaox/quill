@@ -44,7 +44,11 @@ export type LifecycleView =
       readonly verifiedBy: OwnerView | undefined
       readonly verifiedAt: string | undefined
     }
-  | { readonly state: 'deprecated'; readonly supersededBy: string | undefined }
+  | {
+      readonly state: 'deprecated'
+      readonly supersededBy: string | undefined
+      readonly supersededOn: string | undefined
+    }
 
 export interface FactsView {
   /** A legacy status, kept on the wire and shown to nobody (`document-lifecycle.ts`). */

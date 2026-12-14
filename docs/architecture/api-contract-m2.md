@@ -13,6 +13,7 @@ All routes are under `/api`, require a session unless stated, and use the error 
 | `GET /documents/:id` | Metadata | `Document` (id, shortId, workspaceId, collectionId, parentId, slug, path, title, status, templateId?, templateVersion?, updatedAt, headRevision?) |
 | `GET /documents/:id/content` | Published source | `{ revision, markdown, frontMatter }` or 404 before first publish |
 | `GET /documents/:id/rendered?revision=` | Rendered body from the render cache (ADR-031) | `{ revision, html, outline: OutlineEntry[], slots: SlotKey[] }` |
+| `GET /documents/:id/document-list?slot=&q=&state=&area=&decided=&sort=&after=&before=` | What fills a `::documents` slot for this reader (ADR-058): `slot` is the key from the body's `slots` (`documents?columns=…&sort=…&limit=…`), the rest are the reader's choices from the page's address. The rows come from the search index under the reader's own permission filter, so no title, total or count names a page the reader cannot open; `private, no-cache`. A key that is not a slot is `422` | `{ html, count }` |
 | `GET /documents/:id/children?depth=&sort=&excerpts=&icons=` | What fills a `::children` slot for this reader (ADR-058): `depth` 1–6, `sort` `manual`, `title` or `updated`. Never lists a page the reader may not read; `private, no-cache` | `{ html, count }` |
 | `GET /documents/:id/envelope` | The live envelope (ADR-031) | `{ permissions: { view, comment, edit, publish, arrange, manage }, lock: { holderUserId, holderName, expiresAt } \| null, lastPublished: { revision, author, at } \| null, review: { dueAt, overdue } \| null, health: HealthSignal[] }` |
 | `POST /documents/:id/publish` | Publish the current draft | body `{ base: revision \| null, changeNote? }` → `{ kind: 'published', revision }` or `409 { kind: 'merge-required', current, conflicts }`; `423 lock_lost`; `422 stale_base` |
@@ -30,7 +31,7 @@ All routes are under `/api`, require a session unless stated, and use the error 
 
 `GET /documents/:id/rendered` sets an `ETag` of the render-cache key — the hash of everything the body was rendered from, plus the render version — and honours `If-None-Match` (ADR-031). The key, rather than the revision, because a rename in a document this body links to changes the body without changing its revision.
 
-`slots` lists the live-block slots a body carries (ADR-032): today `children?depth=…&sort=…[&excerpts][&icons]`, one per distinct `::children` block. The reading view fills each from `GET /documents/:id/children`, whose `html` is the same template the public site fills its pages with, so the two draw a list identically.
+`slots` lists the live-block slots a body carries (ADR-032): today `children?depth=…&sort=…[&excerpts][&icons]`, one per distinct `::children` block, and `documents?columns=…&sort=…&limit=…[&type=][&tag=][&noun=][&filters]` for each `::documents` block. The reading view fills each from `GET /documents/:id/children`, whose `html` is the same template the public site fills its pages with, so the two draw a list identically.
 
 ### Comparing two versions
 

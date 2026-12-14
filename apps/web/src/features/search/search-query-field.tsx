@@ -3,6 +3,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { Combobox } from '@quill/ui'
 import type { FieldFilterKey } from '@quill/search/query'
 
+import { useSearchProperties } from '../../lib/api/index.ts'
 import { acceptSuggestion, tokenAt, type Edit } from './search-filters.ts'
 import { useFilterTypeahead } from './use-filter-typeahead.tsx'
 
@@ -73,7 +74,8 @@ export function SearchQueryField({
   // A caret that belongs to other text is stale: the draft was reset from the
   // address, say, and nobody has put the caret anywhere in *this* text yet.
   const here = caret?.text === value ? caret.at : null
-  const typeahead = useFilterTypeahead({ text: value, caret: here, workspaceId })
+  const properties = useSearchProperties(workspaceId)
+  const typeahead = useFilterTypeahead({ text: value, caret: here, workspaceId, properties })
 
   function apply(edit: Edit): void {
     pendingSelection.current = edit.caret

@@ -136,6 +136,14 @@
 }
 
 /*
+ * A document list of four columns or more is a table too wide for the measure: its title would
+ * wrap to a word a line and the last column would scroll out of sight.
+ */
+.layout-grid > .document-list:has(th:nth-child(4)) {
+  grid-column: wide;
+}
+
+/*
  * A table's own width (`:::table{width=…}`, ADR-040) wins over its default.
  * A percentage is a share of the full track — the grid's whole width, its
  * container — never narrower than the reading measure and never wider than

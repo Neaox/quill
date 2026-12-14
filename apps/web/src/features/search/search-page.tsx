@@ -14,6 +14,7 @@ import {
 } from '../../lib/api/index.ts'
 import { searchLink, workspaceReference } from '../../lib/routing/document-reference.ts'
 import { AddFilterRow } from './add-filter-row.tsx'
+import { ArchivedNotice } from './archived-notice.tsx'
 import { FilterChipList } from './filter-chip-list.tsx'
 import { InvalidQueryNotice } from './invalid-query-notice.tsx'
 import { SearchHitLink } from './search-hit.tsx'
@@ -164,6 +165,7 @@ export function SearchPage() {
   // counted would describe a search that is not the one on screen.
   const refinable =
     query !== '' && !queryTooLong(query) && invalid === undefined && !results.isError
+  const archivedHidden = refinable ? results.data?.pages[0]?.archivedHidden : undefined
 
   return (
     <div aria-busy={busy} className={styles.root()}>
@@ -193,6 +195,16 @@ export function SearchPage() {
           }}
         />
       </div>
+
+      {archivedHidden === undefined ? undefined : (
+        <ArchivedNotice
+          count={archivedHidden}
+          onShow={() => {
+            ask(withClause(query, 'archived', 'include', properties))
+            field.current?.focus()
+          }}
+        />
+      )}
 
       {refinable ? (
         <RefineFacets facets={facets} query={query} onRefine={refine} properties={properties} />
