@@ -67,6 +67,13 @@ export function bound(view: View, frame: Size): View {
   return x === view.x && y === view.y ? view : { scale: view.scale, x, y }
 }
 
+const WHEEL_SENSITIVITY = 0.002
+
+/** The factor the scale changes by when the wheel turns by `deltaY`. */
+export function wheelFactor(deltaY: number): number {
+  return Math.exp(-deltaY * WHEEL_SENSITIVITY)
+}
+
 /** The readout's number: the scale in whole percent, as "150%". */
 export function percentOf(scale: number): string {
   return `${Math.round(scale * 100)}%`

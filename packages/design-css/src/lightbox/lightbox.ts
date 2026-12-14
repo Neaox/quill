@@ -25,8 +25,17 @@
 import type { GestureHint } from '../viewer/viewer.ts'
 import { enhanceDescription, enhanceFigureZoom } from './figure-zoom.ts'
 import type { Point, View } from './view.ts'
-import { FIT, MAX_SCALE, MIN_SCALE, pan, percentOf, zoomAt } from './view.ts'
-import { hintFor, iconButton, openViewer, VIEWER_ICONS, viewerControl } from '../viewer/viewer.ts'
+import { FIT, MAX_SCALE, MIN_SCALE, pan, percentOf, wheelFactor, zoomAt } from './view.ts'
+import {
+  hintFor,
+  iconButton,
+  limit,
+  LARGEST,
+  openViewer,
+  VIEWER_ICONS,
+  viewerControl,
+} from '../viewer/viewer.ts'
+import { make } from '../element.ts'
 
 export type { Point, Size, View } from './view.ts'
 export { bound, clampScale, FIT, MAX_SCALE, MIN_SCALE, pan, percentOf, zoomAt } from './view.ts'
@@ -79,16 +88,6 @@ export const PAN_STEP = 48
 /** The readout's name: what it shows, then what pressing it does. */
 const READOUT = (percent: string): string => `${percent}, fit or twice the size`
 const DOUBLE = 2
-const WHEEL_SENSITIVITY = 0.002
-
-const icon = (path: string): string =>
-  `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-
-const ICONS = {
-  expand: VIEWER_ICONS.expand,
-  out: icon('M3.5 8h9'),
-  in: icon('M3.5 8h9M8 3.5v9'),
-} as const
 
 export interface Opened {
   readonly dialog: HTMLDialogElement
@@ -149,22 +148,6 @@ export interface Zoomable {
   readonly onClose?: (() => void) | undefined
 }
 
-/*
- * Zooming in and out are used all the time, so at a limit they stay where
- * they are, disabled with the reason (`docs/design/feedback.md`, "Disable
- * or hide"): `aria-disabled`, not `disabled`, so they stay focusable and
- * the reason can be read.
- */
-function limit(button: HTMLButtonElement, reached: boolean, reason: string): void {
-  if (reached) {
-    button.setAttribute('aria-disabled', 'true')
-    button.title = reason
-  } else {
-    button.removeAttribute('aria-disabled')
-    button.removeAttribute('title')
-  }
-}
-
 /**
  * Opens `subject` in the lightbox, with its zoom and pan controls. The one lightbox a diagram and
  * a picture share, so both zoom, pan and close the same way.
@@ -174,9 +157,9 @@ export function openZoomable(
   { label, caption, frame, wide, trigger, onClose }: Zoomable,
 ): Opened {
   const buttons: Readonly<Record<ControlAction, HTMLButtonElement>> = {
-    out: viewerControl(doc, 'out', 'Zoom out', ICONS.out),
+    out: viewerControl(doc, 'out', 'Zoom out', VIEWER_ICONS.out),
     zoom: viewerControl(doc, 'zoom', READOUT('100%'), '100%'),
-    in: viewerControl(doc, 'in', 'Zoom in', ICONS.in),
+    in: viewerControl(doc, 'in', 'Zoom in', VIEWER_ICONS.in),
   }
   const readout = buttons.zoom
   readout.classList.add('lightbox-readout')
@@ -184,8 +167,7 @@ export function openZoomable(
   buttons.in.setAttribute('aria-keyshortcuts', '+')
   readout.setAttribute('aria-keyshortcuts', '0')
 
-  const canvas = doc.createElement('div')
-  canvas.className = 'lightbox-canvas'
+  const canvas = make(doc, 'div', 'lightbox-canvas')
   canvas.append(frame)
 
   const { dialog, stage } = openViewer(doc, {
@@ -205,7 +187,7 @@ export function openZoomable(
   let view: View = FIT
   const limits = (): void => {
     limit(buttons.out, view.scale <= MIN_SCALE, 'Already fitted to the screen')
-    limit(buttons.in, view.scale >= MAX_SCALE, 'Already at the largest size')
+    limit(buttons.in, view.scale >= MAX_SCALE, LARGEST)
   }
   const show = (next: View): void => {
     view = next
@@ -287,7 +269,7 @@ export function openZoomable(
     'wheel',
     (event) => {
       event.preventDefault()
-      zoomBy(Math.exp(-event.deltaY * WHEEL_SENSITIVITY), local(event.clientX, event.clientY))
+      zoomBy(wheelFactor(event.deltaY), local(event.clientX, event.clientY))
     },
     { passive: false },
   )
@@ -346,8 +328,7 @@ function open(
   // Named by the caption when there is one, else the alternative text's first sentence; the
   // caption describes it in full (`aria-describedby`). Read before the drawing is moved.
   const label = caption ?? shortName(labelOf(diagram) ?? 'Diagram')
-  const frame = doc.createElement('div')
-  frame.className = 'diagram'
+  const frame = make(doc, 'div', 'diagram')
   frame.dataset['diagram'] = diagram.dataset['diagram'] ?? 'svg'
   frame.dataset['state'] = 'drawn'
   const placeholder = doc.createComment('diagram in the lightbox')
@@ -363,6 +344,10 @@ function open(
       placeholder.replaceWith(svg)
     },
   })
+}
+
+function unscroll(diagram: Element): void {
+  for (const name of ['tabindex', 'role', 'aria-label']) diagram.removeAttribute(name)
 }
 
 /**
@@ -398,7 +383,7 @@ export function enhanceDiagrams(root: ParentNode): () => void {
     const container = parent?.tagName === 'FIGURE' ? parent : diagram
     if (container.querySelector(':scope > .diagram-expand') !== null) continue
 
-    const expand = iconButton(diagram.ownerDocument, 'diagram-expand', '', ICONS.expand)
+    const expand = iconButton(diagram.ownerDocument, 'diagram-expand', '', VIEWER_ICONS.expand)
     // A Mermaid drawing has no name until it is drawn, so the button's name is
     // read again whenever it is reached.
     const name = (): void => {
@@ -452,9 +437,7 @@ export function enhanceDiagrams(root: ParentNode): () => void {
         diagram.setAttribute('role', 'group')
         diagram.setAttribute('aria-label', shortName(labelOf(diagram) ?? 'Diagram'))
       } else if (diagram.hasAttribute('tabindex')) {
-        diagram.removeAttribute('tabindex')
-        diagram.removeAttribute('role')
-        diagram.removeAttribute('aria-label')
+        unscroll(diagram)
       }
     }
   }
@@ -462,9 +445,7 @@ export function enhanceDiagrams(root: ParentNode): () => void {
   for (const diagram of diagrams) watcher?.observe(diagram)
   undo.push(() => {
     watcher?.disconnect()
-    for (const diagram of diagrams) {
-      for (const name of ['tabindex', 'role', 'aria-label']) diagram.removeAttribute(name)
-    }
+    diagrams.forEach(unscroll)
   })
 
   return () => {

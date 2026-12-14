@@ -9,6 +9,7 @@ import {
   OPEN_MARKDOWN,
   copyMarkdownContent,
 } from './markup.ts'
+import { make, makeButton } from '../element.ts'
 
 export * from './markup.ts'
 
@@ -50,9 +51,7 @@ function upgrade(
   href: string,
   options: CopyMarkdownOptions,
 ): () => void {
-  const button = doc.createElement('button')
-  button.type = 'button'
-  button.className = link.className
+  const button = makeButton(doc, link.className)
   button.innerHTML = copyMarkdownContent(COPY_MARKDOWN_LABEL)
   let timer: ReturnType<typeof setTimeout> | undefined
   let note: HTMLElement | undefined
@@ -67,8 +66,7 @@ function upgrade(
   }
   const fail = (): void => {
     clearNote()
-    note = doc.createElement('span')
-    note.className = 'copy-markdown-note'
+    note = make(doc, 'span', 'copy-markdown-note')
     note.setAttribute('role', 'status')
     note.append(`${COPY_FAILED} `)
     const open = doc.createElement('a')

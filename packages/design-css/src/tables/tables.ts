@@ -1,6 +1,7 @@
 import type { SortDirection, SortEntry } from './sort.ts'
 import { nextDirection, sortRows } from './sort.ts'
 import { addTableViewer } from './table-viewer.ts'
+import { make, makeButton, makeHidden } from '../element.ts'
 
 /**
  * The reader's table tools (ADR-040): a header row that stays in view while
@@ -221,8 +222,7 @@ function sectionOf(entry: Block, edge: Edge): HTMLTableSectionElement | null {
 /* --- Sorting ---------------------------------------------------------------- */
 
 function announcer(block: HTMLElement): HTMLElement {
-  const status = block.ownerDocument.createElement('p')
-  status.className = 'table-announcement'
+  const status = make(block.ownerDocument, 'p', 'table-announcement')
   status.setAttribute('role', 'status')
   block.append(status)
   return status
@@ -245,12 +245,8 @@ interface SortControl {
  * well as follow. An empty header gets a button named by its position.
  */
 function sortButton(doc: Document, cell: HTMLTableCellElement, column: number): SortControl {
-  const button = doc.createElement('button')
-  button.type = 'button'
-  button.className = 'table-sort'
-  const icon = doc.createElement('span')
-  icon.className = 'table-sort-icon'
-  icon.setAttribute('aria-hidden', 'true')
+  const button = makeButton(doc, 'table-sort')
+  const icon = makeHidden(doc, 'span', 'table-sort-icon')
   const name = cell.textContent.trim()
   if (name === '' || cell.querySelector(INTERACTIVE) !== null) {
     button.classList.add('table-sort-beside')
@@ -352,11 +348,8 @@ function makeSortable(entry: Block, collator: Intl.Collator, sorted: () => void)
 function buildStrip(entry: Block, edge: Edge, section: HTMLTableSectionElement): Strip {
   const { block, sort } = entry
   const doc = block.ownerDocument
-  const root = doc.createElement('div')
-  root.className = `table-sticky-${edge}`
-  root.setAttribute('aria-hidden', 'true')
-  const clip = doc.createElement('div')
-  clip.className = 'table-sticky-clip'
+  const root = makeHidden(doc, 'div', `table-sticky-${edge}`)
+  const clip = make(doc, 'div', 'table-sticky-clip')
   const table = doc.createElement('table')
   const group = doc.createElement('colgroup')
   const copy = doc.createElement(edge === 'head' ? 'thead' : 'tfoot')
@@ -404,18 +397,13 @@ function removeStrips(entry: Block): void {
 
 /** The pinned scrollbar's strip, after the scroller; hidden until it is needed. */
 function buildBottom(doc: Document): Bottom {
-  const root = doc.createElement('div')
-  root.className = 'table-sticky-bottom'
-  const stack = doc.createElement('div')
-  stack.className = 'table-sticky-stack'
+  const root = make(doc, 'div', 'table-sticky-bottom')
+  const stack = make(doc, 'div', 'table-sticky-stack')
   // The real scroller is the one a keyboard and a screen reader use; this
   // one is for a pointer, and hidden from everything else.
-  const proxy = doc.createElement('div')
-  proxy.className = 'table-scrollbar'
-  proxy.setAttribute('aria-hidden', 'true')
+  const proxy = makeHidden(doc, 'div', 'table-scrollbar')
   proxy.tabIndex = -1
-  const track = doc.createElement('div')
-  track.className = 'table-scrollbar-track'
+  const track = make(doc, 'div', 'table-scrollbar-track')
   proxy.append(track)
   stack.append(proxy)
   root.append(stack)
