@@ -25,6 +25,9 @@
     "./byline.css": "./src/byline.css",
     "./comparison.css": "./src/comparison.css",
     "./document-list.css": "./src/document-list.css",
+    "./tables.css": "./src/tables.css",
+    "./doc-kit.css": "./src/doc-kit.css",
+    "./link-previews.css": "./src/link-previews.css",
     "./public-site.css": "./src/public-site.css"
   },
   "scripts": {

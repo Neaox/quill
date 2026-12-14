@@ -1,3 +1,4 @@
+import '@quill/design-css/tables.css'
 import { Block, Callout, Prose, ProseTable } from '@quill/ui'
 
 import { HighlightedCode } from './highlighted-code.tsx'

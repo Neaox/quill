@@ -31,7 +31,7 @@ describe('FileIcon', () => {
 
 describe('the reading stylesheet draws the same icons', () => {
   const css = readFileSync(
-    resolve(dirname(fileURLToPath(import.meta.url)), '../../../design-css/src/prose.css'),
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../../design-css/src/link-previews.css'),
     'utf8',
   )
 
