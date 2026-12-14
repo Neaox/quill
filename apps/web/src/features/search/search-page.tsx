@@ -50,7 +50,6 @@ export const searchPageStyles = tv({
     hit: [
       'flex min-w-0 rounded-md border border-transparent px-3 py-2.5 transition-colors ease-standard',
       'hover:border-border hover:bg-surface',
-      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
     ],
     more: 'flex justify-center pt-2',
     quiet: 'text-sm text-muted',

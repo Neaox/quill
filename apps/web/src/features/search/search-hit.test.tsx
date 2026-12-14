@@ -123,6 +123,15 @@ describe('SearchHitDetail', () => {
       expect(screen.getByText(/^No longer applies/)).toHaveTextContent('No longer applies.')
     })
 
+    it('names the replacement as text unless it is asked to link it', () => {
+      render(
+        <SearchHitDetail
+          hit={deprecated({ replacement: { title: 'The move', href: '/w/e/d/x' } })}
+        />,
+      )
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    })
+
     it('is not said of a page that applies', () => {
       render(<SearchHitDetail hit={searchHitFixture('Regional failover')} />)
       expect(screen.queryByText('Deprecated')).not.toBeInTheDocument()

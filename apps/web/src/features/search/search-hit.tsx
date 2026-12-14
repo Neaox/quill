@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
 
 import { lifecycleLabel } from '@quill/domain'
-import { Badge, RelativeTime, tv, weekdayDate } from '@quill/ui'
+import { Badge, RelativeTime, cx, tv, weekdayDate } from '@quill/ui'
 
 import type { SearchHit } from '../../lib/api/index.ts'
 import {
@@ -10,12 +10,27 @@ import {
   documentReference,
   type DocumentLinkTarget,
 } from '../../lib/routing/document-reference.ts'
+import { RouterLink } from '../../lib/routing/router-link.tsx'
 import { snippetSegments } from './snippet.ts'
 
 export const searchHitStyles = tv({
   slots: {
     root: 'flex w-full min-w-0 flex-col gap-1',
     title: 'w-full truncate text-sm font-medium text-foreground',
+    // The result's one link. Its `::after` covers the whole card, so a click
+    // anywhere on the result opens it, while the replacement's own link sits
+    // above (`replacement`): anchors may not nest, and this is the pattern
+    // that gives a card two links without nesting them. The outline is drawn
+    // on the covering `::after`, so focus shows on the card and not on the
+    // title's text alone.
+    titleLink: [
+      'block truncate focus-visible:outline-hidden',
+      'after:absolute after:inset-0 after:rounded-md after:content-[""]',
+      'focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring',
+    ],
+    // The page to read instead, above the card's cover so it is its own target.
+    replacement:
+      'relative z-10 rounded-xs font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
     detail: 'flex w-full min-w-0 flex-col gap-1',
     snippet: 'line-clamp-2 text-xs leading-relaxed text-muted',
     // The other name a synonym search found it by: quiet, with the name itself in ink.
@@ -116,10 +131,19 @@ export function SearchSnippetText({ hit }: { readonly hit: SearchHit }) {
  * "No longer applies. Superseded on Wed 2 Dec 2026 by “Title”." The words of
  * the superseded banner (`SupersededBanner`) for a row: the day only when the
  * page gives one, and the replacement only when the server named it, which it
- * does for a reader who may open it. Text and not a link, because a result is
- * already a link and an anchor may not hold another.
+ * does for a reader who may open it.
+ *
+ * The replacement is a link on the results page, where the title is a separate
+ * anchor that covers the card. In the palette it stays text: a result there is
+ * a `role="option"`, whose children are presentational, so a link inside it
+ * could not be reached or announced as one.
  */
-function SupersededLine({ supersededOn, replacement }: NonNullable<SearchHit['deprecated']>) {
+function SupersededLine({
+  supersededOn,
+  replacement,
+  linked,
+}: NonNullable<SearchHit['deprecated']> & { readonly linked: boolean }) {
+  const styles = searchHitStyles()
   const superseded = supersededOn !== null || replacement !== null
   return (
     <>
@@ -131,7 +155,18 @@ function SupersededLine({ supersededOn, replacement }: NonNullable<SearchHit['de
           <time dateTime={supersededOn}>{weekdayDate(supersededOn)}</time>
         </>
       )}
-      {replacement === null ? undefined : ` by “${replacement.title}”`}
+      {replacement === null ? undefined : (
+        <>
+          {' by '}
+          {linked ? (
+            <RouterLink to={replacement.href} className={styles.replacement()}>
+              {replacement.title}
+            </RouterLink>
+          ) : (
+            `“${replacement.title}”`
+          )}
+        </>
+      )}
       {superseded ? '.' : undefined}
     </>
   )
@@ -157,10 +192,13 @@ function SupersededLine({ supersededOn, replacement }: NonNullable<SearchHit['de
 export function SearchHitDetail({
   hit,
   density = 'comfortable',
+  linkReplacement = false,
 }: {
   readonly hit: SearchHit
   /** `compact` for the palette (one line of facts, no tags); `comfortable` for the page. */
   readonly density?: SearchHitDensity
+  /** Draws the replacement page as a link; for a surface whose result is not itself one anchor. */
+  readonly linkReplacement?: boolean
 }) {
   const styles = searchHitStyles({ density })
   const credit = contributorsPhrase(hit.contributors, hit.contributorCount)
@@ -179,7 +217,7 @@ export function SearchHitDetail({
       <SearchSnippetText hit={hit} />
       {hit.deprecated === null ? undefined : (
         <span data-lifecycle="deprecated" className={styles.superseded()}>
-          <SupersededLine {...hit.deprecated} />
+          <SupersededLine {...hit.deprecated} linked={linkReplacement} />
         </span>
       )}
       <span className={styles.breadcrumb()}>
@@ -222,10 +260,15 @@ export function SearchHitDetail({
  * One result on the results page, as a real link.
  *
  * A link, rather than the palette's button, because this is where opening a
- * result in a new tab or copying its address actually matters — and named the
- * same way the palette names its options: the title is the link's accessible
- * name, the snippet and the trail its description, so a screen reader's link
- * list reads as a list of documents rather than of paragraphs.
+ * result in a new tab or copying its address actually matters. Its accessible
+ * name is the title, which is all the anchor holds, and the snippet and the
+ * trail describe it, so a screen reader's link list reads as a list of
+ * documents rather than of paragraphs.
+ *
+ * The anchor holds only the title and is stretched over the card
+ * (`titleLink`), rather than wrapping the card, because a deprecated result
+ * carries a second link, to the page that replaced it, and anchors cannot
+ * nest. The tab order is the reading order: the result, then its replacement.
  */
 export function SearchHitLink({
   hit,
@@ -236,24 +279,25 @@ export function SearchHitLink({
   readonly workspaceSlug: string
   readonly className?: string | undefined
 }) {
-  const ids = useId()
+  const id = useId()
   const styles = searchHitStyles()
 
   return (
-    <Link
-      {...searchHitLink(workspaceSlug, hit)}
-      aria-labelledby={`${ids}-title`}
-      aria-describedby={`${ids}-detail`}
-      className={className}
-    >
+    <div data-document-id={hit.documentId} className={cx('relative', className)}>
       <span className={styles.root()}>
-        <span id={`${ids}-title`} className={styles.title()}>
-          {hit.title}
+        <span className={styles.title()}>
+          <Link
+            {...searchHitLink(workspaceSlug, hit)}
+            aria-describedby={`${id}-detail`}
+            className={styles.titleLink()}
+          >
+            {hit.title}
+          </Link>
         </span>
-        <span id={`${ids}-detail`} className={styles.detail()}>
-          <SearchHitDetail hit={hit} density="comfortable" />
+        <span id={`${id}-detail`} className={styles.detail()}>
+          <SearchHitDetail hit={hit} density="comfortable" linkReplacement />
         </span>
       </span>
-    </Link>
+    </div>
   )
 }

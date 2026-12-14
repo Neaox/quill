@@ -1,0 +1,1 @@
+Fixed: Documents published before the current search index version are rebuilt in the background after an upgrade, so they are found by `type:` and the other newer filters without running `quill reindex`.
