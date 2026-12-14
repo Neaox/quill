@@ -113,6 +113,67 @@ describe('renderHtml', () => {
     expect(html).toContain('<figcaption>System landscape</figcaption>')
   })
 
+  describe('a figure with a title and a description', () => {
+    const source = [
+      '::::figure[How a booking travels]',
+      '```mermaid',
+      'flowchart LR',
+      '```',
+      '',
+      ':::description',
+      '1. Your app sends a booking to the API.',
+      '2. The API keeps one calendar.',
+      ':::',
+      '',
+      'One calendar in the middle.',
+      '::::',
+      '',
+    ].join('\n')
+
+    it('puts the title above the drawing and names the figure by it', () => {
+      const html = render(source)
+
+      expect(html).toContain('<figure class="diagram-figure"')
+      expect(html).toContain('aria-labelledby="user-content-figure.1.title"')
+      expect(html).toContain('<p class="figure-title" id="user-content-figure.1.title">')
+      expect(html).toContain('How a booking travels</p>')
+      expect(html.indexOf('figure-title')).toBeLessThan(html.indexOf('data-diagram'))
+    })
+
+    it('keeps the description as real text the figure points to, and out of the caption', () => {
+      const html = render(source)
+
+      expect(html).toContain('aria-describedby="user-content-figure.1.description"')
+      expect(html).toContain(
+        '<div class="figure-description-body" id="user-content-figure.1.description">',
+      )
+      expect(html).toContain(
+        '<aside class="figure-description" aria-labelledby="user-content-figure.1.label">',
+      )
+      expect(html).toContain('Text description</p>')
+      expect(html).toContain('<li>Your app sends a booking to the API.</li>')
+      expect(html).toContain('<figcaption><p>One calendar in the middle.</p></figcaption>')
+      expect(html).not.toMatch(/<figcaption>(?:(?!<\/figcaption>)[^])*Your app sends/u)
+    })
+
+    it('numbers each figure, and wraps only a described one', () => {
+      const html = render(
+        `${source}\n::::figure[Second]\n\`\`\`mermaid\nflowchart LR\n\`\`\`\n::::\n`,
+      )
+
+      expect(html).toContain('user-content-figure.2.title')
+      expect(html).not.toContain('user-content-figure.2.description')
+      expect(html.match(/figure-described/gu)).toHaveLength(1)
+    })
+
+    it('leaves a plain figure exactly as it was', () => {
+      const html = render(':::figure\n```mermaid\nflowchart LR\n```\n\nCaption.\n:::\n')
+
+      expect(html).toContain('<figure>\n<div class="diagram"')
+      expect(html).not.toContain('figure-title')
+    })
+  })
+
   it('renders an image with no caption inline', () => {
     const html = render('Text with ![A logo](logo.svg) inside.\n')
 

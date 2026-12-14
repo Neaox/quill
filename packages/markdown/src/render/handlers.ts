@@ -29,6 +29,7 @@ import { cardsDirective } from '../directives/cards.ts'
 import type { DirectiveContent } from '../directives/definition.ts'
 import { claims } from '../directives/definition.ts'
 import { findDirective } from '../directives/registry.ts'
+import type { Figure } from '../directives/figure.ts'
 import { figureDirective } from '../directives/figure.ts'
 import { guidanceDirective } from '../directives/guidance.ts'
 import { kbdDirective } from '../directives/kbd.ts'
@@ -130,10 +131,7 @@ function isStatusPart(child: PhrasingContent, labels: ReadonlySet<string>): bool
 function splitStatus(
   children: readonly PhrasingContent[],
   labels: ReadonlySet<string>,
-): {
-  readonly status: PhrasingContent[]
-  readonly detail: PhrasingContent[]
-} {
+): { readonly status: PhrasingContent[]; readonly detail: PhrasingContent[] } {
   const end = isPill(children[0], labels)
     ? children.findIndex((child) => !isStatusPart(child, labels))
     : 0
@@ -441,6 +439,7 @@ export function createHandlers(options: HandlerOptions): Handlers {
   const table = (state: State, node: Table): Element =>
     tableBlock(state, node, DEFAULT_TABLE_OPTIONS)
 
+  let figures = 0
   let callouts = 0
 
   /**
@@ -544,7 +543,55 @@ export function createHandlers(options: HandlerOptions): Handlers {
       model.caption.length === 0
         ? []
         : [element('figcaption', {}, state.wrap(state.all({ ...node, children: model.caption })))]
-    return element('figure', {}, state.wrap([...subject, ...caption], true))
+    if (model.title === undefined && model.description === undefined) {
+      return element('figure', {}, state.wrap([...subject, ...caption], true))
+    }
+    return titledFigure(state, node, model, [...subject, ...caption])
+  }
+
+  /**
+   * A figure with a title, a description or both. The title is a paragraph above the drawing and
+   * names the figure; the description is real text in an aside beside it (below on a narrow
+   * screen) that the figure points to with `aria-describedby`, so the meaning never depends on
+   * seeing the drawing. The reader script adds the zoom toolbar and the description's Copy
+   * button to what is here.
+   */
+  const titledFigure = (
+    state: State,
+    node: ContainerDirective,
+    model: Figure,
+    content: ElementContent[],
+  ): Element => {
+    const id = `figure.${(figures += 1)}`
+    const title =
+      model.title === undefined
+        ? []
+        : [element('p', { className: ['figure-title'], id: `${id}.title` }, [text(model.title)])]
+    const framed = element(
+      'figure',
+      {
+        className: ['diagram-figure'],
+        ariaLabelledBy: model.title === undefined ? undefined : [`${id}.title`],
+        ariaDescribedBy: model.description === undefined ? undefined : [`${id}.description`],
+      },
+      state.wrap([...title, ...content], true),
+    )
+    if (model.description === undefined) return framed
+    const aside = element(
+      'aside',
+      { className: ['figure-description'], ariaLabelledBy: [`${id}.label`] },
+      [
+        element('p', { className: ['figure-description-label'], id: `${id}.label` }, [
+          text('Text description'),
+        ]),
+        element(
+          'div',
+          { className: ['figure-description-body'], id: `${id}.description` },
+          state.wrap(state.all({ ...node, children: model.description }), true),
+        ),
+      ],
+    )
+    return element('div', { className: ['figure-described'] }, [framed, aside])
   }
 
   const cards = (state: State, node: ContainerDirective): Element => {

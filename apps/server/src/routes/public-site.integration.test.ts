@@ -285,6 +285,10 @@ describe('the site home', () => {
     // Highlighting and the lightbox, bundled: nothing left to import.
     expect(script.body).toContain('applyHighlighting')
     expect(script.body).toContain('diagram-expand')
+    // A figure's zoom toolbar and its description's Copy button, in the same file.
+    expect(script.body).toContain('figure-toolbar')
+    expect(script.body).toContain('Fit to width')
+    expect(script.body).toContain('figure-copy')
     expect(script.body).not.toMatch(/\bimport\s*[{(*'"`]/u)
     expect((await get(`/s/_assets/reader-${'0'.repeat(32)}.js`)).statusCode).toBe(404)
     expect((await get(`/s/_assets/lightbox-${'0'.repeat(32)}.js`)).statusCode).toBe(404)

@@ -47,3 +47,15 @@ A paragraph immediately before the title is its eyebrow, and the reading stylesh
 - The SVG allowlist is security-relevant code with an adversarial test corpus (`drawing.test.ts`); widening it needs the same care as `sanitize-schema.ts`.
 - The public site and exports show Mermaid as source until server-side drawing lands (M5). Inline SVG drawings are already part of the server-rendered body, so they appear there.
 - Workspace-specific label colours (an organisation's own labels, such as `:acme` and `:globex` for its partners) are not expressible yet: a theme has no extra named colours. They render as written until one does.
+
+## Amendment, 2026-12-14: a figure with a title, a zoom and a description
+
+A diagram's meaning must not depend on seeing it, and the lightbox alone gives a reader a drawing to zoom but no words. `:::figure` gains two optional parts, both additive, so a figure written before them renders exactly as it did.
+
+- **Authoring.** `[Title]` after the name titles the figure, and a nested `:::description` holds the drawing's meaning in plain Markdown, usually a numbered list. A container directive nests only inside one with more colons, so a figure that holds a description opens with four (`::::figure[Title]`). Unknown directives still survive round trips (ADR-002); outside Quill the description reads as the section it is. A `:::description` with nothing in it is a warning, not an error.
+- **Rendering.** The figure takes the class `diagram-figure`, its title is a paragraph above the drawing that names the figure (`aria-labelledby`), and the description is an `aside` of real text next to it, which the figure points to with `aria-describedby`. The ids are numbered `figure.N.title`, `.label` and `.description` and held to that pattern by the sanitiser, like a callout's. The description sits beside the figure when there is room and under it when there is not, with no script.
+- **Zoom.** The reader script (`packages/design-css/src/lightbox/figure-zoom.ts`, shared by the application and the public site) adds a toolbar to a titled or described figure: zoom out, the zoom in whole percent, zoom in, fit, and open full size in the existing lightbox. The drawing zooms and pans inside its frame. The frame is a focus stop: `+`, `-` and `0` zoom and fit, and the arrow keys pan once zoomed. The wheel zooms only with Ctrl or Cmd, which is how a trackpad pinch arrives, so a plain scroll still scrolls the page. The movement is a transform that `prose.css` eases only for a reader who has not asked for reduced motion. A bare diagram keeps its overlay button.
+- **Copy.** The description's Copy button puts it on the clipboard as numbered lines, and names itself "Copy text description".
+- **Cost.** The reader script grows by about 1.5 KiB gzipped; its budget is now 17 KiB.
+
+Serves: the reader who cannot see or cannot resolve a drawing, and the author of a documentation page who owes them its meaning.

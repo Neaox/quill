@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
@@ -221,6 +221,55 @@ describe('DocumentBody', () => {
 
     it('has no axe violations', async () => {
       const { container } = await mounted(CODE)
+
+      await expectNoAccessibilityViolations(container)
+    })
+  })
+
+  describe('a figure with a title and a description (ADR-036)', () => {
+    const FIGURE =
+      '<article><div class="figure-described">' +
+      '<figure class="diagram-figure" aria-labelledby="user-content-figure.1.title" aria-describedby="user-content-figure.1.description">' +
+      '<p class="figure-title" id="user-content-figure.1.title">How a booking travels</p>' +
+      '<div class="diagram" data-diagram="svg"><svg viewBox="0 0 100 50" role="img" aria-label="The route a booking takes"><rect width="100" height="50"></rect></svg></div>' +
+      '<figcaption><p>One calendar in the middle.</p></figcaption></figure>' +
+      '<aside class="figure-description" aria-labelledby="user-content-figure.1.label">' +
+      '<p class="figure-description-label" id="user-content-figure.1.label">Text description</p>' +
+      '<div class="figure-description-body" id="user-content-figure.1.description"><ol><li>Your app sends a booking.</li></ol></div></aside>' +
+      '</div></article>'
+
+    it('gives the drawing a zoom toolbar and the description a Copy button', async () => {
+      await mounted(FIGURE)
+
+      const toolbar = screen.getByRole('group', { name: 'Zoom' })
+      expect(within(toolbar).getByRole('button', { name: 'Zoom in' })).toBeVisible()
+      expect(within(toolbar).getByRole('button', { name: 'Open full size' })).toBeVisible()
+      expect(toolbar).toHaveTextContent('100%')
+      expect(screen.getByRole('group', { name: 'How a booking travels' })).toHaveAttribute(
+        'tabindex',
+        '0',
+      )
+      expect(screen.getByRole('button', { name: 'Copy text description' })).toBeVisible()
+    })
+
+    it('is a figure named by its title and described by the description text', async () => {
+      await mounted(FIGURE)
+
+      const figure = screen.getByRole('figure', { name: 'How a booking travels' })
+      expect(figure).toHaveAccessibleDescription('Your app sends a booking.')
+    })
+
+    it('zooms from the toolbar', async () => {
+      const user = userEvent.setup()
+      await mounted(FIGURE)
+
+      await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+
+      expect(screen.getByRole('group', { name: 'Zoom' })).toHaveTextContent('125%')
+    })
+
+    it('has no axe violations', async () => {
+      const { container } = await mounted(FIGURE)
 
       await expectNoAccessibilityViolations(container)
     })

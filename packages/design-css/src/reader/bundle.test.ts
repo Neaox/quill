@@ -15,9 +15,10 @@ import { bundleReaderScript, READER_SCRIPT_FILE, REGENERATE_READER } from './bun
  * and footer, the pinned scrollbar, the viewer and its CSV and Markdown
  * copies). Animated images playing briefly (ADR-047) add about a KiB,
  * and "Copy as Markdown" (the page's link upgraded to a copy button) about
- * 0.6 KiB, so the budget is 16 KiB.
+ * 0.6 KiB, and a figure's zoom toolbar and its description's Copy button
+ * (`../lightbox/figure-zoom.ts`) about 1.5 KiB, so the budget is 17 KiB.
  */
-const GZIPPED_BUDGET_BYTES = 16 * 1024
+const GZIPPED_BUDGET_BYTES = 17 * 1024
 
 const generated = readFileSync(fileURLToPath(new URL(READER_SCRIPT_FILE, import.meta.url)), 'utf8')
 

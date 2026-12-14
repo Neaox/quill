@@ -44,7 +44,7 @@ A directive is `:name[label]{attributes}` inline, `::name` as a block, or `:::na
 | --- | --- |
 | `:::wide`, `:::full` | A block at a breakout width (ADR-027). |
 | `:::table{width=… headers=… footer=…}` | A table's options and caption (ADR-040). |
-| `:::figure` | A block with a caption. |
+| `:::figure` | A block with a caption. `::::figure[Title]` adds a title and, with a nested `:::description`, a text description beside the drawing, a zoom toolbar and a Copy button (ADR-036). |
 | `:::cards` | Sections side by side. |
 | `:::code-group` | Tabs of code blocks, one per language (ADR-041). |
 | `:badge[Built]`, `:ok[…]`, `:warn[…]`, `:bad[…]`, `:accent[…]`, `:plan[…]` | Status pills. |
