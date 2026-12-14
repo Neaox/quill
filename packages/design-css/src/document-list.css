@@ -292,6 +292,7 @@
   }
 
   .prose .document-list-tabs {
+    flex: 1 0 100%;
     max-inline-size: 100%;
     overflow-x: auto;
   }
