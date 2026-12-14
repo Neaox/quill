@@ -100,6 +100,17 @@ describe('parseSourceManifest', () => {
     expect(manifest.unknownKeys).toEqual([])
   })
 
+  it('refuses more search properties than a workspace may declare', () => {
+    const many = Array.from({ length: 21 }, (_unused, at) => `{ name: p${at}, label: P }`).join(
+      ', ',
+    )
+    const text = `version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: [${many}]\n`
+    expect(parseSourceManifest(text)).toMatchObject({
+      ok: false,
+      problem: { message: expect.stringContaining('at most 20') },
+    })
+  })
+
   it('keeps the keys it does not read, with their lines', () => {
     const manifest = read(
       lines(
@@ -175,6 +186,14 @@ describe('parseSourceManifest', () => {
     ],
     ['version: 1\ncollections: [{ slug: g, path: d, title: G }]\nexclude: ["/x"]\n', 'plain'],
     ['version: 1\ncollections: [{ slug: g, path: d, title: G }]\nredirects: [a]\n', 'must map'],
+    [
+      'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: [{ name: kind, label: K, facet: [true] }]\n',
+      'must be true or false',
+    ],
+    [
+      'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: [kind]\n',
+      'must be a mapping',
+    ],
     [
       'version: 1\ncollections: [{ slug: g, path: d, title: G }]\nsearchProperties: kind\n',
       'must be a list',

@@ -242,6 +242,14 @@ describe('suggestSearchValues: a declared property', () => {
     )
   })
 
+  it('passes no property for a built-in field, whatever was sent with it', async () => {
+    await suggest('tag', '', { property: 'state' })
+    expect(searchIndex.suggest).toHaveBeenCalledWith(
+      expect.not.objectContaining({ property: expect.anything() }),
+      expect.anything(),
+    )
+  })
+
   it('offers nothing without a property, and nothing to somebody who can read nothing', async () => {
     expect(await suggest('property')).toEqual([])
     expect(await suggest('property', '', { property: 'state', user: STRANGER })).toEqual([])

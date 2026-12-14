@@ -1376,6 +1376,13 @@ describe('the PostgreSQL search index: suggesting a property’s values', () => 
     ])
   })
 
+  it('offers nothing when no key is named', async () => {
+    const filter = asUser(MEMBER, fixture.catalogue)
+    expect(
+      await fixture.index.suggest({ field: 'property', prefix: '', limit: 10 }, filter),
+    ).toEqual([])
+  })
+
   it('offers nothing for a key no document has, and reads the key as data', async () => {
     const filter = asUser(MEMBER, fixture.catalogue)
     expect(await suggestProperty('nothing', '', filter)).toEqual([])

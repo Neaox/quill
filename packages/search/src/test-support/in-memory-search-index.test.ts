@@ -558,6 +558,25 @@ describe('createInMemorySearchIndex: suggestions', () => {
     ])
   })
 
+  it("completes a declared property's values from the documents the caller may read", async () => {
+    const index = createInMemorySearchIndex({ now: () => NOW })
+    const open = aDocument({ properties: { state: ['proposed', 'current'] } })
+    const secret = aDocument({ properties: { state: ['superseded'], kind: ['decision'] } })
+    const elsewhere = aDocument({ workspaceId: WORKSPACE_B, properties: { state: ['hidden'] } })
+    for (const doc of [open, secret, elsewhere]) await index.index(doc)
+    index.grant(secret.documentId, ['user:someone-else'])
+    const suggest = (property: string | undefined, prefix = '') =>
+      index.suggest(
+        { field: 'property', ...(property === undefined ? {} : { property }), prefix, limit: 10 },
+        { workspaceIds: [WORKSPACE_A], principalKeys: ['user:me'] },
+      )
+
+    expect(await suggest('state')).toEqual(['current', 'proposed'])
+    expect(await suggest('state', 'pro')).toEqual(['proposed'])
+    expect(await suggest('missing')).toEqual([])
+    expect(await suggest(undefined)).toEqual([])
+  })
+
   it('returns the tags a hit was indexed with', async () => {
     const index = createInMemorySearchIndex({ now: () => NOW })
     await index.index(aDocument({ tags: ['one', 'two'] }))

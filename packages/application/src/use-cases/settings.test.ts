@@ -432,6 +432,23 @@ describe('declared search properties (ADR-010, 2026-12-14)', () => {
     expect(await readSearchProperties(deps, null)).toEqual([state])
   })
 
+  it('read a workspace with settings that declare nothing, and a layout recorded before they were kept', async () => {
+    await updateWorkspaceSettings(
+      deps,
+      WORKSPACE,
+      command({ ...defaultWorkspaceSettings(WORKSPACE) }),
+    )
+    await deps.uow.repos.sourceSyncState.recordSynced({
+      workspaceId: WORKSPACE,
+      revision: 'c1',
+      refused: [],
+      layout: { origin: 'manifest', fingerprint: 'f', collectionIds: [], unknownKeys: [] },
+      brokenLinks: null,
+      now: new Date('2026-01-01T00:00:00.000Z'),
+    })
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([])
+  })
+
   it('are what can be read when a file cannot: a search never fails for its settings', async () => {
     settings.place(WORKSPACE, 'not: [valid\n')
     settings.place('organisation', encodeSettings({ ...defaultOrganisationSettings(), name: '' }))

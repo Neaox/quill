@@ -465,7 +465,7 @@ class ManifestReader {
         )
       }
       const facet = this.#value(entry, 'facet')
-      const facetValue = facet !== undefined && isScalar(facet) ? facet.value : false
+      const facetValue = facet === undefined ? false : isScalar(facet) ? facet.value : undefined
       if (typeof facetValue !== 'boolean') {
         throw new Refused(this.#line(facet), `"${at}.facet" must be true or false.`)
       }
