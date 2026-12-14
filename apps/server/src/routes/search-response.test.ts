@@ -86,6 +86,7 @@ function context(overrides: Partial<SearchContext> = {}): SearchContext {
       [ARCHITECTURE, collection(ARCHITECTURE, ENGINEERING, 'Architecture')],
     ]),
     contributorsById: new Map(),
+    replacements: new Map(),
     ...overrides,
   }
 }
@@ -119,8 +120,55 @@ describe('a search response', () => {
         contributors: [],
         contributorCount: 0,
         alsoCalled: null,
+        deprecated: null,
       },
     ])
+  })
+
+  describe('a page that no longer applies', () => {
+    const found = (hitOverrides: Partial<SearchServiceHit>, replacements = new Map()) =>
+      toSearchResponse(
+        'x',
+        {
+          current: [{ ...hit(RUNBOOK, ENGINEERING, 'Takeovers are entered on the form'), ...hitOverrides }],
+          elsewhere: [],
+        },
+        context({ replacements }),
+      ).current[0]?.deprecated
+
+    it('says so, with the day and the page to read instead when the reader may open it', () => {
+      const replacements = new Map([
+        [
+          '0172',
+          { href: '/w/engineering/d/takeovers-0172', title: 'Takeovers come in through the move' },
+        ],
+      ])
+      expect(
+        found(
+          { lifecycle: 'deprecated', supersededBy: '0172', supersededOn: '2026-12-02' },
+          replacements,
+        ),
+      ).toEqual({
+        supersededOn: '2026-12-02',
+        replacement: {
+          href: '/w/engineering/d/takeovers-0172',
+          title: 'Takeovers come in through the move',
+        },
+      })
+    })
+
+    it('names no replacement the reader may not open, and says nothing of the day it does not know', () => {
+      expect(found({ lifecycle: 'deprecated', supersededBy: '0172' })).toEqual({
+        supersededOn: null,
+        replacement: null,
+      })
+    })
+
+    it('is said of no other lifecycle', () => {
+      expect(found({ lifecycle: 'verified' })).toBeNull()
+      expect(found({ lifecycle: 'in-review' })).toBeNull()
+      expect(found({})).toBeNull()
+    })
   })
 
   it('says which other name a hit was found by', () => {
@@ -162,6 +210,15 @@ describe('a search response', () => {
       ).current[0]
       expect(row?.status).toBe('draft')
       expect(row?.updatedAt).toBe('2026-03-04T05:06:07.000Z')
+    })
+
+    it('says archived when the index does, though the row has not been told', () => {
+      const [found] = RESULTS.current
+      const results = {
+        ...RESULTS,
+        current: found === undefined ? [] : [{ ...found, status: 'archived' as const }],
+      }
+      expect(toSearchResponse('x', results, context()).current[0]?.status).toBe('archived')
     })
 
     it('keeps at most five tags, in the order they are stored', () => {

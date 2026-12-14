@@ -16,8 +16,8 @@ import type {
   SuggestionRequest,
   VisibilityFilter,
 } from '@quill/application'
-import { rankSuggestions, suggestion } from '@quill/domain'
-import type { DocumentId, WorkspaceId } from '@quill/domain'
+import { isDocumentStatus, isLifecycleState, rankSuggestions, suggestion } from '@quill/domain'
+import type { DocumentId, LifecycleState, WorkspaceId } from '@quill/domain'
 import {
   addCounts,
   decodeListCursor,
@@ -142,6 +142,10 @@ interface HitRecord extends Record<string, unknown> {
   tags: string[]
   /** One a line, as `index-entry.ts` wrote them. */
   aliases: string
+  status: string
+  lifecycle: LifecycleState | null
+  superseded_by: string | null
+  superseded_on: string | null
   score: number
 }
 
@@ -619,7 +623,11 @@ function pageQuery(
       scored.score,
       ${bodyExpression(match)} AS body,
       ${documentSearch.tags} AS tags,
-      ${documentSearch.aliases} AS aliases
+      ${documentSearch.aliases} AS aliases,
+      ${documentSearch.status} AS status,
+      ${documentSearch.lifecycle} AS lifecycle,
+      ${documentSearch.supersededBy} AS superseded_by,
+      ${documentSearch.supersededOn} AS superseded_on
     FROM scored
     JOIN ${documentSearch} ON ${documentSearch.documentId} = scored.document_id
     ${keysetPredicate(cursor)}
@@ -931,6 +939,10 @@ function toHit(record: HitRecord): SearchHit {
     body: record.body,
     tags: record.tags,
     aliases: record.aliases === '' ? [] : record.aliases.split('\n'),
+    status: isDocumentStatus(record.status) ? record.status : undefined,
+    lifecycle: isLifecycleState(record.lifecycle) ? record.lifecycle : undefined,
+    supersededBy: record.superseded_by ?? undefined,
+    supersededOn: record.superseded_on ?? undefined,
     score: Number(record.score),
   }
 }

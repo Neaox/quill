@@ -5,7 +5,7 @@ import type {
   RevisionId,
   WorkspaceId,
 } from '@quill/domain'
-import { isDocumentStatus, isLifecycleState } from '@quill/domain'
+import { documentFacts, isDocumentStatus, isLifecycleState } from '@quill/domain'
 import { documentIcon, documentSummary, extractOutline, extractText } from '@quill/markdown'
 import type { CoreFrontMatter, OutlineEntry } from '@quill/markdown'
 import type { Root } from 'mdast'
@@ -68,6 +68,8 @@ const DEFAULT_STATUS: DocumentStatus = 'published'
 export function projectIndexableDocument(input: ProjectIndexableDocumentInput): IndexableDocument {
   const text = extractText(input.ast)
   const outline = extractOutline(input.ast)
+  const lifecycle = documentFacts(input.rawFrontMatter ?? input.frontMatter).lifecycle
+  const replaced = lifecycle?.state === 'deprecated' ? lifecycle : undefined
 
   return {
     version: INDEXABLE_DOCUMENT_VERSION,
@@ -86,6 +88,8 @@ export function projectIndexableDocument(input: ProjectIndexableDocumentInput): 
     // is ranking's, and neither is ever read as the other.
     status: isDocumentStatus(input.frontMatter.status) ? input.frontMatter.status : DEFAULT_STATUS,
     lifecycle: isLifecycleState(input.frontMatter.status) ? input.frontMatter.status : undefined,
+    supersededBy: replaced?.supersededBy,
+    supersededOn: replaced?.supersededOn,
     updatedAt: input.updatedAt,
     summary: documentSummary(input.ast, input.frontMatter),
     icon: documentIcon(input.frontMatter),

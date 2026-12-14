@@ -65,6 +65,7 @@ export {
 export type { SearchProperty } from './search-properties.ts'
 export {
   BUILT_IN_FILTER_NAMES,
+  BUILT_IN_SEARCH_PROPERTIES,
   MAX_PROPERTY_FACETS,
   MAX_SEARCH_PROPERTIES,
   MAX_SEARCH_PROPERTY_LABEL_LENGTH,

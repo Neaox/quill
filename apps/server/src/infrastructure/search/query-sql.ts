@@ -190,6 +190,10 @@ function filterPredicate(clause: FilterClause, asker: Asker): SQL {
       return publishedByTeam(value)
     case 'prop':
       return hasProperty(value)
+    // `archived:include` widens a search, and the search service reads it
+    // before any engine is asked (`archivedPolicy`), so it restricts nothing.
+    case 'archived':
+      return sql`true`
   }
 }
 

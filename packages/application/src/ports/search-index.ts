@@ -44,7 +44,9 @@ import type {
  * `tag` is hierarchical (`/` separates a tag from its parent): `tag:area`
  * finds a document tagged `area` or anything beneath it. `prop` is `key=value`
  * over the front-matter keys that are not core fields; it is available to
- * signed-in callers only, like `by` and `team`.
+ * signed-in callers only, like `by` and `team`. `archived:include` asks for
+ * the archived pages a search leaves out by default; `createSearchService` reads
+ * it and no engine is asked it.
  */
 export type FieldFilterKey =
   | 'title'
@@ -56,6 +58,7 @@ export type FieldFilterKey =
   | 'by'
   | 'team'
   | 'prop'
+  | 'archived'
 
 /** A bare word, unquoted, matched against any indexed field. */
 export interface TermClause {
@@ -147,6 +150,14 @@ export interface IndexableDocumentV1 {
    * why `INDEXABLE_DOCUMENT_VERSION` did not change for it.
    */
   readonly lifecycle?: LifecycleState | undefined
+  /**
+   * For a deprecated document, the reference to what replaced it and the day,
+   * `YYYY-MM-DD`, as its front matter says (`documentFacts`), so a search hit can
+   * say "No longer applies" and name the page to read instead. Optional, as
+   * {@link lifecycle} is: a row written before they existed has neither.
+   */
+  readonly supersededBy?: string | undefined
+  readonly supersededOn?: string | undefined
   /**
    * What the document is about in a sentence or two — its `description`, or
    * its first paragraph — for lists that show it under its title (ADR-058).
@@ -331,6 +342,12 @@ export interface SearchHit {
   readonly tags: readonly string[]
   /** The other names it was indexed with, as written; empty for a row indexed before version 4. */
   readonly aliases: readonly string[]
+  /** The status the index holds: what `status:` matches, `archived` among them; see {@link IndexableDocumentV1.status}. */
+  readonly status?: DocumentStatus | undefined
+  /** The author's lifecycle, and for a deprecated page what replaced it and when; see {@link IndexableDocumentV1.lifecycle}. */
+  readonly lifecycle?: LifecycleState | undefined
+  readonly supersededBy?: string | undefined
+  readonly supersededOn?: string | undefined
   readonly score: number
 }
 

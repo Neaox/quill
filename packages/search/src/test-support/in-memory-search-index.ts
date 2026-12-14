@@ -239,6 +239,10 @@ function runQuery(
       body: doc.body,
       tags: doc.tags,
       aliases: doc.aliases,
+      status: doc.status,
+      lifecycle: doc.lifecycle,
+      supersededBy: doc.supersededBy,
+      supersededOn: doc.supersededOn,
       score,
     })),
   }
@@ -367,6 +371,9 @@ function filterMatches(doc: IndexableDocument, clause: FilterClause, people: Peo
         : undefined
       return values?.includes(wanted.value) ?? false
     }
+    case 'archived':
+      // Read by the search service, which never passes it on; it restricts nothing.
+      return true
     case 'team': {
       const members = new Set(people.teamMembers(needle).map((email) => email.toLowerCase()))
       return doc.contributors.some((contributor) => members.has(contributor.email))

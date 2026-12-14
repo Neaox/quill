@@ -99,5 +99,5 @@ export type {
   WorkspaceHits,
 } from './service/search-result.ts'
 export { groupByWorkspaceAffinity } from './service/group-by-workspace-affinity.ts'
-export type { SearchService } from './service/search-service.ts'
+export type { ArchivedHiddenRequest, SearchService } from './service/search-service.ts'
 export { createSearchService } from './service/search-service.ts'

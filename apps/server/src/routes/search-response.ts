@@ -1,4 +1,10 @@
-import type { CollectionRow, Contributor, DocumentRow, WorkspaceRow } from '@quill/application'
+import type {
+  CollectionRow,
+  Contributor,
+  DocumentRow,
+  Replacement,
+  WorkspaceRow,
+} from '@quill/application'
 import type { SearchServiceHit, SearchServiceResults } from '@quill/search'
 import type { CollectionId, DocumentId, WorkspaceId } from '@quill/domain'
 import { Type } from '@sinclair/typebox'
@@ -71,6 +77,23 @@ const SearchHitSchema = Type.Object({
    * words searched for, so a row can say "Also called …"; null otherwise.
    */
   alsoCalled: Type.Union([Type.String(), Type.Null()]),
+  /**
+   * Set when the page no longer applies (its lifecycle is `deprecated`), so a
+   * row can say so beside the title; null otherwise. The replacement is named
+   * only when the reader may open it (ADR-046), and the day only when the page
+   * gives a real date.
+   */
+  deprecated: Type.Union([
+    Type.Null(),
+    Type.Object({
+      /** `YYYY-MM-DD`: a calendar day somebody wrote, not an instant. */
+      supersededOn: Type.Union([Type.String(), Type.Null()]),
+      replacement: Type.Union([
+        Type.Null(),
+        Type.Object({ title: Type.String(), href: Type.String() }),
+      ]),
+    }),
+  ]),
 })
 
 const WorkspaceHitsSchema = Type.Object({
@@ -86,6 +109,13 @@ export const SearchResultsSchema = Type.Object({
   nextCursor: Type.Optional(Type.String()),
   /** Present only when `facets` was asked for: the counts of what the query matched. */
   facets: Type.Optional(FacetsSchema),
+  /**
+   * Present only when `facets` was asked for and the query leaves archived
+   * pages out, as it does unless it says `archived:include`: how many archived
+   * pages it matches that the results do not show. Absent means none were left
+   * out or nobody asked; never a count of pages the reader may not read.
+   */
+  archivedHidden: Type.Optional(Type.Integer({ minimum: 1 })),
 })
 
 export type SearchHitResponse = Static<typeof SearchHitSchema>
@@ -97,6 +127,11 @@ export interface SearchContext {
   readonly collectionsById: ReadonlyMap<CollectionId, CollectionRow>
   /** Everyone who has published each document on the page, most recent first, from one query. */
   readonly contributorsById: ReadonlyMap<DocumentId, readonly Contributor[]>
+  /**
+   * The pages a deprecated hit names as its replacement that this reader may
+   * open, by the reference the page wrote; any other is simply absent.
+   */
+  readonly replacements: ReadonlyMap<string, Replacement>
 }
 
 export function toSearchResponse(
@@ -151,7 +186,8 @@ function toHit(
     breadcrumb: [workspace?.name, collection?.name].filter((name) => name !== undefined),
     snippet: { text: hit.snippet.text, ranges: [...hit.snippet.ranges] },
     score: hit.score,
-    status: document.status,
+    // The index's word wins for `archived`, which front matter can say and the row does not.
+    status: hit.status === 'archived' ? 'archived' : document.status,
     updatedAt: document.updatedAt.toISOString(),
     tags: hit.tags.slice(0, MAX_TAGS),
     contributors: contributors
@@ -159,6 +195,16 @@ function toHit(
       .map(({ name }) => ({ name: nameOnly(name) })),
     contributorCount: contributors.length,
     alsoCalled: hit.alsoCalled,
+    deprecated:
+      hit.lifecycle === 'deprecated'
+        ? {
+            supersededOn: hit.supersededOn ?? null,
+            replacement:
+              (hit.supersededBy === undefined
+                ? undefined
+                : context.replacements.get(hit.supersededBy)) ?? null,
+          }
+        : null,
   }
 }
 

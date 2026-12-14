@@ -2,6 +2,7 @@ import { workspaceId as toWorkspaceId, type UserId, type WorkspaceId } from '@qu
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { Layout } from '../settings/layout.ts'
+import { BUILT_IN_SEARCH_PROPERTIES } from '../settings/search-properties.ts'
 import {
   defaultOrganisationSettings,
   defaultWorkspaceSettings,
@@ -389,7 +390,7 @@ describe('declared search properties (ADR-010, 2026-12-14)', () => {
   const area = { name: 'area', label: 'Area', facet: true }
 
   it("read the organisation's, then the workspace's", async () => {
-    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([])
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([...BUILT_IN_SEARCH_PROPERTIES])
     await updateOrganisationSettings(
       deps,
       command({ ...defaultOrganisationSettings(), searchProperties: [state] }),
@@ -399,13 +400,17 @@ describe('declared search properties (ADR-010, 2026-12-14)', () => {
       WORKSPACE,
       command({ ...defaultWorkspaceSettings(WORKSPACE), searchProperties: [area] }),
     )
-    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([state, area])
-    expect(await readSearchProperties(deps, null)).toEqual([state])
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([
+      state,
+      area,
+      ...BUILT_IN_SEARCH_PROPERTIES,
+    ])
+    expect(await readSearchProperties(deps, null)).toEqual([state, ...BUILT_IN_SEARCH_PROPERTIES])
   })
 
   it('are what can be read when a file cannot: a search never fails for its settings', async () => {
     settings.place(WORKSPACE, 'not: [valid\n')
     settings.place('organisation', encodeSettings({ ...defaultOrganisationSettings(), name: '' }))
-    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([])
+    expect(await readSearchProperties(deps, WORKSPACE)).toEqual([...BUILT_IN_SEARCH_PROPERTIES])
   })
 })

@@ -253,6 +253,13 @@
       "when": 1797187745204,
       "tag": "0035_document_search_aliases",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797238693566,
+      "tag": "0036_document_search_superseded",
+      "breakpoints": true
     }
   ]
 }
