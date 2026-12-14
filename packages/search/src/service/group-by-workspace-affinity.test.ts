@@ -19,6 +19,7 @@ function hit(workspace: WorkspaceId, score: number): SearchServiceHit {
     title: `Document ${counter}`,
     snippet: { text: '', ranges: [] },
     tags: [],
+    alsoCalled: null,
     score,
   }
 }

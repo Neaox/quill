@@ -65,6 +65,13 @@ describe('the document editor', () => {
     expect(screen.getByRole('note', { name: 'Guidance' })).toBeVisible()
   })
 
+  // A content security policy without `unsafe-inline` refuses a <style> element
+  // the page did not ship; the base rules are in `@quill/ui/styles/editor.css`.
+  it('injects no stylesheet of its own', () => {
+    open()
+    expect(document.querySelector('style[data-tiptap-style]')).toBeNull()
+  })
+
   it('renders the whole document without an accessibility violation', async () => {
     const { container } = open()
     await expectNoAccessibilityViolations(container)

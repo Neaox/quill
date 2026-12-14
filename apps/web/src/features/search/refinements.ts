@@ -1,7 +1,7 @@
 import { parseQuery } from '@quill/search/query'
 import type { FieldFilterKey } from '@quill/search/query'
 
-import type { FacetName, FacetValue, SearchFacets } from '../../lib/api/index.ts'
+import type { FacetValue, SearchFacets, SearchPropertyDeclaration } from '../../lib/api/index.ts'
 
 /**
  * What a results page can offer to narrow itself, from the counts the server
@@ -13,7 +13,7 @@ import type { FacetName, FacetValue, SearchFacets } from '../../lib/api/index.ts
 
 /** The facets in the order they are shown, with the filter each one writes. */
 export const FACETS: readonly {
-  readonly name: FacetName
+  readonly name: 'tag' | 'status' | 'collection'
   readonly label: string
   readonly key: FieldFilterKey
 }[] = [
@@ -23,15 +23,19 @@ export const FACETS: readonly {
 ]
 
 export interface RefinementGroup {
-  readonly name: FacetName
+  /** A built-in facet's name, or `property:<name>` for a declared property. */
+  readonly name: string
   readonly label: string
   readonly key: FieldFilterKey
   readonly values: readonly FacetValue[]
 }
 
 /** The filters in the query as `key` -> lower-cased values, negated ones included. */
-function appliedValues(query: string): ReadonlyMap<string, ReadonlySet<string>> {
-  const parsed = parseQuery(query)
+function appliedValues(
+  query: string,
+  properties: readonly SearchPropertyDeclaration[],
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const parsed = parseQuery(query, { properties })
   const applied = new Map<string, Set<string>>()
   if (!parsed.ok) return applied
   for (const clause of parsed.value.clauses) {
@@ -53,14 +57,27 @@ function appliedValues(query: string): ReadonlyMap<string, ReadonlySet<string>> 
 export function refinements(
   facets: SearchFacets | undefined,
   query: string,
+  properties: readonly SearchPropertyDeclaration[] = [],
 ): readonly RefinementGroup[] {
   if (facets === undefined) return []
-  const applied = appliedValues(query)
-  return FACETS.flatMap(({ name, label, key }) => {
+  const applied = appliedValues(query, properties)
+  const builtIn = FACETS.flatMap(({ name, label, key }) => {
     const already = applied.get(key)
     const values = (facets[name] ?? []).filter(
       (candidate) => !already?.has(candidate.value.toLowerCase()),
     )
     return values.length === 0 ? [] : [{ name, label, key, values }]
   })
+  // A declared property refines with `prop` and `name=value`, which the page
+  // writes back as `name:value`; the server's values are already folded.
+  const declared = (facets.properties ?? []).flatMap(({ name, label, values: counted }) => {
+    const already = applied.get('prop')
+    const values = counted
+      .map((candidate) => ({ ...candidate, value: `${name}=${candidate.value}` }))
+      .filter((candidate) => !already?.has(candidate.value.toLowerCase()))
+    return values.length === 0
+      ? []
+      : [{ name: `property:${name}`, label, key: 'prop' as const, values }]
+  })
+  return [...builtIn, ...declared]
 }

@@ -1,5 +1,5 @@
 import { parseQuery } from '@quill/search'
-import type { QueryParseError } from '@quill/search'
+import type { QueryLanguageOptions, QueryParseError } from '@quill/search'
 
 /**
  * Whether a piece of text is a search at all.
@@ -21,8 +21,11 @@ export type UnsearchableQuery =
   | { readonly kind: 'nothing-to-search-for' }
 
 /** Null when the text is a search; otherwise why it is not one. */
-export function unsearchable(queryText: string): UnsearchableQuery | null {
-  const parsed = parseQuery(queryText)
+export function unsearchable(
+  queryText: string,
+  language: QueryLanguageOptions = {},
+): UnsearchableQuery | null {
+  const parsed = parseQuery(queryText, language)
   if (!parsed.ok) return { kind: 'unparsed', error: parsed.error }
   return parsed.value.clauses.some((clause) => !clause.negated)
     ? null

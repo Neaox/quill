@@ -87,17 +87,16 @@ async function signIn(page: Page): Promise<void> {
  * that would pass during the write and march on before the answer arrived,
  * which is how a refusal looks like a success. What says the write finished is
  * the busy attribute clearing; what says the server *took* it is the form
- * agreeing with the server again, which is the sentence every settings screen
- * renders when there is nothing left to save. A conflict or a refusal leaves
- * the draft dirty, so that sentence never appears and this fails.
+ * agreeing with the server again, which every settings screen's Save says as
+ * the reason it is unavailable: "No changes to save", its accessible
+ * description. A conflict or a refusal leaves the draft dirty, so Save never
+ * says that and this fails.
  */
 async function save(page: Page): Promise<void> {
   const button = page.getByRole('button', { name: 'Save' })
   await button.click()
   await expect(button).not.toHaveAttribute('aria-busy', 'true')
-  await expect(
-    page.getByText('Nothing has changed yet, so there is nothing to save.'),
-  ).toBeVisible()
+  await expect(button).toHaveAccessibleDescription('No changes to save')
 }
 
 /**
@@ -168,7 +167,9 @@ test.describe('instance settings', () => {
     const expected = key === 'Home' ? '0' : '359'
     await pressOnSlider(hue, key)
     await expect(hue).toHaveValue(expected)
-    await expect(page.getByText(`${expected}°`)).toBeVisible()
+    // The hue's own readout: other levers can read 0° too.
+    const readout = page.locator(`output[for="${await hue.getAttribute('id')}"]`)
+    await expect(readout).toContainText(`${expected}°`)
 
     // Generated in this browser: the preview changed without a round trip.
     await expect.poll(async () => previewAccent(page)).not.toBe(before)
@@ -309,6 +310,8 @@ test.describe('instance settings', () => {
     await expect(row).toBeVisible()
     // The value is nowhere on the page, because no response carries one.
     await expect(page.getByText('a-value-nothing-will-show-again')).toHaveCount(0)
+    // The commands are reference, folded away one click from the list.
+    await page.getByText('The two commands beside this screen').click()
     await expect(page.getByText('pnpm --filter @quill/server secrets:rotate')).toBeVisible()
 
     await row.getByRole('button', { name: `Delete ${SECRET_NAME}` }).click()

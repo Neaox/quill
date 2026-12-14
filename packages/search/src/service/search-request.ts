@@ -1,6 +1,7 @@
 import type { CollectionId, WorkspaceId } from '@quill/domain'
 
 import type { SharedVisibility, VisibilityFilter } from '../visibility/visibility-filter.ts'
+import type { QueryLanguageOptions } from '../query/parse.ts'
 import type { FacetName } from './search-index.ts'
 
 /**
@@ -43,6 +44,8 @@ export interface SearchRequest {
   readonly cursor?: string
   /** Made from `filter`; pass the same one to the facets of this request so visibility is resolved once. */
   readonly visibility?: SharedVisibility
+  /** The declared properties the text is read with: `state:proposed` for `prop:state=proposed`. */
+  readonly properties?: QueryLanguageOptions['properties']
 }
 
 /**
@@ -61,4 +64,8 @@ export interface FacetsRequest {
   readonly currentWorkspaceId?: WorkspaceId
   /** Made from `filter`; the same one the search of this request was given. */
   readonly visibility?: SharedVisibility
+  /** The declared properties the text is read with, as for the search. */
+  readonly properties?: QueryLanguageOptions['properties']
+  /** The declared properties to count, by name: the caller bounds how many. */
+  readonly propertyFacets?: readonly string[]
 }

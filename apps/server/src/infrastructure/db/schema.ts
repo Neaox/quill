@@ -922,7 +922,8 @@ const tsvector = customType<{ data: string; driverData: string }>({
  * event to consume, and adding one to do what the database already does on
  * the same transaction would be a second, slower way to be wrong.
  *
- * The three weighted columns are ADR-010's: the title is weight A, the
+ * The weighted columns are ADR-010's: the title is weight A, with the
+ * document's other names (`aliases`, one a line) beside it, the
  * headings B, the body C, combined into one stored `tsvector` so the GIN
  * index covers all three and a query ranks across them in one pass. Weighting
  * happens in the generated expression rather than in the query, because a
@@ -948,6 +949,12 @@ export const documentSearch = pgTable(
     collectionId: text('collection_id').references(() => collections.id, { onDelete: 'set null' }),
     path: text('path').notNull(),
     title: text('title').notNull(),
+    /**
+     * The other names the document is known by, one a line, as written: weight
+     * A with the title, so a search for a synonym finds the page. Empty for a
+     * row projected before index version 4.
+     */
+    aliases: text('aliases').notNull().default(''),
     /** Each heading repeated by its depth weight, so an `h1` outranks an `h6` within weight B. */
     headings: text('headings').notNull(),
     body: text('body').notNull(),
@@ -1016,7 +1023,7 @@ export const documentSearch = pgTable(
     indexVersion: integer('index_version').notNull().default(1),
     indexedAt: timestamp('indexed_at', { withTimezone: true }).notNull(),
     searchVector: tsvector('search_vector').generatedAlwaysAs(
-      sql`setweight(to_tsvector('english', coalesce("title", '')), 'A') || setweight(to_tsvector('english', coalesce("headings", '')), 'B') || setweight(to_tsvector('english', coalesce("body", '')), 'C')`,
+      sql`setweight(to_tsvector('english', coalesce("title", '')), 'A') || setweight(to_tsvector('english', coalesce("aliases", '')), 'A') || setweight(to_tsvector('english', coalesce("headings", '')), 'B') || setweight(to_tsvector('english', coalesce("body", '')), 'C')`,
     ),
   },
   (table) => [

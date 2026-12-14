@@ -1,4 +1,4 @@
-import type { QueryClause, SearchQuery } from './query.ts'
+import type { FilterClause, QueryClause, SearchQuery } from './query.ts'
 
 const NEEDS_QUOTING = /[\s"\\]/
 
@@ -24,8 +24,21 @@ function serializeClause(clause: QueryClause): string {
     case 'phrase':
       return `${sign}${quote(clause.value)}`
     case 'filter':
-      return `${sign}${clause.key}:${serializeFilterValue(clause.value)}`
+      return `${sign}${filterText(clause)}`
   }
+}
+
+/**
+ * `key:value`, or a declared property's `name:value` when it was written that
+ * way: the name is everything before the first `=`, as `parseQuery` joined it.
+ */
+function filterText(clause: FilterClause): string {
+  const separator = clause.value.indexOf('=')
+  if (clause.shorthand === true && clause.key === 'prop' && separator > 0) {
+    const name = clause.value.slice(0, separator)
+    return `${name}:${serializeFilterValue(clause.value.slice(separator + 1))}`
+  }
+  return `${clause.key}:${serializeFilterValue(clause.value)}`
 }
 
 function serializeFilterValue(value: string): string {

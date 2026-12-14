@@ -61,7 +61,7 @@ describe('projectIndexableDocument: who has published', () => {
   })
 
   it('writes version 3 of the document', () => {
-    expect(project().version).toBe(3)
+    expect(project().version).toBe(4)
   })
 })
 
@@ -83,6 +83,26 @@ describe('projectIndexableDocument: properties', () => {
       projectIndexableDocument({ ...location(), frontMatter: MINIMAL_FRONT_MATTER, ast })
         .properties,
     ).toEqual({})
+  })
+})
+
+describe('projectIndexableDocument: aliases', () => {
+  const ast = parseMarkdown('# Peers and adapters')
+
+  it('carries the other names the front matter gives', () => {
+    const project = projectIndexableDocument({
+      ...location(),
+      frontMatter: MINIMAL_FRONT_MATTER,
+      ast,
+      rawFrontMatter: { id: DOCUMENT_ID, aliases: ['Channel manager', 'OTA sync'] },
+    })
+    expect(project.aliases).toEqual(['Channel manager', 'OTA sync'])
+  })
+
+  it('has none when it was not given the front matter', () => {
+    expect(
+      projectIndexableDocument({ ...location(), frontMatter: MINIMAL_FRONT_MATTER, ast }).aliases,
+    ).toEqual([])
   })
 })
 
@@ -229,7 +249,7 @@ describe('projectIndexableDocument', () => {
       frontMatter: MINIMAL_FRONT_MATTER,
       ast,
     })
-    expect(result.version).toBe(3)
+    expect(result.version).toBe(4)
     expect(result.documentId).toBe(DOCUMENT_ID)
     expect(result.workspaceId).toBe(WORKSPACE_ID)
     expect(result.collectionId).toBe(COLLECTION_ID)

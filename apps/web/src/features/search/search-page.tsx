@@ -7,7 +7,8 @@ import { Button, Callout, Spinner, tv } from '@quill/ui'
 import {
   queryTooLong,
   readInvalidQuery,
-  RESULTS_FACETS,
+  resultsFacets,
+  useSearchProperties,
   useLoadedWorkspace,
   useSearchResults,
 } from '../../lib/api/index.ts'
@@ -113,9 +114,14 @@ export function SearchPage() {
     setDraft(query)
   }
   const field = useRef<SearchQueryFieldHandle | null>(null)
-  const chips = filterChips(query)
+  const properties = useSearchProperties(workspace.id)
+  const chips = filterChips(query, properties)
 
-  const results = useSearchResults({ query, workspaceId: workspace.id, facets: RESULTS_FACETS })
+  const results = useSearchResults({
+    query,
+    workspaceId: workspace.id,
+    facets: resultsFacets(properties),
+  })
   const sections = searchSections(results.data?.pages ?? [], workspace)
   const here = sections.find((section) => section.id === 'current')
   const elsewhere = sections.filter((section) => section.id !== 'current')
@@ -141,13 +147,13 @@ export function SearchPage() {
   }
 
   function removeFilter(chip: FilterChip): void {
-    ask(withoutClause(query, chip.clause))
+    ask(withoutClause(query, chip.clause, properties))
     // The chip that had focus is about to be gone.
     field.current?.focus()
   }
 
   function refine(key: FieldFilterKey, value: string): void {
-    ask(withClause(query, key, value))
+    ask(withClause(query, key, value, properties))
     // The pill that had focus is about to be gone (what it chose is no longer
     // offered), and the field is where chip removal already sends focus: one
     // place to land after any change to the query, and the place to carry on.
@@ -188,7 +194,9 @@ export function SearchPage() {
         />
       </div>
 
-      {refinable ? <RefineFacets facets={facets} query={query} onRefine={refine} /> : undefined}
+      {refinable ? (
+        <RefineFacets facets={facets} query={query} onRefine={refine} properties={properties} />
+      ) : undefined}
 
       {/* Polite, so a page that has just lengthened under "Show more" is
           announced without interrupting whatever is being read. */}

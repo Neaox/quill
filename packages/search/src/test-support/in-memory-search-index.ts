@@ -164,19 +164,36 @@ const FACET_VALUES: Record<FacetName, (doc: IndexableDocument) => readonly strin
 }
 
 function countFacets(matching: readonly IndexableDocument[], options: FacetsOptions): FacetCounts {
-  return Object.fromEntries(
+  const countBy = (valuesOf: (doc: IndexableDocument) => readonly string[]) => {
+    const counts = new Map<string, number>()
+    for (const doc of matching) {
+      addCounts(
+        counts,
+        valuesOf(doc).map((value) => ({ value, count: 1 })),
+      )
+    }
+    return counts
+  }
+  const facets = Object.fromEntries(
     options.facets.map((facet) => {
-      const counts = new Map<string, number>()
-      for (const doc of matching) {
-        addCounts(
-          counts,
-          FACET_VALUES[facet](doc).map((value) => ({ value, count: 1 })),
-        )
-      }
+      const counts = countBy(FACET_VALUES[facet])
       // Collections come back whole: the application merges the ones that share a name.
       return [facet, rankFacetCounts(counts, facet === 'collection' ? counts.size : options.limit)]
     }),
   )
+  if (options.properties === undefined) return facets
+  return {
+    ...facets,
+    properties: Object.fromEntries(
+      options.properties.map((key) => [
+        key,
+        rankFacetCounts(
+          countBy((doc) => doc.properties[key] ?? []),
+          options.limit,
+        ),
+      ]),
+    ),
+  }
 }
 
 interface ScoredDocument {
@@ -210,6 +227,7 @@ function runQuery(
       title: doc.title,
       body: doc.body,
       tags: doc.tags,
+      aliases: doc.aliases,
       score,
     })),
   }
@@ -286,7 +304,9 @@ function matchScoreFor(
   const boost = clause.kind === 'phrase' ? profile.exactPhraseBoost : 1
 
   let score = 0
-  if (doc.title.toLowerCase().includes(needle)) score += profile.fieldWeights.title * boost
+  // The other names are indexed with the title's weight (`document/aliases.ts`).
+  const named = [doc.title, ...doc.aliases].some((name) => name.toLowerCase().includes(needle))
+  if (named) score += profile.fieldWeights.title * boost
   score += headingMatchScore(doc.headings, needle, profile) * boost
   if (doc.body.toLowerCase().includes(needle)) score += profile.fieldWeights.body * boost
   return score

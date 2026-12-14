@@ -101,3 +101,41 @@ Three things so that people can narrow a search without remembering how a docume
 - *Count in the application over fetched hits.* Rejected: it would count only a page, and fetching everything to count it is the N+1 of search.
 
 **Consequences (tags, properties and facets).** `SearchIndex` gains a method; `IndexableDocument` is version 3; `tag:` is now containment over paths, so a tag written with surrounding space or doubled separators is the tag it normalises to. A row's properties appear after its next publish or `quill reindex`. Facet values cost one more statement per batch of workspaces when asked for.
+
+## Amendment, 2026-12-14: other names (`aliases`)
+
+**Context.** A documentation set rules one word for each topic and uses it on every page, but readers search with the words they already know: "channel manager" for the page titled "Peers and adapters". Synonyms per page are the common answer: a real sourced documentation repository of about 440 pages carries them as `aliases` in front matter, and holds Quill's search to a set of reader questions.
+
+**Decision.** A document's `aliases` front matter, a string or a list of strings, is read by `extractAliases` (trimmed, case-insensitively unique, at most 20 of at most 200 characters each) and indexed at the title's weight A, so a synonym finds the page as readily as its title does. `IndexableDocument` is version 4, and `SearchHit` carries the aliases. A result whose title holds none of the words searched for, and that an alias does hold, says "Also called <alias>" (`alsoCalled`), so the reader sees why the page is there; the page itself keeps the ruled word.
+
+`aliases` is a convention search reads, not a core field (ADR-005): it is not validated, and it still appears among the properties `prop:` asks about.
+
+**Alternatives considered.**
+- *A synonym dictionary in PostgreSQL's text search configuration.* Rejected: it is per instance rather than per page, needs a database administrator to change, and would make "channel" mean "adapter" in every document, not only the one that names it.
+- *Aliases as headings (weight B).* Rejected: a synonym names the whole page, so it should rank as its title does.
+
+**Consequences.** Migration `0035_document_search_aliases` adds the column and rebuilds the generated vector and its GIN index. A row indexed at an earlier version has no aliases until its next publish or `quill reindex`.
+
+## Amendment, 2026-12-14: declared properties
+
+**Context.** `prop:state=proposed` works, but nobody types it. A documentation set that records a page's lifecycle as `state`, its kind as `kind` and its subject as `area` wants readers to search `state:proposed`, and to see those values counted beside the results as tags and statuses are. The 2026-10-17 amendment left this for "a later layer of declarations". This is that layer. The owner chose that both the organisation and each workspace can declare properties: flexible where it can be, without costing anything out of the box.
+
+**Decision.** A *declared property* makes a front-matter key searchable by its own name and, optionally, countable as a facet.
+
+- **A declaration** is `{ name, label, facet }`. `name` is the front-matter key, folded as `extractProperties` folds keys: a lower-case letter, then up to 63 lower-case letters, digits, `-` or `_`. It is never the name of a filter the language already has (`title`, `tag`, `owner`, `status`, `collection`, `in`, `by`, `team`, `prop`). `label` is what people see ("State"), 1 to 40 characters. `facet` says whether results are counted by it.
+- **Who declares.** The organisation's settings and each workspace's settings each hold at most 20 (`searchProperties`, optional in both, so every settings file written before reads as it did). A search uses the organisation's declarations and then the current workspace's. A workspace can add names, but it cannot relabel or re-facet one the organisation has declared: the organisation's wins. There is no merging across every workspace the caller may read. That would cost a settings read per workspace on every search, and it would show the names one workspace chose to readers elsewhere.
+- **A name means one thing everywhere.** `state:proposed` is exactly `prop:state=proposed`: front matter `state` holds `proposed`, in whichever workspace the document is. Declarations decide which names the search box reads as filters, which are counted, and what they are called. They never decide what a filter matches, so two scopes cannot disagree about a result, and the engine needs nothing new to filter.
+- **Parsing.** `parseQuery(text, { properties })` reads `name:value`, for a declared name, as the `prop` filter `name=value`, and `serializeQuery(query, { properties })` writes such a filter back in the short form. Undeclared, `state:proposed` stays the plain term it always was. Filter keys may now hold digits, `-` and `_` after the first letter, which changes nothing for undeclared text, since only a known key makes a filter.
+- **Facets.** `GET /api/search` reads `facets` as the built-in facets and the names of declared properties whose `facet` is set. At most 4 property facets are counted. A name that is not a declared, faceted property is a `400`. The engine's `facets` takes `properties`, the keys to count, and answers `properties: { <key>: FacetCount[] }`. The values are the folded values the index stores, so a refinement's count is what the filter returns. In PostgreSQL each is one more grouping of the same materialised rows (`jsonb_array_elements_text(properties -> key)`): the matching documents are still read once per batch, however many facets are asked for.
+- **What the page is told.** `GET /api/search/properties?workspace=` answers the declarations in effect: organisation first, then the workspace's, with `facet` cleared after the fourth faceted one. The web reads chips, refinements and the filter list from it, so the box, the chips and the server parse the same text the same way.
+- **Privacy.** A declared filter is a `prop:` filter, so it is for signed-in callers only, as `prop:` is. The public site reads no declarations, so `state:proposed` is a plain term there.
+
+**Cost.** Nothing is counted unless it is declared and asked for. Every search reads the two settings files, together: measured over the filesystem content store (median of 500 reads, on a loaded developer machine), 0.14 ms when neither file exists and 1.1 ms (p95 1.3 ms) when both declare properties, against a search page of 70 to 150 ms. Counting a declared facet adds one grouping of the rows the request has already matched, in the same statement, so the index is not read again.
+
+**Alternatives considered.**
+- *Every front-matter key as a filter.* Rejected for the reasons the 2026-10-17 amendment gives: collisions, and suggestions leaking keys authors invented.
+- *Declarations from the organisation only.* Rejected by the owner: a workspace, or a repository a workspace is synced from, describes its own documents.
+- *Declarations merged across every readable workspace.* Rejected: a settings read per workspace on every search, and it exposes one workspace's vocabulary to readers of another.
+- *A declared name mapping to a different front-matter key.* Rejected for now: the name already is the key in every case known, and a mapping would let `state:` mean two things in two workspaces.
+
+**Consequences.** `FacetCounts` gains `properties`, and every engine adapter counts them. `parseQuery` and `serializeQuery` take the declarations, so every caller that reads a query on behalf of a person passes them. The source manifest (ADR-061) may later carry a sourced workspace's declarations, written into its workspace settings by the sync. Suggestions for a declared property's values are a follow-up: until then, its facet offers them.

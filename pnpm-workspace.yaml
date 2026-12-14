@@ -23,3 +23,7 @@ allowBuilds:
 # earlier timer first; drop it once a release does the same.
 patchedDependencies:
   '@radix-ui/react-hover-card@1.1.23': patches/@radix-ui__react-hover-card@1.1.23.patch
+  # Sonner inserts its stylesheet as a style element at run time, which the
+  # server's strict CSP refuses (ADR-011): the patch stops the insertion and
+  # @quill/ui bundles sonner/dist/styles.css instead.
+  sonner@2.0.8: patches/sonner@2.0.8.patch

@@ -17,6 +17,9 @@ export const searchHitStyles = tv({
     title: 'w-full truncate text-sm font-medium text-foreground',
     detail: 'flex w-full min-w-0 flex-col gap-1',
     snippet: 'line-clamp-2 text-xs leading-relaxed text-muted',
+    // The other name a synonym search found it by: quiet, with the name itself in ink.
+    alsoCalled: 'truncate text-2xs text-muted',
+    alias: 'font-medium text-foreground',
     mark: 'rounded-xs bg-accent/15 px-0.5 font-medium text-foreground',
     breadcrumb: 'flex min-w-0 items-center gap-1 text-2xs text-muted',
     step: 'truncate',
@@ -140,6 +143,11 @@ export function SearchHitDetail({
 
   return (
     <>
+      {hit.alsoCalled === null ? undefined : (
+        <span className={styles.alsoCalled()}>
+          Also called <span className={styles.alias()}>{hit.alsoCalled}</span>
+        </span>
+      )}
       <SearchSnippetText hit={hit} />
       <span className={styles.breadcrumb()}>
         {trail.map(({ step, id }, index) => (

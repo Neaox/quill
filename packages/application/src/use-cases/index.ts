@@ -477,6 +477,7 @@ export type {
 } from './settings.ts'
 export {
   readEffectiveSettings,
+  readSearchProperties,
   readOrganisationSettings,
   readWorkspaceSettings,
   SETTINGS_AUDIT_EVENTS,

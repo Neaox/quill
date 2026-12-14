@@ -250,8 +250,15 @@
     {
       "idx": 35,
       "version": "7",
-      "when": 1794633272251,
-      "tag": "0035_reference_snapshots",
+      "when": 1797187745204,
+      "tag": "0035_document_search_aliases",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797233660028,
+      "tag": "0036_reference_snapshots",
       "breakpoints": true
     }
   ]

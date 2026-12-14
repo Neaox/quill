@@ -31,6 +31,8 @@ The two browser endpoints share one budget per source address — `OIDC_RATE_LIM
 9. The identity is matched on `(issuer, subject)`. A first sign-in attaches it to an account that already exists only when the provider asserts a **verified** email *and* that account has already verified the same address for itself — and only when `OIDC_<ID>_ALLOW_LINKING` permits it at all. Where no account exists, one is provisioned, unless `OIDC_<ID>_ALLOW_SIGN_UP` is `false`.
 10. A session is issued through the session service, rotating whatever the browser already held. A **link** additionally revokes every other session that account holds.
 
+Between 8 and 9, when `OIDC_<ID>_REQUIRED_GROUPS` is set, the groups claim must hold one of its groups: otherwise the sign-in is refused as `not_in_required_group`, before any account is made or linked, and a person already linked has every session revoked, because the provider has just said they left. After 9, `OIDC_<ID>_GROUP_MAP` brings the person's membership of each mapped Quill group in line with the claim, joining or leaving it; groups no entry names keep whatever membership was given by hand.
+
 ### Why linking needs both halves
 
 An account here that has never verified its address is a claim, not an identity: anybody can sign up as `cto@acme.example` and never open the mail. If a federated sign-in linked into it, the real owner's first "Continue with Microsoft" would hand them the squatter's account — and the squatter would keep their password on it. So an unverified local account is refused (`unverified_local_account` in the audit log), and its owner verifies their email the ordinary way first.

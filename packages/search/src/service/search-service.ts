@@ -1,11 +1,12 @@
 import type { Result } from '@quill/domain'
 import { ok } from '@quill/domain'
 
-import { parseQuery, type QueryParseError } from '../query/parse.ts'
+import { parseQuery, type QueryLanguageOptions, type QueryParseError } from '../query/parse.ts'
 import { filter } from '../query/query.ts'
 import type { PhraseClause, SearchQuery, TermClause } from '../query/query.ts'
 import { DEFAULT_RANKING_PROFILE, type RankingProfile } from '../ranking/ranking-profile.ts'
 import { buildSnippet } from '../snippet/snippet.ts'
+import { alsoCalled } from './also-called.ts'
 import { groupByWorkspaceAffinity } from './group-by-workspace-affinity.ts'
 import type { FacetsRequest, SearchRequest, SearchScope } from './search-request.ts'
 import type { FacetCounts, SearchHit, SearchIndex } from './search-index.ts'
@@ -16,7 +17,7 @@ const DEFAULT_LIMIT = 20
 export interface SearchService {
   readonly profile: RankingProfile
   search(request: SearchRequest): Promise<Result<SearchServiceResults, QueryParseError>>
-  /** What the query matches, counted by tag, status and collection: see `SearchIndex.facets`. */
+  /** What the query matches, counted by tag, status, collection and declared properties: see `SearchIndex.facets`. */
   facets(request: FacetsRequest): Promise<Result<FacetCounts, QueryParseError>>
 }
 
@@ -42,11 +43,12 @@ export function createSearchService(
     profile,
 
     async facets(request) {
-      const parsed = parseQuery(request.queryText)
+      const parsed = parseQuery(request.queryText, languageOf(request))
       if (!parsed.ok) return parsed
       return ok(
         await index.facets(scoped(parsed.value, request.scope), request.filter, {
           facets: request.facets,
+          ...(request.propertyFacets === undefined ? {} : { properties: request.propertyFacets }),
           limit: request.limit,
           ...(request.currentWorkspaceId === undefined
             ? {}
@@ -57,7 +59,7 @@ export function createSearchService(
     },
 
     async search(request) {
-      const parsed = parseQuery(request.queryText)
+      const parsed = parseQuery(request.queryText, languageOf(request))
       if (!parsed.ok) return parsed
 
       const hits = await index.search(
@@ -85,6 +87,11 @@ export function createSearchService(
       })
     },
   }
+}
+
+/** The query language a request is read in: with its declared properties, if it has any. */
+function languageOf(request: Pick<SearchRequest, 'properties'>): QueryLanguageOptions {
+  return request.properties === undefined ? {} : { properties: request.properties }
 }
 
 /**
@@ -116,6 +123,7 @@ function toServiceHit(hit: SearchHit, terms: readonly string[]): SearchServiceHi
     title: hit.title,
     snippet: buildSnippet(hit.body, terms),
     tags: hit.tags,
+    alsoCalled: alsoCalled(terms, hit.title, hit.aliases),
     score: hit.score,
   }
 }

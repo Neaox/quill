@@ -21,7 +21,7 @@ function nextDocumentId(): DocumentId {
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 3,
+    version: 4,
     documentId: nextDocumentId(),
     revision: REVISION,
     workspaceId: WORKSPACE_A,
@@ -36,6 +36,7 @@ function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocumen
     updatedAt: NOW,
     contributors: [],
     properties: {},
+    aliases: [],
     ...overrides,
   }
 }
@@ -733,6 +734,35 @@ describe('createInMemorySearchIndex: facets', () => {
     expect(limited.tag).toEqual([{ value: 'area', count: 3 }])
     // Collections are returned whole: the application merges the ones that share a name.
     expect(limited.collection).toHaveLength(2)
+  })
+
+  it('counts the declared properties asked for, by their folded values', async () => {
+    const index = createInMemorySearchIndex({ now: () => NOW })
+    for (const properties of [
+      { state: ['proposed'], kind: ['adr'] },
+      { state: ['accepted'], kind: ['adr'] },
+      { state: ['accepted', 'superseded'] },
+      {},
+    ]) {
+      await index.index(aDocument({ title: 'Decision', properties }))
+    }
+    const counts = await index.facets(query(term('decision')), forMe, {
+      facets: ['status'],
+      properties: ['state', 'kind', 'nothing'],
+      limit: 2,
+    })
+    expect(counts.properties).toEqual({
+      state: [
+        { value: 'accepted', count: 2 },
+        { value: 'proposed', count: 1 },
+      ],
+      kind: [{ value: 'adr', count: 2 }],
+      nothing: [],
+    })
+    expect(counts.status).toEqual([{ value: 'published', count: 4 }])
+    expect(
+      (await index.facets(query(), forMe, { facets: ['status'], limit: 8 })).properties,
+    ).toBeUndefined()
   })
 
   it('never counts a document the caller may not read', async () => {

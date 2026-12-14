@@ -77,6 +77,12 @@ export interface FilterClause {
   readonly key: FieldFilterKey
   readonly value: string
   readonly negated: boolean
+  /**
+   * A `prop` filter written with a declared property's own name, `state:proposed`
+   * for `prop:state=proposed` (ADR-010, amendment of 2026-12-14). It changes
+   * nothing an engine does; it is how the filter is written back.
+   */
+  readonly shorthand?: boolean
 }
 
 export type QueryClause = TermClause | PhraseClause | FilterClause
@@ -187,7 +193,19 @@ export interface IndexableDocumentV3 extends Omit<IndexableDocumentV2, 'version'
   readonly properties: Readonly<Record<string, readonly string[]>>
 }
 
-export type IndexableDocument = IndexableDocumentV3
+/**
+ * Version 4 adds the other names a document is known by (`aliases` in its
+ * front matter, read by `extractAliases` in `@quill/search`), indexed with
+ * the title's weight so a search for a synonym finds the page. Earlier
+ * versions are read as written (rule 17) and carry none until republished
+ * or reindexed.
+ */
+export interface IndexableDocumentV4 extends Omit<IndexableDocumentV3, 'version'> {
+  readonly version: 4
+  readonly aliases: readonly string[]
+}
+
+export type IndexableDocument = IndexableDocumentV4
 
 // ---------------------------------------------------------------------------
 // Ranking, as data
@@ -301,6 +319,8 @@ export interface SearchHit {
   readonly body: string
   /** The tags the document was indexed with, folded to lower case, in the order they were written. */
   readonly tags: readonly string[]
+  /** The other names it was indexed with, as written; empty for a row indexed before version 4. */
+  readonly aliases: readonly string[]
   readonly score: number
 }
 
@@ -388,11 +408,24 @@ export interface FacetCount {
   readonly count: number
 }
 
-export type FacetCounts = Readonly<Partial<Record<FacetName, readonly FacetCount[]>>>
+export type FacetCounts = Readonly<Partial<Record<FacetName, readonly FacetCount[]>>> & {
+  /**
+   * The declared properties asked for, by key (ADR-010, amendment of
+   * 2026-12-14): each value folded as the index stores it, so a refinement's
+   * count is what `prop:key=value` returns. Present when any were asked for.
+   */
+  readonly properties?: Readonly<Record<string, readonly FacetCount[]>>
+}
 
 export interface FacetsOptions {
   /** Which facets to count: nothing is counted that is not named. */
   readonly facets: readonly FacetName[]
+  /**
+   * Front-matter keys to count, as folded keys (`extractProperties`), each up
+   * to `limit` values: the declared properties a search counts. The caller
+   * bounds how many; the engine counts each one in the same pass as the rest.
+   */
+  readonly properties?: readonly string[]
   /**
    * The most values of `tag` and `status` to return, by count (largest
    * first) and then by value in code-point order. `collection` is returned

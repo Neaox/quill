@@ -4,7 +4,7 @@
  * projection pulls in the whole Markdown pipeline.
  */
 export { parseQuery } from './parse.ts'
-export type { QueryParseError } from './parse.ts'
+export type { QueryLanguageOptions, QueryParseError } from './parse.ts'
 export { serializeQuery } from './serialize.ts'
 export { parsePropertyFilter } from './property-filter.ts'
 export type { PropertyFilter } from './property-filter.ts'

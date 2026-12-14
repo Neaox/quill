@@ -70,3 +70,36 @@ describe('refinements', () => {
     expect(groups[0]?.values).toEqual([value('api', 5)])
   })
 })
+
+describe('refinements: declared properties', () => {
+  const properties = [{ name: 'state', label: 'State', facet: true }]
+  const facets = {
+    tag: [value('api', 5)],
+    properties: [
+      { name: 'state', label: 'State', values: [value('proposed', 3), value('accepted', 2)] },
+      { name: 'area', label: 'Area', values: [] },
+    ],
+  }
+
+  it('offers each counted property after the built-in facets, as a prop filter', () => {
+    const groups = refinements(facets, 'failover', properties)
+    expect(groups.map((group) => [group.name, group.label, group.key])).toEqual([
+      ['tag', 'Tag', 'tag'],
+      ['property:state', 'State', 'prop'],
+    ])
+    expect(groups[1]?.values).toEqual([
+      { ...value('proposed', 3), value: 'state=proposed' },
+      { ...value('accepted', 2), value: 'state=accepted' },
+    ])
+  })
+
+  it('leaves out a value the query already filters on, written either way', () => {
+    for (const query of ['state:Proposed', 'prop:state=proposed']) {
+      const groups = refinements(facets, query, properties)
+      expect({ query, offered: groups[1]?.values.map((v) => v.value) }).toEqual({
+        query,
+        offered: ['state=accepted'],
+      })
+    }
+  })
+})

@@ -1,3 +1,5 @@
+import { BUILT_IN_FILTER_NAMES } from '@quill/application'
+import { FIELD_FILTER_KEYS } from '@quill/search'
 import { describe, expect, it } from 'vitest'
 
 import { searchesPrivateFields } from './search-query.ts'
@@ -27,5 +29,11 @@ describe('searchesPrivateFields', () => {
     'ada by:',
   ])('is false for %s', (text) => {
     expect(searchesPrivateFields(text)).toBe(false)
+  })
+})
+
+describe('the filters a declared property may not take (ADR-010, 2026-12-14)', () => {
+  it("are exactly the query language's own filters", () => {
+    expect([...BUILT_IN_FILTER_NAMES].toSorted()).toEqual([...FIELD_FILTER_KEYS].toSorted())
   })
 })

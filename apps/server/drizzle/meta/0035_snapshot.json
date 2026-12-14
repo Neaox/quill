@@ -1,5 +1,5 @@
 {
-  "id": "9abc2518-ceb4-4ef5-b54f-999e3ff9bf16",
+  "id": "4865d082-5309-4c6c-9e86-def5e78e77f7",
   "prevId": "4c9a58cd-26bf-4491-bba9-52bc2ef9e751",
   "version": "7",
   "dialect": "postgresql",
@@ -921,6 +921,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "aliases": {
+          "name": "aliases",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "headings": {
           "name": "headings",
           "type": "text",
@@ -1030,7 +1037,7 @@
           "primaryKey": false,
           "notNull": false,
           "generated": {
-            "as": "setweight(to_tsvector('english', coalesce(\"title\", '')), 'A') || setweight(to_tsvector('english', coalesce(\"headings\", '')), 'B') || setweight(to_tsvector('english', coalesce(\"body\", '')), 'C')",
+            "as": "setweight(to_tsvector('english', coalesce(\"title\", '')), 'A') || setweight(to_tsvector('english', coalesce(\"aliases\", '')), 'A') || setweight(to_tsvector('english', coalesce(\"headings\", '')), 'B') || setweight(to_tsvector('english', coalesce(\"body\", '')), 'C')",
             "type": "stored"
           }
         }
@@ -2822,149 +2829,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.reference_snapshots": {
-      "name": "reference_snapshots",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_commit": {
-          "name": "source_commit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "captured_at": {
-          "name": "captured_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "artifact_hash": {
-          "name": "artifact_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "artifact_size": {
-          "name": "artifact_size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "artifact_version": {
-          "name": "artifact_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "symbol_count": {
-          "name": "symbol_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "table_count": {
-          "name": "table_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "reference_snapshots_latest_idx": {
-          "name": "reference_snapshots_latest_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "captured_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "reference_snapshots_workspace_id_workspaces_id_fk": {
-          "name": "reference_snapshots_workspace_id_workspaces_id_fk",
-          "tableFrom": "reference_snapshots",
-          "tableTo": "workspaces",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "reference_snapshots_source_key": {
-          "name": "reference_snapshots_source_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "kind",
-            "source_commit",
-            "captured_at"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "reference_snapshots_kind": {
-          "name": "reference_snapshots_kind",
-          "value": "\"reference_snapshots\".\"kind\" IN ('code', 'schema')"
-        },
-        "reference_snapshots_sizes": {
-          "name": "reference_snapshots_sizes",
-          "value": "\"reference_snapshots\".\"artifact_size\" >= 0 AND \"reference_snapshots\".\"artifact_version\" >= 1 AND \"reference_snapshots\".\"symbol_count\" >= 0 AND \"reference_snapshots\".\"table_count\" >= 0"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.render_cache": {

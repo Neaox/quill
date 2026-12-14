@@ -62,6 +62,18 @@ export {
   MAX_EMOJI_PIXELS,
 } from './emoji.ts'
 
+export type { SearchProperty } from './search-properties.ts'
+export {
+  BUILT_IN_FILTER_NAMES,
+  MAX_PROPERTY_FACETS,
+  MAX_SEARCH_PROPERTIES,
+  MAX_SEARCH_PROPERTY_LABEL_LENGTH,
+  SEARCH_PROPERTY_NAME_PATTERN,
+  SearchPropertiesSchema,
+  SearchPropertySchema,
+  searchPropertiesInEffect,
+} from './search-properties.ts'
+
 export type { LinkPatternIssue, LinkPreviewSettings } from './link-previews.ts'
 export {
   DEFAULT_LINK_PREVIEW_SETTINGS,

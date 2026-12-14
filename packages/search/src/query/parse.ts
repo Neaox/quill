@@ -3,6 +3,11 @@ import { err, ok } from '@quill/domain'
 
 import { isFieldFilterKey, type QueryClause, type SearchQuery } from './query.ts'
 
+/** The properties a search reads by their own name (ADR-010, amendment of 2026-12-14). */
+export interface QueryLanguageOptions {
+  readonly properties?: readonly { readonly name: string }[]
+}
+
 /**
  * Where and why {@link parseQuery} refused the input, so a caller can point at
  * the offending character rather than just saying "invalid query".
@@ -21,6 +26,7 @@ export type QueryParseError =
 
 const WHITESPACE = /\s/
 const ASCII_LETTER = /[A-Za-z]/
+const KEY_CHARACTER = /[A-Za-z0-9_-]/
 
 function isWhitespace(character: string | undefined): boolean {
   return character !== undefined && WHITESPACE.test(character)
@@ -28,6 +34,10 @@ function isWhitespace(character: string | undefined): boolean {
 
 function isAsciiLetter(character: string | undefined): boolean {
   return character !== undefined && ASCII_LETTER.test(character)
+}
+
+function isKeyCharacter(character: string | undefined): boolean {
+  return character !== undefined && KEY_CHARACTER.test(character)
 }
 
 /**
@@ -46,7 +56,11 @@ function isAsciiLetter(character: string | undefined): boolean {
  * search box: a quote that never closes, and a filter whose colon is
  * followed by nothing (`title:` with no value, quoted or not).
  */
-export function parseQuery(input: string): Result<SearchQuery, QueryParseError> {
+export function parseQuery(
+  input: string,
+  options: QueryLanguageOptions = {},
+): Result<SearchQuery, QueryParseError> {
+  const declared = new Set(options.properties?.map((property) => property.name))
   const clauses: QueryClause[] = []
   const length = input.length
   let index = 0
@@ -63,10 +77,13 @@ export function parseQuery(input: string): Result<SearchQuery, QueryParseError> 
     }
 
     const keyStart = index
-    while (index < length && isAsciiLetter(input[index])) index += 1
+    if (isAsciiLetter(input[index])) {
+      while (index < length && isKeyCharacter(input[index])) index += 1
+    }
     const candidateKey = input.slice(keyStart, index).toLowerCase()
+    const isDeclared = !isFieldFilterKey(candidateKey) && declared.has(candidateKey)
 
-    if (index < length && input[index] === ':' && isFieldFilterKey(candidateKey)) {
+    if (index < length && input[index] === ':' && (isFieldFilterKey(candidateKey) || isDeclared)) {
       const colonPosition = index
       index += 1
       const value = readValue(input, index)
@@ -78,7 +95,17 @@ export function parseQuery(input: string): Result<SearchQuery, QueryParseError> 
           message: `"${candidateKey}:" needs a value`,
         })
       }
-      clauses.push({ kind: 'filter', key: candidateKey, value: value.value.text, negated })
+      clauses.push(
+        isFieldFilterKey(candidateKey)
+          ? { kind: 'filter', key: candidateKey, value: value.value.text, negated }
+          : {
+              kind: 'filter',
+              key: 'prop',
+              value: `${candidateKey}=${value.value.text}`,
+              negated,
+              shorthand: true,
+            },
+      )
       index = value.value.next
       continue
     }

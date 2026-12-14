@@ -1,6 +1,14 @@
 import { findPreset, OIDC_PRESET_IDS } from './presets.ts'
 import type { OidcClaimCheck, OidcClaimMapping, OidcPresetFields, OidcPresetId } from './presets.ts'
 
+/** `OIDC_<ID>_GROUP_MAP` and `OIDC_<ID>_REQUIRED_GROUPS`, as read here. */
+export interface ProviderGroupPolicy {
+  /** A claimed group to the names of the Quill groups it puts a person in. */
+  readonly map: ReadonlyMap<string, readonly string[]>
+  /** Claimed groups of which a person must hold at least one; empty for no requirement. */
+  readonly required: readonly string[]
+}
+
 /**
  * One configured identity provider, read from the environment and validated
  * before the server listens (ADR-011: "Configuration lives per organisation,
@@ -68,6 +76,17 @@ export interface OidcProviderConfig {
    * that address for itself — see `federated-sign-in-service.ts`.
    */
   readonly allowLinking: boolean
+  /**
+   * Which Quill groups the provider's groups claim puts a person in, and
+   * which claimed groups a person must hold one of to sign in at all
+   * (`federated-sign-in-service.ts`, rules 6 and 7).
+   *
+   * `OIDC_<ID>_GROUP_MAP` is entries separated by `;` or new lines, each
+   * `claim=Group name`; a claim named twice maps to both groups, and a group
+   * name may hold commas. `OIDC_<ID>_REQUIRED_GROUPS` is claims separated by
+   * commas or spaces.
+   */
+  readonly groupPolicy: ProviderGroupPolicy
 }
 
 /** Lower-case, url-safe, and short enough to read in a path segment. */
@@ -140,6 +159,26 @@ function checkIssuer(issuer: string, prefix: string, allowInsecureIssuer: boolea
   return issuer
 }
 
+function parseGroupMap(
+  raw: string | undefined,
+  variable: string,
+): ReadonlyMap<string, readonly string[]> {
+  const map = new Map<string, string[]>()
+  for (const entry of (raw ?? '').split(/[;\n]/)) {
+    if (entry.trim().length === 0) continue
+    const split = entry.indexOf('=')
+    const claim = split < 0 ? '' : entry.slice(0, split).trim()
+    const group = split < 0 ? '' : entry.slice(split + 1).trim()
+    if (claim.length === 0 || group.length === 0) {
+      throw new Error(`${variable} entry "${entry.trim()}" must be claim=Group name`)
+    }
+    const groups = map.get(claim) ?? []
+    if (!groups.includes(group)) groups.push(group)
+    map.set(claim, groups)
+  }
+  return map
+}
+
 function loadProvider(
   env: NodeJS.ProcessEnv,
   id: string,
@@ -168,6 +207,18 @@ function loadProvider(
   }
 
   const groups = optional(env, `${prefix}GROUPS_CLAIM`) ?? preset.claims.groups
+  const groupPolicy: ProviderGroupPolicy = {
+    map: parseGroupMap(optional(env, `${prefix}GROUP_MAP`), `${prefix}GROUP_MAP`),
+    required: (optional(env, `${prefix}REQUIRED_GROUPS`) ?? '')
+      .split(/[\s,]+/)
+      .filter((name) => name.length > 0),
+  }
+  if (groups === null && (groupPolicy.map.size > 0 || groupPolicy.required.length > 0)) {
+    throw new Error(
+      `${prefix}GROUP_MAP and ${prefix}REQUIRED_GROUPS read the groups claim, and the ` +
+        `${preset.id} preset has none: name it with ${prefix}GROUPS_CLAIM`,
+    )
+  }
   return {
     id,
     displayName: optional(env, `${prefix}DISPLAY_NAME`) ?? preset.displayName,
@@ -192,6 +243,7 @@ function loadProvider(
     claimChecks: preset.claimChecks(fields),
     allowSignUp: env[`${prefix}ALLOW_SIGN_UP`] !== 'false',
     allowLinking: env[`${prefix}ALLOW_LINKING`] !== 'false',
+    groupPolicy,
   }
 }
 

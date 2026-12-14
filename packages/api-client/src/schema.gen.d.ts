@@ -3361,6 +3361,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             current: {
+                                alsoCalled: string | null;
                                 breadcrumb: string[];
                                 contributorCount: number;
                                 contributors: {
@@ -3386,6 +3387,7 @@ export interface paths {
                             }[];
                             elsewhere: {
                                 hits: {
+                                    alsoCalled: string | null;
                                     breadcrumb: string[];
                                     contributorCount: number;
                                     contributors: {
@@ -3421,6 +3423,15 @@ export interface paths {
                                     label: string;
                                     value: string;
                                 }[];
+                                properties?: {
+                                    label: string;
+                                    name: string;
+                                    values: {
+                                        count: number;
+                                        label: string;
+                                        value: string;
+                                    }[];
+                                }[];
                                 status?: {
                                     count: number;
                                     label: string;
@@ -3434,6 +3445,49 @@ export interface paths {
                             };
                             nextCursor?: string;
                             query: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    workspace?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            properties: {
+                                facet: boolean;
+                                label: string;
+                                name: string;
+                            }[];
                         };
                     };
                 };
@@ -4656,6 +4710,11 @@ export interface paths {
                                     navigation: "tabs" | "tree";
                                     rules: "double" | "hairline" | "cards" | "plain";
                                 };
+                                searchProperties?: {
+                                    facet: boolean;
+                                    label: string;
+                                    name: string;
+                                }[];
                                 /** @enum {number} */
                                 version: 1;
                                 workspaceId: string;
@@ -4689,6 +4748,11 @@ export interface paths {
                                 navigation: "tabs" | "tree";
                                 rules: "double" | "hairline" | "cards" | "plain";
                             };
+                            searchProperties?: {
+                                facet: boolean;
+                                label: string;
+                                name: string;
+                            }[];
                             /** @enum {number} */
                             version: 1;
                             workspaceId: string;
@@ -4714,6 +4778,11 @@ export interface paths {
                                     navigation: "tabs" | "tree";
                                     rules: "double" | "hairline" | "cards" | "plain";
                                 };
+                                searchProperties?: {
+                                    facet: boolean;
+                                    label: string;
+                                    name: string;
+                                }[];
                                 /** @enum {number} */
                                 version: 1;
                                 workspaceId: string;
@@ -5652,6 +5721,11 @@ export interface components {
                 kind: "group";
                 label: string;
             })[];
+            searchProperties?: {
+                facet: boolean;
+                label: string;
+                name: string;
+            }[];
             theme: {
                 acknowledged?: string[];
                 base?: "instrument" | "calm" | "editorial" | "grid" | "atelier" | "press";

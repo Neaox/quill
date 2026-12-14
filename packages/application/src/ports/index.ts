@@ -80,6 +80,7 @@ export type {
   IndexableDocumentV1,
   IndexableDocumentV2,
   IndexableDocumentV3,
+  IndexableDocumentV4,
   IndexableHeading,
   IndexedSuggestionField,
   PhraseClause,

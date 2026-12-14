@@ -1,5 +1,14 @@
 import { isFieldFilterKey, parseQuery, serializeQuery } from '@quill/search/query'
-import type { FieldFilterKey } from '@quill/search/query'
+import type { FieldFilterKey, FilterClause } from '@quill/search/query'
+
+/**
+ * A declared property (ADR-010, amendment of 2026-12-14): what the box reads
+ * `name:value` as, and what a chip calls it.
+ */
+export interface DeclaredProperty {
+  readonly name: string
+  readonly label: string
+}
 
 /**
  * Reading and editing a search as the filters in it (ADR-010).
@@ -54,10 +63,31 @@ export interface FilterChip {
   readonly text: string
 }
 
-/** A filter as a short phrase: capital first for a filter asked for, "Not" in front of one left out. */
-function chipText(key: FieldFilterKey, value: string, negated: boolean): string {
-  const { label } = describe(key)
-  return negated ? `Not ${label.toLowerCase()}: ${value}` : `${label}: ${value}`
+/**
+ * A filter as a short phrase: capital first for a filter asked for, "Not" in
+ * front of one left out. A declared property is called by its label, with
+ * the value it asks for: "State: proposed", not "Property: state=proposed".
+ */
+function chipText(
+  clause: Pick<FilterClause, 'key' | 'value' | 'negated' | 'shorthand'>,
+  properties: readonly DeclaredProperty[],
+): { readonly value: string; readonly text: string } {
+  const declared = clause.shorthand === true ? declaredIn(clause.value, properties) : undefined
+  const label = declared?.property.label ?? describe(clause.key).label
+  const value = declared?.value ?? clause.value
+  const text = clause.negated ? `Not ${label.toLowerCase()}: ${value}` : `${label}: ${value}`
+  return { value, text }
+}
+
+/** The declared property a `prop` filter's `name=value` names, and the value it asks for. */
+function declaredIn(
+  value: string,
+  properties: readonly DeclaredProperty[],
+): { readonly property: DeclaredProperty; readonly value: string } | undefined {
+  const separator = value.indexOf('=')
+  if (separator <= 0) return undefined
+  const property = properties.find((candidate) => candidate.name === value.slice(0, separator))
+  return property === undefined ? undefined : { property, value: value.slice(separator + 1) }
 }
 
 /**
@@ -68,22 +98,17 @@ function chipText(key: FieldFilterKey, value: string, negated: boolean): string 
  * query the parser cannot read has no chips: the box says what is wrong with
  * it, and a chip made from half of it would claim to know what was meant.
  */
-export function filterChips(text: string): readonly FilterChip[] {
-  const parsed = parseQuery(text)
+export function filterChips(
+  text: string,
+  properties: readonly DeclaredProperty[] = [],
+): readonly FilterChip[] {
+  const parsed = parseQuery(text, { properties })
   if (!parsed.ok) return []
-  return parsed.value.clauses.flatMap((clause, index) =>
-    clause.kind === 'filter'
-      ? [
-          {
-            clause: index,
-            key: clause.key,
-            value: clause.value,
-            negated: clause.negated,
-            text: chipText(clause.key, clause.value, clause.negated),
-          },
-        ]
-      : [],
-  )
+  return parsed.value.clauses.flatMap((clause, index) => {
+    if (clause.kind !== 'filter') return []
+    const { value, text: chip } = chipText(clause, properties)
+    return [{ clause: index, key: clause.key, value, negated: clause.negated, text: chip }]
+  })
 }
 
 /**
@@ -91,8 +116,12 @@ export function filterChips(text: string): readonly FilterChip[] {
  * that is not there, comes back exactly as it was: removing a chip must never
  * be the thing that changes what somebody typed.
  */
-export function withoutClause(text: string, clause: number): string {
-  const parsed = parseQuery(text)
+export function withoutClause(
+  text: string,
+  clause: number,
+  properties: readonly DeclaredProperty[] = [],
+): string {
+  const parsed = parseQuery(text, { properties })
   if (!parsed.ok || clause < 0 || clause >= parsed.value.clauses.length) return text
   return serializeQuery({ clauses: parsed.value.clauses.filter((_, index) => index !== clause) })
 }
@@ -103,11 +132,21 @@ export function withoutClause(text: string, clause: number): string {
  * Text the parser cannot read comes back untouched, as it does for
  * `withoutClause`: a suggestion must never rewrite what somebody typed.
  */
-export function withClause(text: string, key: FieldFilterKey, value: string): string {
-  const parsed = parseQuery(text)
+export function withClause(
+  text: string,
+  key: FieldFilterKey,
+  value: string,
+  properties: readonly DeclaredProperty[] = [],
+): string {
+  const parsed = parseQuery(text, { properties })
   if (!parsed.ok) return text
+  // A declared property is written as people would type it: `state:proposed`.
+  const shorthand = key === 'prop' && declaredIn(value, properties) !== undefined
   return serializeQuery({
-    clauses: [...parsed.value.clauses, { kind: 'filter', key, value, negated: false }],
+    clauses: [
+      ...parsed.value.clauses,
+      { kind: 'filter', key, value, negated: false, ...(shorthand ? { shorthand } : {}) },
+    ],
   })
 }
 

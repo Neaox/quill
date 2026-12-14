@@ -163,7 +163,7 @@ describe('the revision a settings form saves with', () => {
 
     expect(screen.getByLabelText('Organisation name')).toHaveValue('Theirs')
     // Nothing to save: the form and the server agree again.
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   /** A successful save re-bases the draft, so the *next* save is not a conflict. */

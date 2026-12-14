@@ -1,6 +1,8 @@
 import { Type } from '@sinclair/typebox'
 import type { Static, TSchema } from '@sinclair/typebox'
 
+import { oneOf } from './one-of.ts'
+
 /** ADR-029: the answer types a template question may ask for. */
 export const TEMPLATE_QUESTION_TYPES = [
   'boolean',
@@ -16,10 +18,7 @@ export type TemplateQuestionType = (typeof TEMPLATE_QUESTION_TYPES)[number]
 export const TemplateQuestionSchema = Type.Object({
   id: Type.String({ minLength: 1 }),
   label: Type.String({ minLength: 1 }),
-  type: Type.Unsafe<TemplateQuestionType>({
-    type: 'string',
-    enum: [...TEMPLATE_QUESTION_TYPES],
-  }),
+  type: oneOf(TEMPLATE_QUESTION_TYPES),
   options: Type.Optional(Type.Array(Type.String())),
   default: Type.Optional(Type.Unknown()),
   optional: Type.Optional(Type.Boolean()),

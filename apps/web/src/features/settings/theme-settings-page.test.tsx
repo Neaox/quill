@@ -100,7 +100,7 @@ describe('the theme editor', () => {
 
     expect(await screen.findByRole('link', { name: '1 to check' })).toBeVisible()
     expect(screen.getByText(/Not saved yet/)).toBeVisible()
-    expect(screen.getAllByRole('button', { name: 'Save' })[0]).toBeEnabled()
+    expect(screen.getAllByRole('button', { name: 'Save' })[0]).not.toHaveAttribute('aria-disabled')
   })
 
   it('forks the built-in the first time a lever moves, so the built-in stays as it shipped', async () => {
@@ -210,10 +210,11 @@ describe('the theme editor', () => {
     ).not.toBeNull()
   })
 
-  it('says what the guided flow is, without a control that would do nothing', async () => {
+  it('offers no guided flow until there is one, neither as a control nor as a notice', async () => {
     renderApp(PATH, routes())
 
-    expect(await screen.findByText('Setting this up for the first time?')).toBeVisible()
+    await screen.findByRole('heading', { level: 1, name: 'Theme' })
+    expect(screen.queryByText(/guided/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /guided/i })).not.toBeInTheDocument()
   })
 

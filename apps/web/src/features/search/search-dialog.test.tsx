@@ -514,6 +514,7 @@ describe('the search palette', () => {
         'Organisation settings',
         'Theme',
         'Labels and emoji',
+        'Search settings',
         'Layout',
         'Links',
         'Secrets and sign-in',

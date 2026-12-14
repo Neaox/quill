@@ -51,3 +51,7 @@ A regression is anything a user could do yesterday that they cannot do today, or
 - The format corpus and the OpenAPI diff are built with M2, so the regression policy is enforced from the day it applies.
 - Every persisted format gets a version field now, while it is cheap, and every reader is written as a dispatch on version from the start.
 - Changelog discipline begins at M2: every user-visible change is a line, every breaking change is a section with its migration.
+
+## Amendment, 2026-12-14: the second phase starts at the first beta
+
+The owner's direction: a breaking change after alpha is a major release. Phase 2 above therefore begins at the first beta, `1.0.0-beta.1`, not at version 1: alpha releases are `0.y.z`, where a minor may break with a migration, and from the first beta only a major may. ADR-024 applies the same rule to the platform an installation runs on (PostgreSQL, Node for source installs, configuration) and makes an upgrade that needs no manual step part of what compatibility means.

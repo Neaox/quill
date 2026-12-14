@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { IndexableDocument } from '../document/indexable-document.ts'
 import { DEFAULT_RANKING_PROFILE } from '../ranking/ranking-profile.ts'
+import { filter, term } from '../query/query.ts'
 import { createInMemorySearchIndex } from '../test-support/index.ts'
 import { shareVisibility, visibilityFilter } from '../visibility/visibility-filter.ts'
 import type { SearchHits, SearchIndex } from './search-index.ts'
@@ -18,7 +19,7 @@ const REVISION = revisionId('a'.repeat(40))
 
 function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocument {
   return {
-    version: 3,
+    version: 4,
     documentId: DOCUMENT_ID,
     revision: REVISION,
     workspaceId: WORKSPACE_A,
@@ -33,6 +34,7 @@ function aDocument(overrides: Partial<IndexableDocument> = {}): IndexableDocumen
     updatedAt: UPDATED_AT,
     contributors: [],
     properties: {},
+    aliases: [],
     ...overrides,
   }
 }
@@ -301,6 +303,36 @@ describe('createSearchService', () => {
         currentWorkspaceId: WORKSPACE_A,
         visibility,
       })
+    })
+  })
+
+  describe('declared properties (ADR-010, 2026-12-14)', () => {
+    const properties = [{ name: 'state' }]
+    const visibility = shareVisibility(filterFor(WORKSPACE_A))
+
+    it('reads a declared name as its prop filter, for the page and for the counts', async () => {
+      const search = vi.fn<SearchIndex['search']>().mockResolvedValue({ hits: [] })
+      const facets = vi.fn<SearchIndex['facets']>().mockResolvedValue({})
+      const service = createSearchService({ ...createInMemorySearchIndex(), search, facets })
+      const asked = { queryText: 'state:proposed', filter: visibility.filter, properties }
+
+      await service.search(asked)
+      await service.facets({ ...asked, facets: [], propertyFacets: ['state'], limit: 8 })
+
+      const expected = { clauses: [{ ...filter('prop', 'state=proposed'), shorthand: true }] }
+      expect(search.mock.calls[0]?.[0]).toEqual(expected)
+      expect(facets).toHaveBeenCalledWith(expected, visibility.filter, {
+        facets: [],
+        properties: ['state'],
+        limit: 8,
+      })
+    })
+
+    it('reads the name as a word when nothing declares it', async () => {
+      const search = vi.fn<SearchIndex['search']>().mockResolvedValue({ hits: [] })
+      const service = createSearchService({ ...createInMemorySearchIndex(), search })
+      await service.search({ queryText: 'state:proposed', filter: visibility.filter })
+      expect(search.mock.calls[0]?.[0]).toEqual({ clauses: [term('state:proposed')] })
     })
   })
 

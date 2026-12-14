@@ -245,6 +245,7 @@ export function oidcAuthRoutes(deps: AppDependencies): FastifyPluginAsync {
           providerId: provider.id,
           allowSignUp: config.allowSignUp,
           allowLinking: config.allowLinking,
+          groups: config.groupPolicy,
           previousSessionId: await currentSessionId(request),
         })
         if (!result.ok) {

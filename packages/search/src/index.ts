@@ -17,7 +17,7 @@ export type {
   TermClause,
 } from './query/query.ts'
 export { FIELD_FILTER_KEYS, filter, isFieldFilterKey, phrase, term } from './query/query.ts'
-export type { QueryParseError } from './query/parse.ts'
+export type { QueryLanguageOptions, QueryParseError } from './query/parse.ts'
 export { parseQuery } from './query/parse.ts'
 export { serializeQuery } from './query/serialize.ts'
 export { parsePropertyFilter } from './query/property-filter.ts'
@@ -29,6 +29,7 @@ export type {
   IndexableDocumentV1,
   IndexableDocumentV2,
   IndexableDocumentV3,
+  IndexableDocumentV4,
   IndexableHeading,
   UnsupportedIndexableDocumentVersion,
 } from './document/indexable-document.ts'
@@ -59,6 +60,8 @@ export { shareVisibility, visibilityFilter } from './visibility/visibility-filte
 
 // Tags and properties, as the index reads them
 export { expandTagPaths, normaliseTag } from './document/tags.ts'
+export { extractAliases, MAX_ALIAS_LENGTH, MAX_ALIASES } from './document/aliases.ts'
+export { alsoCalled } from './service/also-called.ts'
 export type { IndexedProperties } from './document/properties.ts'
 export {
   extractProperties,

@@ -33,16 +33,17 @@ describe('assertSupportedIndexableDocumentVersion', () => {
     expect(assertSupportedIndexableDocumentVersion({ version: 1 })).toEqual({ ok: true, value: 1 })
     expect(assertSupportedIndexableDocumentVersion({ version: 2 })).toEqual({ ok: true, value: 2 })
     expect(assertSupportedIndexableDocumentVersion({ version: 3 })).toEqual({ ok: true, value: 3 })
+    expect(assertSupportedIndexableDocumentVersion({ version: 4 })).toEqual({ ok: true, value: 4 })
   })
 
-  it('writes the newest, which is the one that carries properties', () => {
-    expect(INDEXABLE_DOCUMENT_VERSION).toBe(3)
+  it('writes the newest, which is the one that carries aliases', () => {
+    expect(INDEXABLE_DOCUMENT_VERSION).toBe(4)
   })
 
   it('refuses a version it has never shipped', () => {
-    expect(assertSupportedIndexableDocumentVersion({ version: 4 })).toEqual({
+    expect(assertSupportedIndexableDocumentVersion({ version: 5 })).toEqual({
       ok: false,
-      error: { kind: 'unsupported-indexable-document-version', version: 4 },
+      error: { kind: 'unsupported-indexable-document-version', version: 5 },
     })
   })
 })

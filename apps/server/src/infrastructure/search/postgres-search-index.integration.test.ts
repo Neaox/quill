@@ -88,6 +88,8 @@ interface SeedDocument {
   readonly tags?: readonly string[]
   readonly owners?: readonly string[]
   readonly properties?: Readonly<Record<string, readonly string[]>>
+  /** The other names it is known by, indexed with the title's weight. */
+  readonly aliases?: readonly string[]
   /** Who has published a revision: by address, so `team:` can find them. */
   readonly contributors?: readonly { readonly name: string; readonly email: string }[]
   readonly status?: DocumentStatus
@@ -255,6 +257,7 @@ const CATALOGUE: readonly SeedDocument[] = [
     body: 'Who to call.',
     tags: ['area/support', 'runbook'],
     properties: { severity: ['high'] },
+    aliases: ['Pager rota', 'Incident handover'],
     status: 'published',
   },
   {
@@ -491,7 +494,7 @@ function toIndexable(
   collectionId: CollectionId,
 ): IndexableDocument {
   return {
-    version: 3,
+    version: 4,
     documentId: seedDocument.id,
     revision: REVISION,
     workspaceId,
@@ -504,6 +507,7 @@ function toIndexable(
     owners: [...(seedDocument.owners ?? [])],
     contributors: seedDocument.contributors ?? [],
     properties: seedDocument.properties ?? {},
+    aliases: seedDocument.aliases ?? [],
     status: seedDocument.status ?? 'published',
     updatedAt: seedDocument.updatedAt ?? NOW,
   }
@@ -1351,6 +1355,26 @@ describe('the PostgreSQL search index: properties', () => {
   })
 })
 
+describe('the PostgreSQL search index: aliases', () => {
+  it('finds a document by another name it is known by, as readily as by its title', async () => {
+    const found = await search('pager rota', asUser(MEMBER, fixture.catalogue))
+
+    expect(titles(found)).toEqual(['Support escalation'])
+    expect(found.hits[0]?.aliases).toEqual(['Pager rota', 'Incident handover'])
+  })
+
+  it('stems an alias as it stems a title', async () => {
+    expect(titles(await search('handovers', asUser(MEMBER, fixture.catalogue)))).toEqual([
+      'Support escalation',
+    ])
+  })
+
+  it('answers no aliases for a document that has none', async () => {
+    const found = await search('invoice retries', asUser(MEMBER, fixture.catalogue))
+    expect(found.hits[0]?.aliases).toEqual([])
+  })
+})
+
 const tagValues = (counts: { readonly tag?: readonly { readonly value: string }[] }) =>
   (counts.tag ?? []).map(({ value }) => value)
 
@@ -1404,6 +1428,35 @@ describe('the PostgreSQL search index: facets', () => {
     expect(Object.keys(await facets('lantern', undefined, { names: ['status'] }))).toEqual([
       'status',
     ])
+  })
+
+  it('counts declared properties beside the facets, never a denied document', async () => {
+    const counts = await fixture.index.facets(
+      query('prop:severity=high'),
+      asMember(fixture.catalogue),
+      {
+        facets: ['status'],
+        properties: ['severity', 'region', 'region', 'nothing'],
+        limit: 8,
+      },
+    )
+    expect(counts).toEqual({
+      status: [{ value: 'published', count: 2 }],
+      properties: {
+        severity: [{ value: 'high', count: 2 }],
+        region: [
+          { value: 'eu', count: 1 },
+          { value: 'us', count: 1 },
+        ],
+        nothing: [],
+      },
+    })
+    const all = await fixture.index.facets(query('invoice'), asMember(fixture.catalogue), {
+      facets: [],
+      properties: ['severity'],
+      limit: 1,
+    })
+    expect(all).toEqual({ properties: { severity: [{ value: 'high', count: 1 }] } })
   })
 
   it('counts each facet once however often it is named', async () => {

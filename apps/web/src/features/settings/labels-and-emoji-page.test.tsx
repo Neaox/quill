@@ -82,7 +82,9 @@ describe('the labels and emoji screen', () => {
     expect(sent?.settings.theme.base).toBe('instrument')
     // The rest of the theme is what was read, untouched.
     expect(sent?.settings.theme.seeds).toEqual(organisationSettings().theme.seeds)
-    expect(await screen.findByText(/nothing to save/)).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
+      'No changes to save',
+    )
   })
 
   it('shows the labels somebody else saved when the write conflicts, and offers theirs', async () => {
