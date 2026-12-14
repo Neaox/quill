@@ -24,7 +24,7 @@ The directory is named `quill-backup-<UTC time>` and appears when it is complete
 
 The database is dumped first, then the content, then the attachments. A publish writes its commit, and an upload its file, before the database row that refers to it, so everything the dump refers to is in the later steps, and anything newer is an extra.
 
-Copy the directory off the host: a backup on the disk it protects is not one. `BACKUP_DIR` in `compose.yaml` is a host directory that must be writable by uid 1000. Delete old backups with your own schedule; Quill does not.
+Copy the directory off the host: a backup on the disk it protects is not one. `BACKUP_DIR` in `compose.prod.yaml` is a host directory that must be writable by uid 1000. Delete old backups with your own schedule; Quill does not.
 
 With `BLOB_STORE=s3`, back up the bucket with the storage service's own versioning or replication. The backup's `blobs.jsonl` is what to check it against after a restore.
 

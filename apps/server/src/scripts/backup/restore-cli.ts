@@ -1,4 +1,5 @@
 import { loadConfig } from '../../config.ts'
+import { runProgram } from './postgres.ts'
 import { restoreBackup, verifyBackup } from './restore.ts'
 
 /**
@@ -35,6 +36,7 @@ try {
       blobPath: config.blobStore.driver === 'filesystem' ? config.blobStore.path : null,
       replaceDatabase: flags.has('--replace'),
       log,
+      run: runProgram,
     })
     log(
       `Restored the backup of ${manifest.createdAt}. Start the server, which checks the schema ` +

@@ -52,11 +52,12 @@ Everything else is in `.env.example` and `apps/server/README.md`.
 
 ## Compose
 
-`compose.yaml` is a reference deployment of Quill and PostgreSQL 17 on one host. It has no credentials of its own:
+`compose.prod.yaml` is a reference deployment of Quill and PostgreSQL 17 on one host. It has no credentials of its own:
 
 ```sh
 cp quill.env.example quill.env    # edit it: APP_URL, QUILL_MASTER_KEY, the SMTP relay
 export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+export COMPOSE_FILE=compose.prod.yaml    # or pass -f to every command; the default file is the development stack
 docker compose up -d
 ```
 

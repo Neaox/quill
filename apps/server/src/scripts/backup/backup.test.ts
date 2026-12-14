@@ -227,4 +227,59 @@ describe('backup and restore', () => {
     expect(() => parseManifest('{"format":99}')).toThrow(/format 99/u)
     expect(() => parseManifest('not json')).toThrow(/not valid JSON/u)
   })
+
+  it('refuses a restore whose repository does not end at the recorded commit', async () => {
+    const directory = await backup()
+    const path = join(directory, 'manifest.json')
+    const manifest = JSON.parse(await readFile(path, 'utf8'))
+    manifest.content.repositories[0].head = '0'.repeat(40)
+    await writeFile(path, JSON.stringify(manifest))
+    await expect(
+      restoreBackup({
+        backup: directory,
+        databaseUrl,
+        contentPath: join(root, 'wrong-head'),
+        blobPath: null,
+        replaceDatabase: true,
+        log: () => undefined,
+        run: fakeDumpTools(calls),
+      }),
+    ).rejects.toThrow(/but the backup recorded/u)
+  })
+
+  it('finds a file whose size changed', async () => {
+    const directory = await backup()
+    const blob = sha256(blobText)
+    await writeFile(join(directory, 'blobs', blob.slice(0, 2), blob.slice(2, 4), blob), 'short')
+    await expect(verifyBackup(directory)).rejects.toThrow(/bytes; the manifest says/u)
+  })
+
+  it('finds a file changed without changing its size', async () => {
+    const directory = await backup()
+    const blob = sha256(blobText)
+    await writeFile(
+      join(directory, 'blobs', blob.slice(0, 2), blob.slice(2, 4), blob),
+      'x'.repeat(blobText.length),
+    )
+    await expect(verifyBackup(directory)).rejects.toThrow(/damaged/u)
+  })
+
+  it('leaves an attachment that is already in the target as it is', async () => {
+    const directory = await backup()
+    const blobs = join(root, 'existing-blobs')
+    const blob = sha256(blobText)
+    const path = join(blobs, blob.slice(0, 2), blob.slice(2, 4), blob)
+    await mkdir(join(blobs, blob.slice(0, 2), blob.slice(2, 4)), { recursive: true })
+    await writeFile(path, 'already here')
+    await restoreBackup({
+      backup: directory,
+      databaseUrl,
+      contentPath: join(root, 'existing-content'),
+      blobPath: blobs,
+      replaceDatabase: true,
+      log: () => undefined,
+      run: fakeDumpTools(calls),
+    })
+    expect(await readFile(path, 'utf8')).toBe('already here')
+  })
 })

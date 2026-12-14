@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 
 /** The layout version `manifest.json` records; a reader refuses one it does not know. */
@@ -76,4 +77,8 @@ export function parseManifest(text: string): BackupManifest {
     )
   }
   return parsed as BackupManifest
+}
+
+export async function exists(path: string): Promise<boolean> {
+  return (await stat(path).catch(() => null)) !== null
 }

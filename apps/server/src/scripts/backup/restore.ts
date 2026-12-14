@@ -8,13 +8,14 @@ import { DEFAULT_REF } from '@quill/content-store/internal'
 import { copyVerified } from './backup.ts'
 import {
   BLOB_LIST_FILE,
+  exists,
   MANIFEST_FILE,
   parseManifest,
   sha256OfFile,
   type BackedUpFile,
   type BackupManifest,
 } from './manifest.ts'
-import { postgresEnvironment, runProgram, withClient, type RunProgram } from './postgres.ts'
+import { postgresEnvironment, withClient, type RunProgram } from './postgres.ts'
 
 export interface RestoreOptions {
   /** A directory `createBackup` made. */
@@ -26,7 +27,7 @@ export interface RestoreOptions {
   /** Drops what is in the database first, instead of refusing a database that has tables. */
   readonly replaceDatabase: boolean
   readonly log: (line: string) => void
-  readonly run?: RunProgram
+  readonly run: RunProgram
 }
 
 /**
@@ -63,7 +64,7 @@ export async function verifyBackup(directory: string): Promise<BackupManifest> {
  * a restore never merges into a repository that exists.
  */
 export async function restoreBackup(options: RestoreOptions): Promise<BackupManifest> {
-  const run = options.run ?? runProgram
+  const run = options.run
   options.log('Checking the backup')
   const manifest = await verifyBackup(options.backup)
 
@@ -79,8 +80,6 @@ export async function restoreBackup(options: RestoreOptions): Promise<BackupMani
       '--exit-on-error',
       '--single-transaction',
       ...(options.replaceDatabase ? ['--clean', '--if-exists'] : []),
-      '--dbname',
-      postgresEnvironment(options.databaseUrl)['PGDATABASE'] ?? '',
       join(options.backup, manifest.database.file),
     ],
     postgresEnvironment(options.databaseUrl),
@@ -137,7 +136,6 @@ export async function restoreBackup(options: RestoreOptions): Promise<BackupMani
 async function* readBlobList(directory: string): AsyncGenerator<{ sha256: string; size: number }> {
   const lines = createInterface({ input: createReadStream(join(directory, BLOB_LIST_FILE)) })
   for await (const line of lines) {
-    if (line.trim() === '') continue
     yield JSON.parse(line) as { sha256: string; size: number }
   }
 }
@@ -148,8 +146,8 @@ function blobFile(sha256: string): string {
 
 async function checkFile(directory: string, file: BackedUpFile): Promise<void> {
   const path = join(directory, file.file)
-  const found = await stat(path).catch(() => null)
-  if (found === null) throw new Error(`The backup is missing ${file.file}`)
+  if (!(await exists(path))) throw new Error(`The backup is missing ${file.file}`)
+  const found = await stat(path)
   if (found.size !== file.size) {
     throw new Error(`${file.file} is ${found.size} bytes; the manifest says ${file.size}`)
   }
@@ -170,10 +168,10 @@ async function refuseExistingContent(contentPath: string): Promise<void> {
 
 async function refuseExistingTables(databaseUrl: string): Promise<void> {
   const tables = await withClient(databaseUrl, async (client) => {
-    const result = await client.query<{ count: string }>(
-      "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'",
+    const result = await client.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public'",
     )
-    return Number(result.rows[0]?.count ?? 0)
+    return result.rows.reduce((total, row) => total + row.count, 0)
   })
   if (tables > 0) {
     throw new Error(
@@ -181,10 +179,6 @@ async function refuseExistingTables(databaseUrl: string): Promise<void> {
         'or pass --replace to drop what is there first.',
     )
   }
-}
-
-async function exists(path: string): Promise<boolean> {
-  return (await stat(path).catch(() => null)) !== null
 }
 
 function shortName(ref: string): string {

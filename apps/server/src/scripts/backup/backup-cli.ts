@@ -1,5 +1,6 @@
 import { loadConfig } from '../../config.ts'
 import { createSystemClock } from '../../infrastructure/system-clock.ts'
+import { runProgram } from './postgres.ts'
 import { createBackup } from './backup.ts'
 
 /**
@@ -29,6 +30,7 @@ try {
         : { driver: 's3' },
     destination,
     clock: createSystemClock(),
+    run: runProgram,
     log: (line) => process.stdout.write(`${line}\n`),
   })
   process.stdout.write(

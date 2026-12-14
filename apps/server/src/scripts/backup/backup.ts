@@ -12,6 +12,7 @@ import {
   BACKUP_FORMAT,
   BLOB_LIST_FILE,
   DATABASE_FILE,
+  exists,
   MANIFEST_FILE,
   sha256OfFile,
   type BackedUpFile,
@@ -19,13 +20,7 @@ import {
   type BlobsSection,
   type ContentEntry,
 } from './manifest.ts'
-import {
-  databaseNameOf,
-  postgresEnvironment,
-  runProgram,
-  withClient,
-  type RunProgram,
-} from './postgres.ts'
+import { databaseNameOf, postgresEnvironment, withClient, type RunProgram } from './postgres.ts'
 
 export interface BackupOptions {
   readonly databaseUrl: string
@@ -40,7 +35,7 @@ export interface BackupOptions {
   readonly clock: Clock
   readonly log: (line: string) => void
   /** Runs `pg_dump` and `git`; replaced in tests. */
-  readonly run?: RunProgram
+  readonly run: RunProgram
 }
 
 export interface BackupResult {
@@ -65,12 +60,12 @@ const FAN_OUT = /^[0-9a-f]{2}$/u
  * written, so an interrupted run never leaves something that looks complete.
  */
 export async function createBackup(options: BackupOptions): Promise<BackupResult> {
-  const run = options.run ?? runProgram
+  const run = options.run
   const createdAt = options.clock.now().toISOString()
   const name = `${BRAND.slug}-backup-${createdAt.replaceAll(/[-:]/gu, '').replace(/\.\d+Z$/u, 'Z')}`
   const directory = join(options.destination, name)
   const partial = `${directory}.partial`
-  if ((await stat(directory).catch(() => null)) !== null) {
+  if (await exists(directory)) {
     throw new Error(`${directory} already exists: a backup is named for the second it starts`)
   }
   await rm(partial, { recursive: true, force: true })
@@ -106,7 +101,7 @@ async function dumpDatabase(
   await run('pg_dump', ['--format=custom', '--no-owner', '--no-acl', `--file=${file}`], environment)
   const serverVersion = await withClient(databaseUrl, async (client) => {
     const result = await client.query<{ server_version: string }>('SHOW server_version')
-    return result.rows[0]?.server_version ?? 'unknown'
+    return result.rows.map((row) => row.server_version).join('')
   })
   return {
     ...(await describeFile(directory, DATABASE_FILE)),
@@ -122,10 +117,7 @@ async function bundleContent(
 ): Promise<BackupManifest['content']> {
   const repositories: ContentEntry[] = []
   let empty = 0
-  const names = await readdir(contentPath).catch((error: unknown) => {
-    if (isMissing(error)) return []
-    throw error
-  })
+  const names = (await exists(contentPath)) ? await readdir(contentPath) : []
   for (const repository of names.filter((entry) => entry.endsWith('.git')).toSorted()) {
     const repositoryPath = join(contentPath, repository)
     // A repository with no commit on the main ref has nothing to bundle.
@@ -204,10 +196,7 @@ async function collectBlobs(options: BackupOptions, directory: string): Promise<
 
 /** Every blob file under the store's `ab/cd/<sha256>` fan-out, one at a time. */
 export async function* walkBlobs(root: string): AsyncGenerator<{ sha256: string; path: string }> {
-  const first = await readdir(root).catch((error: unknown) => {
-    if (isMissing(error)) return []
-    throw error
-  })
+  const first = (await exists(root)) ? await readdir(root) : []
   for (const a of first.filter((entry) => FAN_OUT.test(entry)).toSorted()) {
     for (const b of (await readdir(join(root, a)))
       .filter((entry) => FAN_OUT.test(entry))
@@ -250,8 +239,4 @@ export async function copyVerified(
 async function describeFile(directory: string, file: string): Promise<BackedUpFile> {
   const path = join(directory, file)
   return { file, sha256: await sha256OfFile(path), size: (await stat(path)).size }
-}
-
-function isMissing(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }

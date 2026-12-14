@@ -3,10 +3,12 @@
 #
 #   cp quill.env.example quill.env   # then edit it
 #   export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+#   export COMPOSE_FILE=compose.prod.yaml
 #   docker compose up -d
 #
 # docker-compose.yml, beside this file, is the development stack and holds
-# throwaway credentials; this one holds none. It needs an SMTP relay, which
+# throwaway credentials; this one holds none. It is not named compose.yaml,
+# which Compose would pick over the development file. It needs an SMTP relay, which
 # `quill.env` names, and a reverse proxy in front for TLS (`APP_URL` and
 # `TRUST_PROXY` describe it).
 

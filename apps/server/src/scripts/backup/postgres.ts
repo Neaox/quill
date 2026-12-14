@@ -19,9 +19,8 @@ export const runProgram: RunProgram = async (program, args, env) => {
     })
     return stdout
   } catch (error) {
-    const stderr =
-      typeof error === 'object' && error !== null && 'stderr' in error ? String(error.stderr) : ''
-    throw new Error(`${program} failed: ${stderr.trim() || String(error)}`, { cause: error })
+    // execFile's message carries the command's stderr.
+    throw new Error(`${program} failed: ${String(error)}`, { cause: error })
   }
 }
 
