@@ -107,6 +107,7 @@ export { DocumentShell, type DocumentShellProps } from './components/document-sh
 export { IconRail, type IconRailItem, type IconRailProps } from './components/icon-rail.tsx'
 export {
   CheckIcon,
+  ClipboardIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,

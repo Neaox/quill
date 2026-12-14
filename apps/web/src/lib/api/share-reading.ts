@@ -1,4 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
+import { useCallback } from 'react'
 
 import type { ApiClient } from '@quill/api-client'
 
@@ -86,4 +87,27 @@ export function sharedBodyQueryOptions(client: ApiClient, token: string, referen
 export function useLoadedSharedBody(token: string, reference: string) {
   const client = useApiClient()
   return useSuspenseQuery(sharedBodyQueryOptions(client, token, reference))
+}
+
+/**
+ * The Markdown of the page being read through a link, as a reader may copy it
+ * (`GET /api/share/:token/markdown`, or the document's own route inside a
+ * subtree link). Fetched when the reader asks, and like every read of a link it
+ * is one audited use of it, so nothing here fetches ahead of a click. Without
+ * credentials, as every request on this surface; a refusal is the one `404`
+ * and surfaces as a failed copy.
+ */
+export function useSharedMarkdownLoader(token: string, reference?: string) {
+  return useCallback(async () => {
+    const path =
+      reference === undefined
+        ? `/api/share/${encodeURIComponent(token)}/markdown`
+        : `/api/share/${encodeURIComponent(token)}/documents/${encodeURIComponent(reference)}/markdown`
+    const response = await fetch(path, {
+      credentials: 'omit',
+      headers: { accept: 'text/markdown' },
+    })
+    if (!response.ok) throw new Error(`Markdown request answered ${response.status}`)
+    return response.text()
+  }, [token, reference])
 }

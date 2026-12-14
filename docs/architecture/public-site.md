@@ -10,6 +10,7 @@ Two JSON routes *are* part of the API, because they are changes to a collection 
 |---|---|
 | `GET /s/<site>` | The site's home: its home document, or an index of what is on it |
 | `GET /s/<site>/<collection>/<title>` | One document page |
+| `GET /s/<site>/<collection>/<title>.md` | The page's Markdown twin: the published source as `text/markdown`, title first, without front matter, presenter notes or template scaffolding (`readerMarkdown`). It exists for exactly the pages the site lists and answers the site's not-found page for any other; `X-Robots-Tag: noindex`, the page's own `ETag` and `Cache-Control`, and in no sitemap. The page's "Copy as Markdown" is a link to it that the reader script turns into a copy button |
 | `GET /s/<site>/search?q=` | The site's own search results, rendered server-side |
 | `GET /s/<site>/sitemap.xml` | Every current address, with a `lastmod`; an index of sitemaps once a site outgrows one |
 | `GET /s/<site>/sitemap/<n>` | One page of a large site's sitemap |

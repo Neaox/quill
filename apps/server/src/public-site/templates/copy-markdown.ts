@@ -1,4 +1,4 @@
-import { COPY_MARKDOWN_LABEL, copyMarkdownContent } from '@quill/design-css/copy-markdown'
+import { COPY_MARKDOWN_LABEL, copyMarkdownContent } from '@quill/design-css/copy-markdown-markup'
 
 import { html, raw, type Html } from '../html.ts'
 

@@ -146,6 +146,7 @@ export {
   useDocumentEnvelope,
   useDocumentHistory,
   usePublishedContent,
+  usePublishedMarkdownLoader,
   useRenderedDocument,
   useComparison,
   useSourceComparison,
@@ -200,6 +201,7 @@ export {
   sharedBodyQueryOptions,
   sharedDocumentQueryOptions,
   useLoadedSharedBody,
+  useSharedMarkdownLoader,
   useLoadedSharedDocument,
 } from './share-reading.ts'
 export {

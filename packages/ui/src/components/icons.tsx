@@ -155,6 +155,17 @@ export function CopyIcon({ className }: IconProps) {
   )
 }
 
+/** A clipboard: copying a page's text somewhere else, as Markdown. */
+export function ClipboardIcon({ className }: IconProps) {
+  return (
+    <Glyph className={className}>
+      <rect x="3.25" y="3" width="9.5" height="10.75" rx="1.5" />
+      <rect x="6" y="1.75" width="4" height="2.5" rx="0.75" />
+      <path d="M6 8h4M6 10.75h2.5" />
+    </Glyph>
+  )
+}
+
 /** Adding something: a new document, a new collection. */
 export function PlusIcon({ className }: IconProps) {
   return (

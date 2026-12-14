@@ -31,6 +31,7 @@ export function SharedChildPage() {
       target={shared.document}
       navigation={shared.children}
       facts={body.facts}
+      documentRef={body.document.id}
     />
   )
 }

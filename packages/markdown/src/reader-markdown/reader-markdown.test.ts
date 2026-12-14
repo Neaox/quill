@@ -4,7 +4,10 @@ import { readerMarkdown } from './reader-markdown.ts'
 
 describe('readerMarkdown', () => {
   it('drops the front matter and keeps the body', () => {
-    const out = readerMarkdown({ title: 'Feeds', markdown: '---\nid: abc\n---\n\n# Feeds\n\nBody.\n' })
+    const out = readerMarkdown({
+      title: 'Feeds',
+      markdown: '---\nid: abc\n---\n\n# Feeds\n\nBody.\n',
+    })
     expect(out).toBe('# Feeds\n\nBody.\n')
   })
 
@@ -27,7 +30,8 @@ describe('readerMarkdown', () => {
   it('never includes presenter notes, including nested ones', () => {
     const out = readerMarkdown({
       title: 'T',
-      markdown: '# T\n\nShown.\n\n:::notes\nSay this aloud.\n:::\n\n:::details\n:::notes\nNested.\n:::\n:::\n',
+      markdown:
+        '# T\n\nShown.\n\n:::notes\nSay this aloud.\n:::\n\n:::details\n:::notes\nNested.\n:::\n:::\n',
     })
     expect(out).toContain('Shown.')
     expect(out).not.toContain('Say this aloud')

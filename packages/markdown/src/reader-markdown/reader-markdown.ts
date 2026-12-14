@@ -32,7 +32,10 @@ export function readerMarkdown(input: ReaderMarkdownInput): string {
   const body = stripAuthoringBlocks(stripPresenterNotes(ast)).ast.children.filter(
     (child) => child.type !== 'yaml',
   )
-  const out = stringifyMdast({ type: 'root', children: titleFirst(body, input.title) } satisfies Root)
+  const out = stringifyMdast({
+    type: 'root',
+    children: [...titleFirst(body, input.title)],
+  } satisfies Root)
   return `${out.trimEnd()}\n`
 }
 
@@ -45,7 +48,9 @@ function titleFirst(body: readonly RootContent[], title: string): readonly RootC
   const opens = index !== -1 && body.slice(0, index).every((node) => node.type === 'paragraph')
   if (opens) {
     const heading = body[index]
-    return heading === undefined ? body : [heading, ...body.slice(0, index), ...body.slice(index + 1)]
+    return heading === undefined
+      ? body
+      : [heading, ...body.slice(0, index), ...body.slice(index + 1)]
   }
   return [{ type: 'heading', depth: 1, children: [{ type: 'text', value: title }] }, ...body]
 }

@@ -1,5 +1,16 @@
-import { announce, COPIED_MS, writeClipboard } from '../code-blocks/copy.ts'
+import { announce, writeClipboard } from '../code-blocks/copy.ts'
 import type { ClipboardWriter } from '../code-blocks/copy.ts'
+import {
+  COPIED_LABEL,
+  COPIED_PAGE_MS,
+  COPY_FAILED,
+  COPY_MARKDOWN_LABEL,
+  COPY_MARKDOWN_SELECTOR,
+  OPEN_MARKDOWN,
+  copyMarkdownContent,
+} from './markup.ts'
+
+export * from './markup.ts'
 
 /**
  * "Copy as Markdown" on a public or shared page (docs-site board).
@@ -12,29 +23,6 @@ import type { ClipboardWriter } from '../code-blocks/copy.ts'
  * Markdown to copy by hand. The signed-in reader draws its own button
  * (`apps/web`) and reuses the words below.
  */
-
-export const COPY_MARKDOWN_LABEL = 'Copy as Markdown'
-export const COPIED_LABEL = 'Copied'
-export const COPY_FAILED = 'Couldn’t copy.'
-export const OPEN_MARKDOWN = 'Open the Markdown'
-
-/** The marker a server-drawn link carries. */
-export const COPY_MARKDOWN_SELECTOR = 'a[data-copy-markdown]'
-
-/** How long "Copied" stays on the button: long enough to see, never counted down. */
-export const COPIED_PAGE_MS = Math.max(COPIED_MS, 3000)
-
-export const CLIPBOARD_ICON_PATHS =
-  '<rect x="3.25" y="3" width="9.5" height="10.75" rx="1.5"/><rect x="6" y="1.75" width="4" height="2.5" rx="0.75"/><path d="M6 8h4M6 10.75h2.5"/>'
-const CHECK_ICON_PATHS = '<path d="M3.5 8.5l3 3 6-7"/>'
-
-const icon = (paths: string): string =>
-  `<svg class="copy-markdown-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
-
-/** The markup of the button's content: the clipboard, then the words. */
-export function copyMarkdownContent(label: string, copied = false): string {
-  return `${icon(copied ? CHECK_ICON_PATHS : CLIPBOARD_ICON_PATHS)}<span class="copy-markdown-label">${label}</span>`
-}
 
 export interface CopyMarkdownOptions {
   /** Defaults to the window's `fetch`. */
@@ -95,18 +83,7 @@ function upgrade(
     void (async () => {
       clearTimeout(timer)
       clearNote()
-      let copied = false
-      try {
-        copied =
-          options.clipboard === undefined && (await writeAsItem(doc, readText(href)))
-            ? true
-            : await writeClipboard(
-                await readText(href),
-                options.clipboard ?? doc.defaultView?.navigator.clipboard,
-              )
-      } catch {
-        copied = false
-      }
+      const copied = await copyPendingText(doc, () => readText(href), options.clipboard)
       if (!copied) {
         settle()
         fail()
@@ -126,6 +103,28 @@ function upgrade(
     clearNote()
     button.removeEventListener('click', click)
     button.replaceWith(link)
+  }
+}
+
+/**
+ * Copies text that has to be fetched first, from inside the click that asked.
+ * False when the request fails or the browser refuses the clipboard; the
+ * caller says so on the page. Shared by this module's button and the
+ * signed-in reader's, so a refusal reads the same on every surface.
+ */
+export async function copyPendingText(
+  doc: Document,
+  read: () => Promise<string>,
+  clipboard?: ClipboardWriter | undefined,
+): Promise<boolean> {
+  try {
+    const pending = read()
+    // Without a `clipboard` given, the page's own: the item form first, which
+    // Safari needs, then plain text once the text has arrived.
+    if (clipboard === undefined && (await writeAsItem(doc, pending))) return true
+    return await writeClipboard(await pending, clipboard ?? doc.defaultView?.navigator.clipboard)
+  } catch {
+    return false
   }
 }
 

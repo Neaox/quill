@@ -47,7 +47,8 @@ export function renderDocumentMain(view: {
   const eyebrow = hasAuthoredEyebrow(body)
     ? ''
     : html`<p class="site-eyebrow">${view.collectionName}</p>`
-  const actions = view.markdownHref === undefined ? '' : renderCopyMarkdown({ href: view.markdownHref })
+  const actions =
+    view.markdownHref === undefined ? '' : renderCopyMarkdown({ href: view.markdownHref })
   return html`<article class="layout-grid prose" data-rules="${view.rules}">
     ${actions} ${eyebrow}
     ${

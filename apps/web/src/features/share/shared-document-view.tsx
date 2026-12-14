@@ -1,7 +1,13 @@
 import { tv } from '@quill/ui'
 
-import type { OutlineEntry, SharedDocument, SharedNode } from '../../lib/api/index.ts'
+import {
+  useSharedMarkdownLoader,
+  type OutlineEntry,
+  type SharedDocument,
+  type SharedNode,
+} from '../../lib/api/index.ts'
 import { useFollowLink } from '../../lib/routing/use-follow-link.ts'
+import { CopyMarkdownButton } from '../documents/copy-markdown-button.tsx'
 import { DocumentBody } from '../documents/document-body.tsx'
 import { PublicFactsByline } from '../documents/properties/facts-byline.tsx'
 import { TableOfContents } from '../documents/table-of-contents.tsx'
@@ -47,6 +53,8 @@ export interface SharedDocumentViewProps {
   readonly navigation: readonly SharedNode[]
   /** What the document states about itself that an outsider may see (ADR-059). */
   readonly facts?: SharedDocument['facts'] | undefined
+  /** The page's own reference inside a subtree link; omitted for the link's target. */
+  readonly documentRef?: string | undefined
 }
 
 export function SharedDocumentView({
@@ -58,7 +66,11 @@ export function SharedDocumentView({
   target,
   navigation,
   facts,
+  documentRef,
 }: SharedDocumentViewProps) {
+  const copyMarkdown = (
+    <CopyMarkdownButton loadMarkdown={useSharedMarkdownLoader(token, documentRef)} />
+  )
   // A document written from a template or by hand opens with its own title as
   // an `h1` in the body. Adding the page's title above it would show it twice
   // and give the page two first-level headings — the reading view's rule,
@@ -73,7 +85,10 @@ export function SharedDocumentView({
       <main className={styles.main()}>
         {bodyHasTitle ? undefined : (
           <>
-            <h1 className={styles.title()}>{title}</h1>
+            <div className="flex items-start justify-between gap-6">
+              <h1 className={styles.title()}>{title}</h1>
+              <span className="flex shrink-0 items-center gap-3 pt-1.5">{copyMarkdown}</span>
+            </div>
             <PublicFactsByline facts={facts} className="mt-4" />
           </>
         )}
@@ -82,6 +97,7 @@ export function SharedDocumentView({
           html={html}
           label={title}
           afterTitle={bodyHasTitle ? <PublicFactsByline facts={facts} /> : undefined}
+          pageActions={bodyHasTitle ? copyMarkdown : undefined}
           onFollowLink={followLink}
         />
       </main>

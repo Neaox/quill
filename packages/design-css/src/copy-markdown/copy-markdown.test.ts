@@ -49,7 +49,7 @@ describe('enhanceCopyMarkdown', () => {
 
   it('turns the link into a button that copies the Markdown and says Copied', async () => {
     const board = clipboard()
-    const fetchText = vi.fn(async () => '# A\n')
+    const fetchText = vi.fn<(href: string) => Promise<string>>(async () => '# A\n')
     enhanceCopyMarkdown(document, { clipboard: board, fetchText })
     expect(document.querySelector('a[data-copy-markdown]')).toBeNull()
     const button = document.querySelector<HTMLButtonElement>('button.copy-markdown')

@@ -504,6 +504,10 @@ dl.byline-facts {
   margin-block-end: 0.5rem;
 }
 
+.page-actions:empty {
+  display: none;
+}
+
 .copy-markdown {
   display: inline-flex;
   align-items: center;

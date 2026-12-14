@@ -265,6 +265,34 @@ describe('the reading view', () => {
     ).toBeInTheDocument()
   })
 
+  it('copies the published Markdown as a reader may have it: title first, no front matter, no notes', async () => {
+    const written: string[] = []
+    const user = userEvent.setup()
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (copied: string) => void written.push(copied) },
+    })
+    onTestFinished(() => {
+      Reflect.deleteProperty(window.navigator, 'clipboard')
+    })
+    renderApp(
+      READING_PATH,
+      readingRoutes({
+        'GET /api/documents/{id}/content': () =>
+          jsonResponse(200, {
+            revision: 'b'.repeat(40),
+            frontMatter: { id: 'doc-1' },
+            markdown:
+              '---\nid: doc-1\n---\n\n# Regional failover\n\nMove traffic.\n\n:::notes\nSay it aloud.\n:::\n',
+          }),
+      }),
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }))
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(written).toEqual(['# Regional failover\n\nMove traffic.\n'])
+  })
+
   it('highlights code blocks from the ranges the server packed (ADR-030)', async () => {
     renderApp(READING_PATH, readingRoutes())
 
@@ -734,6 +762,13 @@ describe('reading an older revision', () => {
       'href',
       READING_PATH,
     )
+  })
+
+  it('does not offer to copy the Markdown: the copy would be the current revision, not this one', async () => {
+    renderApp(`${READING_PATH}?rev=${'a'.repeat(40)}`, readingRoutes())
+
+    await screen.findByRole('article', { name: 'Regional failover' })
+    expect(screen.queryByRole('button', { name: 'Copy as Markdown' })).not.toBeInTheDocument()
   })
 
   it('does not offer to restore a revision to somebody who cannot publish', async () => {

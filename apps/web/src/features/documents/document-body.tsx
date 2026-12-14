@@ -48,6 +48,13 @@ export interface DocumentBodyProps {
    */
   readonly afterTitle?: ReactNode
   /**
+   * What goes at the top right of the page, level with its title: "Copy as
+   * Markdown". Rendered by React into a slot the mount puts first in the
+   * article (`.page-actions`, `byline.css`), so it survives a remount of the
+   * body and can change on its own.
+   */
+  readonly pageActions?: ReactNode
+  /**
    * Follows a click on a link into the application — another document, a
    * workspace, a share page — without reloading it: normally the router's
    * `navigate` (`useFollowLink`). Modifier and middle clicks, targets and
@@ -107,6 +114,7 @@ export function DocumentBody({
   loadChildPages,
   onCreateChildPage,
   afterTitle,
+  pageActions,
   onFollowLink,
   loadLinks,
   expandImages = false,
@@ -120,6 +128,11 @@ export function DocumentBody({
   const [titleSlot] = useState(() => {
     const slot = document.createElement('div')
     slot.dataset['bylineSlot'] = ''
+    return slot
+  })
+  const [actionsSlot] = useState(() => {
+    const slot = document.createElement('div')
+    slot.className = 'page-actions'
     return slot
   })
   const mounted = useEffectEvent(() => {
@@ -157,6 +170,7 @@ export function DocumentBody({
     article.replaceChildren(...blocksOf(html, article.ownerDocument))
     addEyebrow(article, eyebrow)
     article.querySelector(':scope > h1')?.after(titleSlot)
+    article.prepend(actionsSlot)
 
     const disposers = [
       enhanceCodeBlocks(article, { languageLabel }),
@@ -211,12 +225,13 @@ export function DocumentBody({
       attached = false
       for (const dispose of [...disposers, ...afterDrawing].toReversed()) dispose()
     }
-  }, [html, eyebrow, enhance, expandImages, titleSlot])
+  }, [html, eyebrow, enhance, expandImages, titleSlot, actionsSlot])
 
   return (
     <div ref={host} className={cx(className)}>
       <Prose label={label}>{null}</Prose>
       {afterTitle === undefined ? undefined : createPortal(afterTitle, titleSlot)}
+      {pageActions === undefined ? undefined : createPortal(pageActions, actionsSlot)}
       {linkPeek ? <LinkPeek host={host} /> : null}
     </div>
   )
