@@ -133,10 +133,7 @@ describe('createReindexStaleJob', () => {
 
   it('skips a run that arrives while one is walking, and runs again after it', async () => {
     const fake = index([1], 5)
-    let release: () => void = () => undefined
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>()
     const job = createReindexStaleJob({
       ...fake,
       version: 5,

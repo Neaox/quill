@@ -65,9 +65,9 @@ export async function reindexStale(deps: ReindexStaleDependencies): Promise<Rein
     const ids = await deps.stale.page({ version, after, limit })
     if (ids.length === 0) break
 
+    // oxlint-disable-next-line quill/no-independent-await-in-loop -- one at a time, so a sweep never crowds the pool
     for (const documentId of ids) {
       try {
-        // oxlint-disable-next-line quill/no-independent-await-in-loop -- one at a time, so a sweep never crowds the pool
         await deps.reindexOne(documentId)
         rebuilt += 1
       } catch (error) {
