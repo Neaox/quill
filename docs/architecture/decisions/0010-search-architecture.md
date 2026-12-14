@@ -171,3 +171,16 @@ Three things so that people can narrow a search without remembering how a docume
 **Consequences.** The 27 questions are a test (`reader-questions.integration.test.ts`) against PostgreSQL, with pages carrying `kind`, `area`, `state` and `audience`. A page that stops answering its question fails it, and the fix is the page's title, its `aliases` or its words. Each widened query costs one `@@` per question word per candidate document, over the documents the first arm already selected. A layout recorded before this amendment reads as declaring none until its next sync.
 
 *Addition, same day.* The search box also offers a declared property's name as a half-typed word is read (`sta` offers Status, then State), after the built-in filters and never under the name of one the language already has. Choosing it writes `state:`, and its values are offered next.
+
+## Amendment, 2026-12-14: rows written by an older projection are rebuilt without a command
+
+**Context.** Raising `INDEXABLE_DOCUMENT_VERSION` adds something to a row (version 5 added what `type:` reads), and a document published before it lacks that until it is published again or `quill reindex` is run. Nobody should have to remember to run it after an upgrade.
+
+**Decision.** The server runs a sweep, `reindexStale` (`apps/server/src/jobs/reindex-stale.ts`), once at start and then every ten minutes on the job runner. It reads the ids of `document_search` rows whose `index_version` is below this build's, 100 at a time by keyset on `document_id`, and rebuilds each through `indexDocument`, the function the publish consumer and `quill reindex` run. It is level-triggered: it keeps no record of what it did, so a run cut short by a restart is finished by the next one, and a row that is current is never read past the one query that finds nothing. Memory is one page of ids. Documents are rebuilt one at a time so a sweep does not crowd the connection pool. A document that fails is logged and left for the next run, and the walk moves past it. A run that finds work logs the number rebuilt and failed. Start-up does not wait for the first walk.
+
+**Alternatives considered.**
+
+- *A migration that rebuilds.* Rejected: a migration has no content store, and a rebuild is a render's worth of reads per document.
+- *Rebuild every row at every start.* Rejected: it costs a content-store read per document on every restart for rows already current.
+
+**Consequences.** `quill reindex` stays, for a rebuild that is not about the version (a changed ranking column, a consumer switched off). Rows a build adds a column to are filled in within minutes of the first start on that build, and search results for them are incomplete until then. A row that no longer has published content is removed by the sweep, as `quill reindex` removes it.

@@ -34,13 +34,16 @@ import {
   visibilityFilter,
 } from '@quill/search'
 import type { SearchQuery } from '@quill/search'
+import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { decodeSearchCursor, encodeSearchCursor } from './cursor.ts'
+import { documentSearch } from '../db/schema.ts'
 import { createTestDatabase } from '../db/test-database.ts'
 import type { TestDatabase } from '../db/test-database.ts'
 import { createUnitOfWork } from '../repositories/unit-of-work.ts'
 import { createPostgresSearchIndex, WIDEN_BELOW_HITS } from './postgres-search-index.ts'
+import { createStaleDocuments } from './stale-documents.ts'
 import { createVisibleDocumentResolver } from './visible-documents.ts'
 import type { VisibleDocumentResolver, VisibleDocumentsBatch } from './visible-documents.ts'
 
@@ -2008,5 +2011,43 @@ describe('the PostgreSQL search index: document lists (ADR-058)', () => {
   it('lists nothing in a workspace the filter does not name', async () => {
     const page = await fixture.index.list(asked(), asUser(MEMBER, fixture.engineering))
     expect(page).toEqual({ rows: [], matched: 0, total: 0, first: 0, facets: {} })
+  })
+})
+
+describe('the PostgreSQL search index: rows an older projection wrote', () => {
+  async function setVersion(ids: readonly DocumentId[], version: number): Promise<void> {
+    await database.db
+      .update(documentSearch)
+      .set({ indexVersion: version })
+      .where(inArray(documentSearch.documentId, [...ids]))
+  }
+
+  it('pages the rows below a version by id, from where the last page ended', async () => {
+    const behind = [DATABASE_FAILOVER, ONBOARDING].toSorted()
+    await setVersion(behind, 1)
+    const stale = createStaleDocuments(database.db)
+
+    try {
+      const first = await stale.page({ version: 5, after: null, limit: 1 })
+      const second = await stale.page({ version: 5, after: first[0] ?? null, limit: 1 })
+      const third = await stale.page({ version: 5, after: second[0] ?? null, limit: 1 })
+
+      expect([...first, ...second]).toEqual(behind)
+      expect(third).toEqual([])
+    } finally {
+      await setVersion(behind, 5)
+    }
+  })
+
+  it('finds nothing once every row is at the version', async () => {
+    const rows = await database.db
+      .select({ version: documentSearch.indexVersion })
+      .from(documentSearch)
+      .where(eq(documentSearch.documentId, DATABASE_FAILOVER))
+    expect(rows[0]?.version).toBeGreaterThanOrEqual(5)
+
+    expect(
+      await createStaleDocuments(database.db).page({ version: 5, after: null, limit: 10 }),
+    ).toEqual([])
   })
 })
