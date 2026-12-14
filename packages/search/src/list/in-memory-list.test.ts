@@ -53,6 +53,11 @@ const request = (overrides: Partial<DocumentListRequest> = {}): DocumentListRequ
   ...overrides,
 })
 
+const after = (cursor: string | undefined): Partial<DocumentListRequest> =>
+  cursor === undefined ? {} : { after: cursor }
+const before = (cursor: string | undefined): Partial<DocumentListRequest> =>
+  cursor === undefined ? {} : { before: cursor }
+
 async function seeded() {
   const index = createInMemorySearchIndex()
   for (let n = 1; n <= 10; n += 1) {
@@ -79,7 +84,7 @@ describe('listing documents', () => {
   it('pages forward and back with keysets, and says where each page starts', async () => {
     const index = await seeded()
     const one = await index.list(request(), FILTER)
-    const two = await index.list(request({ after: one.next }), FILTER)
+    const two = await index.list(request(after(one.next)), FILTER)
     expect(two.rows.map((row) => row.properties['number']?.[0])).toEqual([
       '0006',
       '0005',
@@ -87,10 +92,10 @@ describe('listing documents', () => {
       '0003',
     ])
     expect(two.first).toBe(5)
-    const three = await index.list(request({ after: two.next }), FILTER)
+    const three = await index.list(request(after(two.next)), FILTER)
     expect(three.rows).toHaveLength(2)
     expect(three.next).toBeUndefined()
-    const back = await index.list(request({ before: three.previous }), FILTER)
+    const back = await index.list(request(before(three.previous)), FILTER)
     expect(back.rows.map((row) => row.properties['number']?.[0])).toEqual([
       '0006',
       '0005',

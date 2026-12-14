@@ -80,7 +80,7 @@ describe('an index entry', () => {
     expect(row).toMatchObject({
       documentId: DOCUMENT,
       revision: REVISION,
-      indexVersion: 4,
+      indexVersion: 5,
       indexedAt: INDEXED_AT,
       updatedAt: UPDATED_AT,
       path: 'runbooks/failover.md',
