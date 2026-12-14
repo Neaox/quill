@@ -53,6 +53,13 @@ function shellRoutes(search: FakeRoutes['x']): FakeRoutes {
   }
 }
 
+/** The card a result's link sits in: its facts are beside the link, not inside it. */
+function cardOf(link: HTMLElement): HTMLElement {
+  const card = link.closest<HTMLElement>('[data-document-id]')
+  if (card === null) throw new Error('The link is not in a result')
+  return card
+}
+
 describe('the search results page', () => {
   it('lists the answer grouped, this workspace first and the rest under Elsewhere', async () => {
     renderApp(
@@ -106,7 +113,9 @@ describe('the search results page', () => {
     )
 
     const link = await screen.findByRole('link', { name: /Regional failover/ })
-    expect([...link.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['failover'])
+    expect([...cardOf(link).querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual([
+      'failover',
+    ])
   })
 
   it('takes the query from the URL, so a results page can be shared', async () => {
@@ -402,9 +411,9 @@ describe('the search results page: filters', () => {
     )
 
     const link = await screen.findByRole('link', { name: 'Regional failover' })
-    expect(within(link).getByText('draft')).toBeInTheDocument()
-    expect(within(link).getByText('by Ada Lovelace')).toBeInTheDocument()
-    expect(within(link).getByText('incident')).toBeInTheDocument()
+    expect(within(cardOf(link)).getByText('draft')).toBeInTheDocument()
+    expect(within(cardOf(link)).getByText('by Ada Lovelace')).toBeInTheDocument()
+    expect(within(cardOf(link)).getByText('incident')).toBeInTheDocument()
     expect(link).toHaveAccessibleDescription(/Updated/)
   })
 
@@ -811,13 +820,42 @@ describe('the search results page: archived pages and pages that no longer apply
       ),
     )
 
-    const link = await screen.findByRole('link', { name: /Takeovers are entered on the form/ })
-    expect(within(link).getByText('Deprecated')).toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: 'Takeovers are entered on the form' })
+    expect(within(cardOf(link)).getByText('Deprecated')).toBeInTheDocument()
     expect(link).toHaveAccessibleDescription(
       expect.stringContaining(
-        'No longer applies. Superseded on Wed 2 Dec 2026 by “Takeovers come in through the move”.',
+        'No longer applies. Superseded on Wed 2 Dec 2026 by Takeovers come in through the move.',
       ),
     )
+    await expectNoAccessibilityViolations(document.body)
+  })
+
+  it('links the page that replaced a result beside it, and not inside it', async () => {
+    renderApp(
+      '/w/engineering/search?q=takeover',
+      route((url) =>
+        searchResultsFixture(url.searchParams.get('q') ?? '', [
+          hit('Takeovers are entered on the form', {
+            deprecated: {
+              supersededOn: null,
+              replacement: { title: 'Takeovers come in through the move', href: '/w/e/d/x' },
+            },
+          }),
+        ]),
+      ),
+    )
+
+    const result = await screen.findByRole('link', { name: 'Takeovers are entered on the form' })
+    const replacement = screen.getByRole('link', { name: 'Takeovers come in through the move' })
+    expect(replacement).toHaveAttribute('href', '/w/e/d/x')
+    expect(result.contains(replacement)).toBe(false)
+    expect(result.closest('a')).toBe(result)
+    expect(replacement.parentElement?.closest('a')).toBeNull()
+    // One tab stop for each, the result first.
+    expect(screen.getAllByRole('link').filter((link) => cardOf(result).contains(link))).toEqual([
+      result,
+      replacement,
+    ])
     await expectNoAccessibilityViolations(document.body)
   })
 
