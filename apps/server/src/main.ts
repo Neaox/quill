@@ -79,6 +79,9 @@ import {
 } from '@quill/application'
 import { createSweepLinkPreviewsJob } from './jobs/sweep-link-previews.ts'
 import { createReconcileSourcesJob } from './jobs/reconcile-sources.ts'
+import { createReindexStaleJob } from './jobs/reindex-stale.ts'
+import { indexDocument } from './infrastructure/search/index-document.ts'
+import { createStaleDocuments } from './infrastructure/search/stale-documents.ts'
 import { createSearchService } from '@quill/search'
 
 /**
@@ -384,7 +387,19 @@ jobRunner.schedule(createSweepJob({ uow, clock, session: config.session }))
 jobRunner.schedule(createSweepLinkPreviewsJob({ uow, clock }))
 // The daily safety net for missed push webhooks (ADR-061).
 jobRunner.schedule(createReconcileSourcesJob({ uow, clock }, config.sources.reconcileIntervalMs))
+// Rows an older projection wrote are rebuilt in the background, so a release that raises the index
+// version needs no `quill reindex` (ADR-010). The first walk starts now and never holds up listening.
+const reindexStaleJob = createReindexStaleJob({
+  stale: createStaleDocuments(database.db),
+  reindexOne: (documentId) => indexDocument(deps, documentId),
+  onSwept: ({ rebuilt, failed }) =>
+    app.log.info({ rebuilt, failed }, 'rebuilt search entries written by an older version'),
+  onFailure: (documentId, error) =>
+    app.log.warn({ err: error, documentId }, 'a search entry could not be rebuilt'),
+})
+jobRunner.schedule(reindexStaleJob)
 jobRunner.start()
+reindexStaleJob.run(clock.now()).catch((error: unknown) => app.log.error(error))
 
 // The order matters and is pinned by `shutdown.test.ts`: the job runner
 // before the app, the app before the document work pool and the database.

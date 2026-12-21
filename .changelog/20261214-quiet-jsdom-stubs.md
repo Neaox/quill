@@ -1,0 +1,1 @@
+Changed: The web test suite no longer prints jsdom's "Not implemented" report for canvas contexts and window scrolling, some 1,200 lines a run; both are stubbed with what jsdom already did, so the warnings that matter stand out.
