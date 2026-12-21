@@ -101,9 +101,10 @@ function captureTime(value: string): Date {
 /**
  * Reads one artifact and stores it with the provenance the artifact carries.
  *
- * The bytes are re-streamed to the blob store rather than held as a second
- * copy: a code artifact is tens of megabytes, and a `Uint8Array` is already
- * the whole of it.
+ * The file is read whole, decoded to a string and parsed, so a code artifact of
+ * tens of megabytes is held about three times over while it is validated. That
+ * is acceptable at the 100k symbols ADR-065 section 11 budgets; a larger index
+ * should be validated from a stream.
  */
 export async function ingestReferenceFile(
   deps: ReferenceDependencies,

@@ -307,8 +307,9 @@ export const workspaceSlugHistory = pgTable(
  *
  * Two snapshots of identical bytes share one blob object: the hash is the
  * address. This row is what makes the artifact readable, and deleting the
- * workspace takes its provenance with it; the object is swept separately
- * when nothing names it.
+ * workspace takes its provenance with it, but not the object: nothing removes
+ * a stored artifact yet (issue #106). A sweep must treat this table's
+ * `artifact_hash` as referenced as well as `attachments.sha256`.
  */
 export const referenceSnapshots = pgTable(
   'reference_snapshots',

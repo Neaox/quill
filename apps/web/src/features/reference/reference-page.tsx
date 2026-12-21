@@ -76,8 +76,7 @@ export function ReferencePage() {
       <header className="flex flex-col gap-2">
         <h1 className="text-xl font-semibold text-foreground">Reference</h1>
         <p className="max-w-2xl text-sm text-muted">
-          The code and database facts this workspace was last indexed from, with the commit and
-          instant the index recorded.
+          Code and database structure, as of the commit shown below.
         </p>
       </header>
 
@@ -113,8 +112,8 @@ export function ReferencePage() {
 
       {reference.isSuccess && latest === null ? (
         <Callout tone="info" title="No snapshot yet">
-          Nothing has been ingested for this workspace. The reference is built from a code index and
-          a schema capture, each stored with the commit it came from.
+          Nothing has been indexed for this workspace yet. An administrator can add it with{' '}
+          <code>reference:ingest</code>.
         </Callout>
       ) : null}
 
@@ -134,7 +133,7 @@ export function ReferencePage() {
 
       {artifact.isError ? (
         <Callout tone="danger" title="That snapshot's artifact could not be read">
-          It may have been swept from the blob store. Ingest the artifact again to restore it.
+          The stored file for this snapshot is missing. Ingest it again.
         </Callout>
       ) : null}
 
