@@ -76,6 +76,12 @@ describe('a backup with attachments in a bucket', () => {
     await database.pool.query(
       `INSERT INTO attachments VALUES ('aa', 3, NULL), ('aa', 3, NULL), ('bb', 5, NULL), ('cc', 7, now())`,
     )
+    // A reference index's artifacts are blobs too (ADR-065), one of them shared with an attachment.
+    await database.pool.query('DROP TABLE reference_snapshots CASCADE')
+    await database.pool.query(
+      'CREATE TABLE reference_snapshots (artifact_hash text NOT NULL, artifact_size integer NOT NULL)',
+    )
+    await database.pool.query(`INSERT INTO reference_snapshots VALUES ('aa', 3), ('dd', 11)`)
   })
 
   afterAll(async () => {
@@ -93,10 +99,10 @@ describe('a backup with attachments in a bucket', () => {
       log: () => undefined,
       run: placeholderTools,
     })
-    expect(manifest.blobs).toMatchObject({ storage: 'external', count: 2, bytes: 8 })
+    expect(manifest.blobs).toMatchObject({ storage: 'external', count: 3, bytes: 19 })
     expect(manifest.content).toEqual({ repositories: [], empty: 0 })
     expect(await readFile(join(directory, 'blobs.jsonl'), 'utf8')).toBe(
-      '{"sha256":"aa","size":3}\n{"sha256":"bb","size":5}\n',
+      '{"sha256":"aa","size":3}\n{"sha256":"bb","size":5}\n{"sha256":"dd","size":11}\n',
     )
     await verifyBackup(directory)
 
@@ -110,7 +116,7 @@ describe('a backup with attachments in a bucket', () => {
       log: (line) => messages.push(line),
       run: placeholderTools,
     })
-    expect(messages.join('\n')).toMatch(/2 attachments are in the object storage bucket/u)
+    expect(messages.join('\n')).toMatch(/3 blobs are in the object storage bucket/u)
   })
 
   it('does not take a backup name twice', async () => {

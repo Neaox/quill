@@ -6,7 +6,7 @@ A backup is one directory, written while the server runs. It holds what Quill ca
 | --- | --- |
 | `database.dump` | `pg_dump` in custom format, without owners or grants |
 | `content/<workspace id>.bundle` | `git bundle` of the workspace's repository with every ref; a workspace with nothing published is left out |
-| `blobs/ab/cd/<sha256>` and `blobs.jsonl` | Each attachment, copied and re-hashed as it is read; `blobs.jsonl` lists them. With `BLOB_STORE=s3` nothing is copied, and the list is what the database refers to |
+| `blobs/ab/cd/<sha256>` and `blobs.jsonl` | Each blob (attachments and reference index artifacts), copied and re-hashed as it is read; `blobs.jsonl` lists them. With `BLOB_STORE=s3` nothing is copied, and the list is what the database refers to |
 | `manifest.json` | The time, the format, and the size and SHA-256 of every file |
 
 The master key is not in it. `QUILL_MASTER_KEY` wraps the secrets stored in the database, so a restore without it keeps every document and loses the ability to read those secrets. Keep a copy of the key apart from the backups.
