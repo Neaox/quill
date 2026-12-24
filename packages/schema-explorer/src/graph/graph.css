@@ -1,0 +1,139 @@
+/* React Flow's own variables, pointed at the design tokens so it follows the theme. */
+.schema-graph .react-flow {
+  --xy-edge-stroke: var(--palette-muted);
+  --xy-background-color: var(--palette-background);
+  --xy-minimap-background-color: var(--palette-surface);
+  --xy-minimap-node-background-color: var(--palette-border-strong);
+  --xy-minimap-mask-background-color: color-mix(
+    in oklch,
+    var(--palette-background) 70%,
+    transparent
+  );
+  --xy-controls-button-background-color: var(--palette-surface-raised);
+  --xy-controls-button-background-color-hover: var(--palette-surface);
+  --xy-controls-button-color: var(--palette-foreground);
+  --xy-controls-button-color-hover: var(--palette-foreground);
+  --xy-controls-button-border-color: var(--palette-border);
+  --xy-attribution-background-color: transparent;
+}
+
+/* A dotted field, so that panning is seen even where there is nothing. */
+.schema-graph .react-flow__pane {
+  background-image: radial-gradient(var(--palette-border) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* The controls sit over the tables, so they need paper of their own. */
+.schema-graph .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--palette-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--palette-surface-raised);
+}
+
+.schema-graph .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.schema-graph .react-flow__edge-path {
+  stroke-width: 1.25;
+}
+
+.schema-mark path,
+.schema-mark circle,
+.schema-key path,
+.schema-key circle {
+  fill: none;
+  stroke: var(--palette-muted);
+  stroke-width: 1.25;
+}
+
+.schema-mark circle,
+.schema-key circle {
+  fill: var(--palette-background);
+}
+
+.schema-graph .react-flow__edge.is-lit .react-flow__edge-path,
+.schema-graph .react-flow__edge.is-lit .schema-mark path,
+.schema-graph .react-flow__edge.is-lit .schema-mark circle {
+  stroke: var(--palette-accent);
+  stroke-width: 2;
+}
+
+.schema-graph .react-flow__edge.is-dim {
+  opacity: 0.18;
+}
+
+.schema-graph .react-flow__attribution a {
+  color: var(--palette-muted);
+}
+
+.schema-graph .react-flow__edge-textbg {
+  fill: var(--palette-surface-raised);
+  stroke: var(--palette-accent);
+}
+
+.schema-graph .react-flow__edge-text {
+  fill: var(--palette-foreground);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* Inline, a finger on the drawing still scrolls the page. */
+.schema-graph[data-expanded='false'] .react-flow__pane {
+  touch-action: pan-y;
+}
+
+/*
+ * One colour a domain. A middle lightness reads on light and dark paper alike,
+ * and the domain's name is written beside it everywhere.
+ */
+[data-hue='0'] {
+  --schema-hue: oklch(0.62 0.15 255);
+}
+[data-hue='1'] {
+  --schema-hue: oklch(0.65 0.14 155);
+}
+[data-hue='2'] {
+  --schema-hue: oklch(0.7 0.14 70);
+}
+[data-hue='3'] {
+  --schema-hue: oklch(0.62 0.17 320);
+}
+[data-hue='4'] {
+  --schema-hue: oklch(0.63 0.17 25);
+}
+[data-hue='5'] {
+  --schema-hue: oklch(0.66 0.11 210);
+}
+[data-hue='6'] {
+  --schema-hue: oklch(0.58 0.16 290);
+}
+[data-hue='7'] {
+  --schema-hue: oklch(0.68 0.13 115);
+}
+
+.schema-node[data-hue] .schema-node-header {
+  border-top: 3px solid var(--schema-hue);
+}
+
+.schema-swatch {
+  background: var(--schema-hue);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .schema-node {
+    animation: schema-arrive 180ms ease-out;
+    transition:
+      opacity 150ms,
+      border-color 150ms;
+  }
+}
+
+@keyframes schema-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}

@@ -1,0 +1,6 @@
+/*
+ * Tailwind does not look inside `node_modules`, where workspace packages are
+ * linked, so the package declares where its class names are written.
+ */
+@source '.';
+@source not './**/*.test.{ts,tsx}';

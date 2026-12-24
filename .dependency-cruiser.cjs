@@ -61,6 +61,16 @@ module.exports = {
       },
     },
     {
+      name: 'schema-explorer-knows-no-host',
+      comment:
+        'The schema explorer is given its snapshot and view state by whatever mounts it: it may use the design system and nothing else of ours, so that another host, or a plugin system later, can mount it too.',
+      severity: 'error',
+      from: { path: '^packages/schema-explorer/src', pathNot: '\\.test\\.tsx?$' },
+      to: {
+        path: ['^apps/', '^packages/(?!schema-explorer|ui)', 'node_modules/@tanstack/react-router'],
+      },
+    },
+    {
       name: 'web-does-not-import-server',
       severity: 'error',
       from: { path: '^apps/web' },

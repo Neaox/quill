@@ -34,12 +34,32 @@ new dependency?
 - **`schema/`** — `parseSqlSchema`, a metadata-only reader for the shapes a
   migration folder uses: schemas, tables, views, columns, types, nullability,
   defaults, primary and unique keys, foreign keys, `COMMENT ON` annotations,
-  functions and source lines.
+  functions and source lines. `readPostgresSchema` reads the same shapes from
+  a live catalog, with indexes, check and exclusion constraints, row-level
+  security and its policies, triggers, partition keys and foreign key delete
+  actions. It takes a query client as a port, so this package depends on no
+  database driver.
+
+## Writing a schema artifact
+
+```sh
+pnpm --filter @quill/server reference:schema -- \
+  --out schema.json billing=env:BILLING_URL desk=env:DESK_URL
+pnpm --filter @quill/server reference:ingest -- \
+  --workspace <id> --kind schema --commit <sha> --file schema.json
+```
+
+Each argument is `name=env:VARIABLE`: the URL is read from that variable, in the
+environment or `.env`, so no password is on the command line. Both commands run in `apps/server`, so a
+relative path is read from there. Every database is read in one read-only
+transaction, and no connection string is written to the artifact or the output.
+With several databases, each table says which one it is in; schemas and
+functions that share a name are listed once.
 
 ## What it deliberately does not own
 
-- The live-catalog introspector. The SQL migration parser is here; connecting
-  to a database and reading its catalogs is the next slice.
+- The database connection. The server's `reference:schema` command opens it
+  and passes it to the reader.
 - The server, the pages, search, permissions and references. They belong to
   the application and web layers.
 - A watch mode, a hosted index or a language other than TypeScript.

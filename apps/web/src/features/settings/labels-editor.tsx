@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { Button, Input, tv } from '@quill/ui'
+import { Button, Input, tv, SelectField } from '@quill/ui'
 
 import {
   ACCENT_SWATCHES,
@@ -14,7 +14,6 @@ import {
 
 import type { ThemeSettings } from '../../lib/api/index.ts'
 import { useCustomProperty } from '../../lib/dom/use-custom-property.ts'
-import { SelectField } from '../../lib/forms/select-field.tsx'
 import { ColourControl } from './colour/colour-control.tsx'
 import { EmojiImage, type ServedEmoji } from './emoji-image.tsx'
 

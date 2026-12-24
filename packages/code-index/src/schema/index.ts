@@ -12,6 +12,7 @@ export type {
   SchemaForeignKeyV1,
   SchemaFunctionV1,
   SchemaNamespaceV1,
+  SchemaObjectV1,
   SchemaReference,
   SchemaSnapshotV1,
   SchemaTableV1,

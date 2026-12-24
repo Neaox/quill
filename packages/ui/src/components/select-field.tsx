@@ -1,17 +1,13 @@
 import { useId, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 
-import { tv } from '@quill/ui'
+import { tv } from '../lib/class-names.ts'
 
 /**
  * A labelled `<select>`, in the shape of `@quill/ui`'s `Input`.
  *
- * The design system has no select primitive yet, and three surfaces now need
- * the same one (the collection picker, the template picker, and the revision
- * comparison), which is the rule of three that earns a shared component
- * rather than a fourth copy of the same class string. It lives here beside
- * the other form pieces rather than in `@quill/ui`, because it is a native
- * control in the design system's clothes; the moment a listbox with real
- * options is needed, that is a primitive and this is deleted.
+ * A native control in the design system's clothes, for a choice from a short,
+ * fixed list. The moment a listbox with real options is needed, that is a
+ * different primitive.
  */
 export const selectFieldStyles = tv({
   slots: {

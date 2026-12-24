@@ -157,28 +157,19 @@ describe('ReferencePage', () => {
     expect(screen.getByRole('button', { name: 'Schema' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('loads a schema snapshot, browses its tables and filters them', async () => {
+  it('loads a schema snapshot with the page and lists its tables and functions', async () => {
     const user = userEvent.setup()
     renderApp('/w/acme/reference', routes())
 
-    expect(await screen.findByText('Schema snapshot')).toBeInTheDocument()
-    expect(screen.getByText('abc1234')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Load snapshot' }))
-    expect(await screen.findByText(/1 of 1 tables/)).toBeInTheDocument()
-
-    const table = screen.getByText('public.accounts', { exact: true })
-    await user.click(table)
-    expect(screen.getByText('The account id.')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Schema snapshot' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Schema of acme' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'About this snapshot' }))
+    expect(await screen.findByText('abc1234')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
     expect(screen.getByText('public.account_name(uuid)')).toBeInTheDocument()
 
-    const filter = screen.getByLabelText('Filter tables and functions')
-    await user.type(filter, 'owners')
-    await user.keyboard('{Enter}')
-    expect(await screen.findByText(/0 of 1 tables/)).toBeInTheDocument()
-
-    const page = screen.getByRole('heading', { name: 'Reference' }).parentElement
-    if (page === null) throw new Error('the reference page has no root')
+    const page = screen.getByRole('heading', { name: 'Reference' }).closest('section')
+    if (!page) throw new Error('the reference page has no root')
     await expectNoAccessibilityViolations(page)
   })
 
@@ -194,7 +185,7 @@ describe('ReferencePage', () => {
       }),
     )
 
-    expect(await screen.findByText('Code snapshot')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Code snapshot' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Load snapshot' }))
 
     expect(await screen.findByText('4 symbols')).toBeInTheDocument()
@@ -223,17 +214,17 @@ describe('ReferencePage', () => {
       }),
     )
 
-    await user.click(await screen.findByRole('button', { name: 'Load snapshot' }))
-    await screen.findByText(/1 of 1 tables/)
+    await screen.findByRole('heading', { name: 'Schema of acme' })
     expect(fetches).toBe(1)
 
-    await user.click(screen.getByRole('button', { name: 'Load again' }))
+    await user.click(screen.getByRole('button', { name: 'About this snapshot' }))
+    await user.click(await screen.findByRole('button', { name: 'Load again' }))
     await vi.waitFor(() => {
       expect(fetches).toBe(2)
     })
   })
 
-  it('shows a kind’s contents only once that kind is loaded, even when they are cached', async () => {
+  it('keeps each kind’s contents to its own tab, and the code index behind its button', async () => {
     const user = userEvent.setup()
     const codeSnapshot = { ...SNAPSHOT, id: 'snapshot-2', kind: 'code', symbolCount: 4 }
     renderApp(
@@ -248,16 +239,15 @@ describe('ReferencePage', () => {
       }),
     )
 
-    await user.click(await screen.findByRole('button', { name: 'Load snapshot' }))
-    await screen.findByText(/1 of 1 tables/)
+    await screen.findByRole('heading', { name: 'Schema of acme' })
     await user.click(screen.getByRole('button', { name: 'Code' }))
     await user.click(await screen.findByRole('button', { name: 'Load snapshot' }))
     await screen.findByText('4 symbols')
 
     await user.click(screen.getByRole('button', { name: 'Schema' }))
 
-    expect(await screen.findByRole('button', { name: 'Load snapshot' })).toBeInTheDocument()
-    expect(screen.queryByText(/1 of 1 tables/)).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Schema of acme' })).toBeInTheDocument()
+    expect(screen.queryByText('4 symbols')).not.toBeInTheDocument()
   })
 
   it('lists members of the same name in one module as separate symbols', async () => {
@@ -284,11 +274,11 @@ describe('ReferencePage', () => {
   it('switches kind through the URL', async () => {
     const user = userEvent.setup()
     renderApp('/w/acme/reference', routes())
-    await screen.findByText('Schema snapshot')
+    await screen.findByRole('heading', { name: 'Schema of acme' })
 
     await user.click(screen.getByRole('button', { name: 'Code' }))
 
-    expect(await screen.findByText('Code snapshot')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Code snapshot' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Code' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

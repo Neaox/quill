@@ -19,6 +19,7 @@
     "@quill/editor": "workspace:*",
     "@quill/highlight": "workspace:*",
     "@quill/markdown": "workspace:*",
+    "@quill/schema-explorer": "workspace:*",
     "@quill/search": "workspace:*",
     "@quill/theme": "workspace:*",
     "@quill/ui": "workspace:*",

@@ -1,13 +1,29 @@
 import { createFileRoute } from '@tanstack/react-router'
 
+import { readExplorerState, type ExplorerState } from '@quill/schema-explorer/view-state'
+
 import { ReferencePage } from '../../../../features/reference/reference-page.tsx'
 import { RouteNotice } from '../../../../features/workspaces/route-notice.tsx'
 import { referenceQueryOptions, workspaceQueryOptions } from '../../../../lib/api/index.ts'
 
-/** The kind on display and the filter, as URL state so a view is linkable (ADR-013). */
-export interface ReferenceRouteSearch {
+/** The kind, search and view on display, as URL state so a view is linkable (ADR-013). */
+export interface ReferenceRouteSearch extends ExplorerState {
   kind?: 'code' | 'schema'
   q?: string
+}
+
+function titleOf({ view, table, domain, find, from, to }: ReferenceRouteSearch): string {
+  const subject =
+    view === 'table'
+      ? table
+      : view === 'graph'
+        ? `Graph${(table ?? domain) === undefined ? '' : ` of ${table ?? domain}`}`
+        : view === 'path'
+          ? `Join path${from === undefined || to === undefined ? '' : ` from ${from} to ${to}`}`
+          : view === 'search'
+            ? `Search for ${find ?? ''}`
+            : undefined
+  return subject === undefined ? 'Reference' : `${subject} - Reference`
 }
 
 /**
@@ -28,6 +44,7 @@ export const Route = createFileRoute('/_authenticated/w/$workspaceSlug/reference
           ? { kind: 'schema' as const }
           : {}),
       ...(typeof q === 'string' && q.trim() !== '' ? { q } : {}),
+      ...(kind === 'code' ? {} : readExplorerState(search)),
     }
   },
   loaderDeps: ({ search }) => ({ kind: search.kind ?? ('schema' as const) }),
@@ -39,7 +56,8 @@ export const Route = createFileRoute('/_authenticated/w/$workspaceSlug/reference
       referenceQueryOptions(context.apiClient, workspace.id, deps.kind),
     )
   },
-  head: () => ({ meta: [{ title: 'Reference' }] }),
+  // Each view of a schema is its own history entry, so each says which it is.
+  head: ({ match }) => ({ meta: [{ title: titleOf(match.search) }] }),
   errorComponent: () => (
     <RouteNotice
       title="Couldn't load the reference"

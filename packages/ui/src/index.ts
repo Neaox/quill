@@ -353,6 +353,11 @@ export {
   progressBarStyles,
   type ProgressBarProps,
 } from './components/progress-bar.tsx'
+export {
+  SelectField,
+  selectFieldStyles,
+  type SelectFieldProps,
+} from './components/select-field.tsx'
 export { Spinner, type SpinnerProps } from './components/spinner.tsx'
 export {
   textLinkClassName,

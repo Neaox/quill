@@ -15,6 +15,7 @@
  * application mounts it, which is this one.
  */
 @source '../../../../packages/editor/src';
+@import '@quill/schema-explorer/tailwind.css';
 @source not '../**/*.test.{ts,tsx}';
 @source not '../../../../packages/editor/src/**/*.test.{ts,tsx}';
 

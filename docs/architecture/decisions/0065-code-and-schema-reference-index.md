@@ -148,7 +148,7 @@ The first implementation does not start from a blank page:
 
 ### Amendment (12 November 2026): schema annotations, namespaces and functions
 
-The schema source is the live catalog: migration text is a history, so a table renamed in a later file, a column added by `ALTER TABLE`, and a `COMMENT ON` in a file of its own are invisible to a reader that parses each migration alone. The reader takes a query port: `readPostgresSchema(client, { database, capturedAt, schemas })` runs six catalog queries and assembles the snapshot, so `@quill/code-index` depends on no database driver and the server passes its pool, client or transaction. The question the first pass exposed is where a table's or column's explanation lives. The answer keeps the database and the documentation each owning what they are good at.
+The schema source is the live catalog: migration text is a history, so a table renamed in a later file, a column added by `ALTER TABLE`, and a `COMMENT ON` in a file of its own are invisible to a reader that parses each migration alone. The reader takes a query port: `readPostgresSchema(client, { database, capturedAt, schemas })` runs ten catalog queries and assembles the snapshot, so `@quill/code-index` depends on no database driver and the server passes its pool, client or transaction. The question the first pass exposed is where a table's or column's explanation lives. The answer keeps the database and the documentation each owning what they are good at.
 
 **The short annotation is in SQL, with `COMMENT ON`.**
 
@@ -226,3 +226,7 @@ The feature is milestone **M6a — Code and schema reference**, after M6 (Mainta
 **Exit for the prototype:** at least ten of the twelve PMS questions pass for a novice and a senior; a senior reaches the symbol behind a business rule in under thirty seconds; support triage takes under two minutes; every module has an owner and an overview; every flow resolves; the index is fresh within five minutes; no thin generated page is in the sitemap.
 
 The detailed design, the module map, the flows and the twelve questions are in [`docs/ideas/code-and-schema-index.md`](../../ideas/code-and-schema-index.md).
+
+### Amendment (24 December 2026): the schema producer and fuller table metadata
+
+`reference:schema` reads one or more databases into one schema artifact, which `reference:ingest` stores. Each is given as `name=env:VARIABLE`, so that no connection string is on the command line. The snapshot stays format 1 and gains only optional fields: a table's `database`, `indexes`, `checks`, `policies`, `triggers`, `rowSecurity` and `partitionKey`, and a foreign key's `name` and `onDelete`. A snapshot of several databases names the database on each table, and a foreign key refers to a table in the same database. Namespaces and functions carry no database, so those that share a name (a function's signature) are listed once.

@@ -1,7 +1,16 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 
-import { Button, Callout, Dialog, Input, Spinner, Tree, type TreeSection } from '@quill/ui'
+import {
+  Button,
+  Callout,
+  Dialog,
+  Input,
+  Spinner,
+  Tree,
+  type TreeSection,
+  SelectField,
+} from '@quill/ui'
 
 import {
   usePublishedContent,
@@ -18,7 +27,6 @@ import {
 } from '../../lib/documents/template-declaration.ts'
 import { FormError } from '../../lib/forms/form-error.tsx'
 import { documentReference } from '../../lib/routing/document-reference.ts'
-import { SelectField } from '../../lib/forms/select-field.tsx'
 import { TemplateQuestions, type TemplateAnswers } from './template-questions.tsx'
 
 export interface NewDocumentDialogProps {

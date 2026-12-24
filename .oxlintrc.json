@@ -81,7 +81,7 @@
       // apps/web only: packages/ui is exempt because a primitive's own tests
       // and specimens render Button bare, with no action to give it
       // (docs/design/feedback.md, "Nothing interactive is inert").
-      "files": ["apps/web/**"],
+      "files": ["apps/web/**", "packages/schema-explorer/**"],
       "rules": {
         "quill/no-inert-control": "error"
       }
@@ -103,13 +103,18 @@
       }
     },
     {
-      "files": ["packages/ui/**/*.tsx", "apps/web/**/*.tsx", "packages/editor/**/*.tsx"],
+      "files": [
+        "packages/ui/**/*.tsx",
+        "apps/web/**/*.tsx",
+        "packages/editor/**/*.tsx",
+        "packages/schema-explorer/**/*.tsx"
+      ],
       "rules": {
         "jsx-a11y/prefer-tag-over-role": "off"
       }
     },
     {
-      "files": ["packages/ui/**/*.tsx", "apps/web/**/*.tsx"],
+      "files": ["packages/ui/**/*.tsx", "apps/web/**/*.tsx", "packages/schema-explorer/**/*.tsx"],
       "rules": {
         "jsx-a11y/no-noninteractive-tabindex": ["error", { "roles": ["group", "tabpanel"] }]
       }

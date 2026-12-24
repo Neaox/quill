@@ -8,15 +8,31 @@ const options = {
   schemas: ['public', 'finance'],
 } as const
 
+function relation(name: string, kind: string, comment: string | null) {
+  return { schema: 'public', name, kind, comment, row_security: false, partition_key: null }
+}
+
+const onAccounts = (name: string) => ({ schema: 'public', table: 'accounts', name })
+
+const policy = (name: string, command: string, extra: object = {}) => ({
+  ...onAccounts(name),
+  command,
+  permissive: true,
+  roles: ['public'],
+  using: null,
+  with_check: null,
+  ...extra,
+})
+
 const rows: PostgresCatalogRows = {
   namespaces: [
     { schema: 'public', comment: 'The tenant data.' },
     { schema: 'finance', comment: null },
   ],
   relations: [
-    { schema: 'public', name: 'owners', kind: 'table', comment: 'One owner.' },
-    { schema: 'public', name: 'account_view', kind: 'view', comment: 'One account.' },
-    { schema: 'public', name: 'accounts', kind: 'table', comment: null },
+    relation('owners', 'table', 'One owner.'),
+    relation('account_view', 'view', 'One account.'),
+    { ...relation('accounts', 'table', null), row_security: true, partition_key: 'LIST (region)' },
   ],
   columns: [
     {
@@ -91,6 +107,8 @@ const rows: PostgresCatalogRows = {
       schema: 'public',
       table: 'accounts',
       columns: ['owner_id'],
+      name: 'accounts_owner_fk',
+      on_delete: 'c',
       ref_schema: 'public',
       ref_table: 'owners',
       ref_columns: ['id'],
@@ -117,6 +135,23 @@ const rows: PostgresCatalogRows = {
       security_definer: true,
       comment: null,
     },
+  ],
+  indexes: [
+    {
+      ...onAccounts('accounts_region'),
+      definition: 'CREATE INDEX accounts_region ON public.accounts USING btree (region)',
+    },
+  ],
+  checks: [{ ...onAccounts('accounts_email'), definition: "CHECK ((email <> ''::text))" }],
+  policies: [
+    policy('all', '*', { using: '(owner_id = current_owner())', with_check: 'true' }),
+    policy('delete', 'd', { permissive: false, roles: ['admin', 'ops'], using: 'false' }),
+    policy('insert', 'a', { with_check: 'is_open(region)' }),
+    policy('select', 'r'),
+    policy('update', 'w'),
+  ],
+  triggers: [
+    { ...onAccounts('touch'), definition: 'CREATE TRIGGER touch BEFORE UPDATE ON public.accounts' },
   ],
 }
 
@@ -148,6 +183,8 @@ describe('Postgres catalog schema reader', () => {
       unique: [['email'], ['owner_id', 'region']],
       foreignKeys: [
         {
+          name: 'accounts_owner_fk',
+          onDelete: 'cascade',
           columns: ['owner_id'],
           references: { schema: 'public', table: 'owners', columns: ['id'] },
         },
@@ -170,6 +207,61 @@ describe('Postgres catalog schema reader', () => {
     expect(accounts?.columns[3]).toMatchObject({ name: 'region', default: "'eu'::text" })
     expect(snapshot.tables[0]?.kind).toBe('view')
     expect(snapshot.tables[0]?.columns).toHaveLength(1)
+  })
+
+  it('reads indexes, checks, policies, triggers, row security and the partition key', () => {
+    const [view, accounts, owners] = assemblePostgresSchema(rows, options).tables
+
+    expect(accounts).toMatchObject({
+      rowSecurity: true,
+      partitionKey: 'LIST (region)',
+      indexes: [{ name: 'accounts_region' }],
+      checks: [{ name: 'accounts_email', definition: "CHECK ((email <> ''::text))" }],
+      triggers: [{ name: 'touch' }],
+    })
+    expect(accounts?.policies?.map((entry) => entry.definition)).toEqual([
+      'FOR ALL TO public USING (owner_id = current_owner()) WITH CHECK (true)',
+      'AS RESTRICTIVE FOR DELETE TO admin, ops USING (false)',
+      'FOR INSERT TO public WITH CHECK (is_open(region))',
+      'FOR SELECT TO public',
+      'FOR UPDATE TO public',
+    ])
+    expect(owners).toMatchObject({ rowSecurity: false })
+    expect(owners).not.toHaveProperty('indexes')
+    expect(owners).not.toHaveProperty('partitionKey')
+    expect(view).not.toHaveProperty('rowSecurity')
+  })
+
+  it.each([
+    ['r', 'restrict'],
+    ['n', 'set null'],
+    ['d', 'set default'],
+    ['a', undefined],
+  ])('reads the delete action %s', (code, onDelete) => {
+    const [, accounts] = assemblePostgresSchema(
+      {
+        ...rows,
+        foreignKeys: rows.foreignKeys.map((row) => ({ ...Object(row), on_delete: code })),
+      },
+      options,
+    ).tables
+
+    expect(accounts?.foreignKeys[0]?.onDelete).toBe(onDelete)
+  })
+
+  it('refuses an unknown delete action or policy command', () => {
+    expect(() =>
+      assemblePostgresSchema(
+        {
+          ...rows,
+          foreignKeys: rows.foreignKeys.map((row) => ({ ...Object(row), on_delete: 'x' })),
+        },
+        options,
+      ),
+    ).toThrow('unknown delete action')
+    expect(() =>
+      assemblePostgresSchema({ ...rows, policies: [policy('odd', 'x')] }, options),
+    ).toThrow('unknown command')
   })
 
   it('reads function identity, volatility and security', () => {
@@ -198,15 +290,19 @@ describe('Postgres catalog schema reader', () => {
     ])
   })
 
-  it('runs the six queries in order and passes the schema filter', async () => {
+  it('runs the ten queries in order and passes the schema filter', async () => {
     const calls: { sql: string; values: unknown[] | undefined }[] = []
     const client = {
       async query(sql: string, values?: unknown[]) {
         calls.push({ sql, values })
         if (sql.includes('from pg_namespace n')) return { rows: rows.namespaces }
         if (sql.includes('from pg_attribute a')) return { rows: rows.columns }
-        if (sql.includes('from pg_index')) return { rows: rows.keys }
-        if (sql.includes('from pg_constraint')) return { rows: rows.foreignKeys }
+        if (sql.includes('pg_get_indexdef')) return { rows: rows.indexes }
+        if (sql.includes('i.indisunique')) return { rows: rows.keys }
+        if (sql.includes('pg_get_constraintdef')) return { rows: rows.checks }
+        if (sql.includes('confdeltype')) return { rows: rows.foreignKeys }
+        if (sql.includes('from pg_policy')) return { rows: rows.policies }
+        if (sql.includes('from pg_trigger')) return { rows: rows.triggers }
         if (sql.includes('from pg_proc')) return { rows: rows.functions }
         return { rows: rows.relations }
       },
@@ -214,12 +310,12 @@ describe('Postgres catalog schema reader', () => {
 
     const snapshot = await readPostgresSchema(client, options)
 
-    expect(calls).toHaveLength(6)
-    expect(calls.every((call) => call.values?.length === 2)).toBe(true)
+    expect(calls).toHaveLength(10)
+    expect(calls[0]?.values).toEqual([['public', 'finance']])
     expect(snapshot).toEqual(assemblePostgresSchema(rows, options))
   })
 
-  it('omits the schema filter when none is given', async () => {
+  it('binds a null schema filter when none is given', async () => {
     const valuesSeen: (unknown[] | undefined)[] = []
     const client = {
       async query(_sql: string, values?: unknown[]) {
@@ -230,8 +326,8 @@ describe('Postgres catalog schema reader', () => {
 
     await readPostgresSchema(client, { database: 'payments', capturedAt: options.capturedAt })
 
-    expect(valuesSeen).toHaveLength(6)
-    expect(valuesSeen.every((values) => values === undefined)).toBe(true)
+    expect(valuesSeen).toHaveLength(10)
+    expect(valuesSeen.every((values) => values?.[0] === null)).toBe(true)
   })
 
   it('refuses a row whose shape the catalog cannot produce', () => {

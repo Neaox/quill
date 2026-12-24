@@ -81,7 +81,12 @@ export default defineConfig({
           name: 'packages',
           environment: 'node',
           include: ['packages/*/src/**/*.test.ts'],
-          exclude: [...exclude, 'packages/ui/**', 'packages/editor/**'],
+          exclude: [
+            ...exclude,
+            'packages/ui/**',
+            'packages/editor/**',
+            'packages/schema-explorer/**',
+          ],
           ...SHARED,
         },
       },
@@ -103,6 +108,17 @@ export default defineConfig({
           environment: 'jsdom',
           setupFiles: ['./packages/ui/vitest.setup.ts'],
           include: ['packages/ui/src/**/*.test.{ts,tsx}'],
+          exclude,
+          ...SHARED,
+        },
+      },
+      {
+        extends: './packages/schema-explorer/vite.config.ts',
+        test: {
+          name: 'schema-explorer',
+          environment: 'jsdom',
+          setupFiles: ['./packages/schema-explorer/vitest.setup.ts'],
+          include: ['packages/schema-explorer/src/**/*.test.{ts,tsx}'],
           exclude,
           ...SHARED,
         },
@@ -177,7 +193,7 @@ export default defineConfig({
         'apps/server/src/**/*.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         // The UI surfaces (ADR-017, amended 2026-10-17): the gate is behavioural
         // tests of interaction and accessibility, with a floor under the number.
-        'packages/{design-css,editor,ui}/src/**/*.{ts,tsx}': {
+        'packages/{design-css,editor,schema-explorer,ui}/src/**/*.{ts,tsx}': {
           statements: 80,
           branches: 80,
           functions: 80,
