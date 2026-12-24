@@ -127,7 +127,7 @@ export function GraphView({
   const [peek, setPeek] = useState(false)
   const [multiple, setMultiple] = useState(false)
   const [status, setStatus] = useState('')
-  const [fit, setFit] = useState<FitRequest>({ turn: 0, ids: [] })
+  const [fit, setFit] = useState<FitRequest & { readonly from?: string }>({ turn: 0, ids: [] })
   const [menu, setMenu] = useState<MenuState | undefined>()
   const [legend, setLegend] = useState(false)
   const [coloured, setColoured] = useState(true)
@@ -208,7 +208,13 @@ export function GraphView({
   // Changes
   // -------------------------------------------------------------------------
 
+  // What is drawn is in the address, which changes after the press that asked.
+  const drawing = `${hubs ?? ''} ${arranged ?? ''}`
   const fitTo = (ids: readonly string[]): void => setFit({ turn: fit.turn + 1, ids, pending: true })
+  /** A fit of what a change draws, made once the change has arrived. */
+  const fitChange = (ids: readonly string[]): void =>
+    setFit({ turn: fit.turn + 1, ids, pending: true, from: drawing })
+  const due = fit.from === drawing ? { turn: fit.turn - 1, ids: [] } : fit
 
   /**
    * A table removed, or a button disabled by its own press, takes focus to the
@@ -251,7 +257,7 @@ export function GraphView({
       return
     }
     apply(next, `Added ${plural(fresh.length, 'table')}.`)
-    fitTo([...around, ...fresh])
+    fitChange([...around, ...fresh])
   }
 
   const select = (id: string, additive: boolean): void => {
@@ -296,7 +302,7 @@ export function GraphView({
     if (ids.length === 0) return
     const next = isolate(settings, canvas, ids)
     apply(next, `Showing ${plural(next.tables.length, 'table')}.`)
-    fitTo([])
+    fitChange([])
   }
   const isPinned = (ids: readonly string[]): boolean =>
     ids.length > 0 && ids.every((id) => canvas.tables.find((t) => t.id === id)?.pinned === true)
@@ -445,7 +451,7 @@ export function GraphView({
           label: hubs === 'show' ? 'Hide links to hub tables' : 'Show links to hub tables',
           onSelect: () => {
             history.commit(changed(search, { hubs: hubs ? undefined : 'show' }))
-            fitTo([])
+            fitChange([])
           },
         },
         {
@@ -789,7 +795,7 @@ export function GraphView({
               selected={selectedSet}
               path={path}
               centre={centre}
-              fit={fit}
+              fit={due}
               onFitted={() => setFit((asked) => ({ ...asked, pending: false }))}
               onSelect={select}
               onClear={clear}
@@ -837,7 +843,7 @@ export function GraphView({
                 onClick={() => {
                   history.commit(changed(search, { hubs: 'show' }))
                   // The tables it brings can land outside the view, on a phone above all.
-                  fitTo([])
+                  fitChange([])
                 }}
                 className={linkClass}
               >
