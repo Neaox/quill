@@ -68,14 +68,37 @@ export function roundedPath(route: Route, radius = 8): string {
   return parts.join('')
 }
 
-/** Where a line's name is written: the middle of its longest run. */
-export function labelPoint(route: Route): Point {
-  let best: readonly [Point, Point] | undefined
-  for (const segment of segmentsOf(route)) {
-    if (best === undefined || length(...segment) > length(...best)) best = segment
+/** Along a run, the middle first. */
+const ALONG = [0.5, 0.3, 0.7, 0.15, 0.85]
+/** Clear of the line: on it, then just above and below. */
+const ASIDE = [0, -13, 13]
+
+/**
+ * Where a line's name is written: on its longest run that has room for it
+ * clear of every table and of the names already placed, or nowhere.
+ */
+export function labelSpot(
+  route: Route,
+  { width, height }: { readonly width: number; readonly height: number },
+  taken: readonly Rect[],
+): Rect | undefined {
+  const runs = segmentsOf(route).toSorted((a, b) => length(...b) - length(...a))
+  for (const [a, b] of runs) {
+    for (const aside of ASIDE) {
+      for (const at of ALONG) {
+        const level = a.y === b.y
+        const box = {
+          x: a.x + (b.x - a.x) * at - width / 2 + (level ? 0 : aside),
+          y: a.y + (b.y - a.y) * at - height / 2 + (level ? aside : 0),
+          width,
+          height,
+        }
+        const corner = { x: box.x + width, y: box.y + height }
+        if (taken.every((other) => !crosses(box, corner, other, 2))) return box
+      }
+    }
   }
-  const [a, b] = best ?? [route[0] ?? { x: 0, y: 0 }, route[0] ?? { x: 0, y: 0 }]
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  return undefined
 }
 
 /** The lines that pass through a point: several where they share a trunk. */

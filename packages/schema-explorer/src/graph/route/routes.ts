@@ -8,7 +8,7 @@ import type { Edge } from '../graph.ts'
 import { anchorsOf, type Anchor } from './anchors.ts'
 import type { Arrangement } from './arrange.ts'
 import { isClear, type Route } from './path.ts'
-import { elbow, routeWires, type Drawn, type Terminal, type Wire } from './router.ts'
+import { routeWires, type Drawn, type Terminal, type Wire } from './router.ts'
 
 export interface Card extends Rect {
   readonly columns: readonly Column[]
@@ -85,7 +85,11 @@ export function routesFor(
   return routes
 }
 
-/** The lines of the tables in hand, redrawn quickly as they move. */
+/**
+ * The lines while tables are in hand: those of the tables moving, and those a
+ * table now lies on, are found again. A line with no clear way, as when a
+ * table is held over another's end, is not drawn until it is let go.
+ */
 export function whileDragging(
   cards: ReadonlyMap<string, Card>,
   edges: readonly Edge[],
@@ -93,16 +97,32 @@ export function whileDragging(
   moving: ReadonlySet<string>,
 ): ReadonlyMap<string, Route> {
   if (moving.size === 0) return routes
-  const touched = edges.filter((edge) => moving.has(edge.from) || moving.has(edge.to))
   const anchors = anchorsOf(new Map([...cards].map(([id, card]) => [id, card.columns])), edges)
-  const next = new Map(routes)
-  for (const edge of touched) {
+  const boxes = [...cards.values()]
+  const held = [...moving].flatMap((id) => cards.get(id) ?? [])
+  const next = new Map<string, Route>()
+  const drawn: Drawn[] = []
+  const wires: Wire[] = []
+  for (const edge of edges) {
     const from = cards.get(edge.from)
     const into = cards.get(edge.to)
     const anchor = anchors.get(edge.id)
     if (from === undefined || into === undefined || anchor === undefined) continue
-    const wire = wireOf(edge, from, into, anchor)
-    next.set(edge.id, elbow(wire.from, wire.into))
+    const route = routes.get(edge.id)
+    if (
+      route !== undefined &&
+      !moving.has(edge.from) &&
+      !moving.has(edge.to) &&
+      isClear(route, held)
+    ) {
+      next.set(edge.id, route)
+      drawn.push({ points: route, trunks: [`${edge.to} -1 ${anchor.into}`] })
+    } else {
+      wires.push(wireOf(edge, from, into, anchor))
+    }
+  }
+  for (const [id, route] of routeWires(boxes, wires, drawn)) {
+    if (isClear(route, boxes)) next.set(id, route)
   }
   return next
 }

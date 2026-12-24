@@ -168,8 +168,16 @@ export function fanOut(steps: Route): string | undefined {
 }
 
 /**
- * `JOIN` along each step's key. A nullable key joins with `LEFT JOIN`, so that
- * rows without it are kept, and so does everything joined beyond it.
+ * Whether the table already in the query may hold rows with nothing to join at
+ * a step: always going down to the rows that reference it, and going up only
+ * where the key can be empty.
+ */
+export const keepsRows = (database: Database, step: Pick<Step, 'from' | 'edge'>): boolean =>
+  !isUp(step) || isOptional(database, step.edge)
+
+/**
+ * `JOIN` along each step's key. A step where rows may have nothing to join is a
+ * `LEFT JOIN`, so that they are kept, and so is everything joined beyond it.
  */
 export function joinSql(database: Database, start: string, steps: Route): string {
   const first = database.byId.get(start)
@@ -194,7 +202,7 @@ export function joinSql(database: Database, start: string, steps: Route): string
     const held = database.byId.get(step.edge.from)
     const referenced = database.byId.get(step.edge.to)
     if (joined === undefined || held === undefined || referenced === undefined) return ''
-    const left = outer.has(step.from) || isOptional(database, step.edge)
+    const left = outer.has(step.from) || keepsRows(database, step)
     if (left) outer.add(step.to)
     lines.push(`${left ? 'LEFT JOIN' : 'JOIN'} ${named(joined)}`)
     const target = quoteIdentifier(alias(referenced))

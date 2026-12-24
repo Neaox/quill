@@ -55,8 +55,7 @@ export function Toolbar({
           inputRef={finderRef}
         />
       </div>
-      {/* One row that scrolls on a phone, so the drawing keeps the screen. */}
-      <div className="flex min-w-0 items-center gap-1 p-0.5 max-md:w-full max-md:overflow-x-auto">
+      <div className="flex min-w-0 flex-wrap items-center gap-1 p-0.5 max-md:w-full">
         <Button variant="ghost" size="sm" disabled={onUndo === undefined} onClick={onUndo}>
           Undo
         </Button>

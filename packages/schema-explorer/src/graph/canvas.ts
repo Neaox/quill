@@ -9,6 +9,7 @@ import type { ExplorerState, ViewSettings } from '../view-state.ts'
 import { MOST_WITH_COLUMNS, shapeOf, type Rect, type TableShape } from './geometry.ts'
 import { hubTables } from '../hubs.ts'
 import { allEdges, domainGraph, neighbourhood, type Edge } from './graph.ts'
+import { freeSpot, GAP, isFree, pushed } from './space.ts'
 import type { ArrangeInput, Arrangement } from './route/arrange.ts'
 
 export const MAX_CANVAS = 100
@@ -19,7 +20,6 @@ export interface Position {
 }
 /** Between a table and the ones placed beside it. */
 const BESIDE = 96
-const BETWEEN = 16
 /** A column of added tables taller than this continues beside itself. */
 const COLUMN_LIMIT = 900
 
@@ -130,12 +130,6 @@ export function neighbours(
 // Placing
 // ---------------------------------------------------------------------------
 
-const overlaps = (a: Rect, b: Rect): boolean =>
-  a.x < b.x + b.width + BETWEEN &&
-  b.x < a.x + a.width + BETWEEN &&
-  a.y < b.y + b.height + BETWEEN &&
-  b.y < a.y + a.height + BETWEEN
-
 const turn = <T extends Rect>(rect: T): T => ({
   ...rect,
   x: rect.y,
@@ -176,9 +170,9 @@ export function freePlace(
   let y = top
   for (;;) {
     const candidate = { x, y, ...size }
-    const blocking = taken.find((rect) => overlaps(candidate, rect))
+    const blocking = taken.find((rect) => !isFree(candidate, [rect]))
     if (blocking === undefined) return { x, y }
-    y = blocking.y + blocking.height + BETWEEN
+    y = blocking.y + blocking.height + GAP
     if (y - top > COLUMN_LIMIT) {
       x += side * (size.width + BESIDE / 2)
       y = top
@@ -229,36 +223,64 @@ export function arrangeInput(
   }
 }
 
+/**
+ * The canvas with no table on or against another: each that was is moved to
+ * the nearest free spot. Pinned tables keep their places first and those just
+ * `moved` give way to all the rest.
+ */
+export function settle(
+  settings: Settings,
+  canvas: Canvas,
+  moved: ReadonlySet<string> = new Set(),
+): Canvas {
+  const sizes = rects(settings, canvas.tables)
+  const rank = (table: CanvasTable): number => (moved.has(table.id) ? 2 : table.pinned ? 0 : 1)
+  const taken: Rect[] = []
+  const spots = new Map<string, Position>()
+  let shifted = false
+  for (const table of canvas.tables.toSorted((a, b) => rank(a) - rank(b))) {
+    const rect = sizes.get(table.id)
+    if (rect === undefined) continue
+    const spot = freeSpot(rect, taken)
+    shifted ||= spot.x !== rect.x || spot.y !== rect.y
+    spots.set(table.id, spot)
+    taken.push({ ...rect, ...spot })
+  }
+  return shifted
+    ? { ...canvas, tables: canvas.tables.map((table) => ({ ...table, ...spots.get(table.id) })) }
+    : canvas
+}
+
 /** Puts the canvas as the layout has it, leaving pinned tables where they are. */
 export function relayout(settings: Settings, canvas: Canvas, arrangement: Arrangement): Canvas {
-  const sizes = shapes(
-    settings,
-    canvas.tables.map((table) => table.id),
-  )
-  const taken: Rect[] = [
-    ...rects(
-      settings,
-      canvas.tables.filter((t) => t.pinned),
-    ).values(),
-  ]
-  return {
+  return settle(settings, {
     ...canvas,
     tables: canvas.tables.map((table) => {
       if (table.pinned) return table
-      const size = sizes.get(table.id) ?? { width: 0, height: 0 }
-      let { x, y } = arrangement.rects.get(table.id) ?? table
-      // Only a pinned table can be in the way: the layout keeps the rest apart.
-      for (;;) {
-        const blocking = taken.find((rect) =>
-          overlaps({ x, y, width: size.width, height: size.height }, rect),
-        )
-        if (blocking === undefined) break
-        if (settings.down) x = blocking.x + blocking.width + BETWEEN * 2
-        else y = blocking.y + blocking.height + BETWEEN * 2
-      }
+      const { x, y } = arrangement.rects.get(table.id) ?? table
       return { ...table, x, y }
     }),
+  })
+}
+
+/** Moves tables one step, each past whatever it would otherwise land on. */
+export function nudge(
+  settings: Settings,
+  canvas: Canvas,
+  ids: ReadonlySet<string>,
+  dx: number,
+  dy: number,
+): Canvas {
+  const sizes = rects(settings, canvas.tables)
+  const still = [...sizes].filter(([id]) => !ids.has(id)).map(([, rect]) => rect)
+  const to = new Map<string, Position>()
+  for (const [id, rect] of sizes) {
+    if (!ids.has(id)) continue
+    const spot = pushed({ ...rect, x: rect.x + dx, y: rect.y + dy }, still, dx, dy)
+    to.set(id, spot)
+    still.push({ ...rect, ...spot })
   }
+  return move(canvas, to)
 }
 
 // ---------------------------------------------------------------------------

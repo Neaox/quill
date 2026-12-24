@@ -1,5 +1,6 @@
 /** The canvas as a picture or as Mermaid, drawn from the same geometry as the screen. */
 import { entity } from '../export.ts'
+import { KEY_GLYPHS, KEY_NAMES, keysOf } from '../keys.ts'
 import type { Database, Table } from '../model.ts'
 import { HEADER_HEIGHT, ROW_HEIGHT, type Placed } from './geometry.ts'
 import type { Edge } from './graph.ts'
@@ -22,6 +23,10 @@ export interface PictureColours {
   readonly border: string
   readonly text: string
   readonly muted: string
+  readonly accent: string
+  readonly onAccent: string
+  /** The ink of a foreign key's mark. */
+  readonly foreign: string
 }
 
 const escape = (text: string): string =>
@@ -76,23 +81,31 @@ export function toSvg(
   })
 
   const boxes = tables.map((item) => {
-    const foreign = new Set(item.table.foreignKeys.flatMap((key) => key.columns))
     const text = (x: number, y: number, value: string, extra = `fill="${colours.text}"`) =>
       `<text x="${x}" y="${y}" ${extra}>${escape(value)}</text>`
     const chars = Math.floor((item.width - 24) / 7)
     const rows = item.columns.map((column, index) => {
       const y = item.y + HEADER_HEIGHT + 19 + index * ROW_HEIGHT
-      const mark = column.primaryKey ? 'PK' : foreign.has(column.name) ? 'FK' : ''
+      // Where the screen puts them: a filled square for one, an open circle for the other.
+      const marks = keysOf(item.table, column).map((kind, place) => {
+        const x = item.x + 10 + place * 18
+        const shape =
+          kind === 'pk'
+            ? `<rect x="${x}" y="${y - 12}" width="16" height="16" rx="3" fill="${colours.accent}"/>`
+            : `<circle cx="${x + 8}" cy="${y - 4}" r="7.25" fill="none" stroke="${colours.foreign}" stroke-width="1.5"/>`
+        const ink = kind === 'pk' ? colours.onAccent : colours.foreign
+        return `${shape}<g transform="translate(${x + 3} ${y - 9}) scale(0.83)" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><title>${KEY_NAMES[kind]}</title><path d="${KEY_GLYPHS[kind]}"/></g>`
+      })
       const type = cut(`${column.type}${column.nullable ? '?' : ''}`, 16)
       return [
-        text(item.x + 10, y, mark, `fill="${colours.muted}"`),
-        text(item.x + 34, y, cut(column.name, chars - type.length - 6)),
+        ...marks,
+        text(item.x + 48, y, cut(column.name, chars - type.length - 8)),
         text(item.x + item.width - 10, y, type, `fill="${colours.muted}" text-anchor="end"`),
       ].join('')
     })
     if (item.unlisted > 0) {
       const y = item.y + HEADER_HEIGHT + 19 + item.columns.length * ROW_HEIGHT
-      rows.push(text(item.x + 34, y, `+ ${item.unlisted} more`, `fill="${colours.muted}"`))
+      rows.push(text(item.x + 48, y, `+ ${item.unlisted} more`, `fill="${colours.muted}"`))
     }
     return [
       `<rect x="${item.x}" y="${item.y}" width="${item.width}" height="${item.height}" rx="8" fill="${colours.raised}" stroke="${colours.border}"/>`,
@@ -133,12 +146,12 @@ export function toMermaid(
   edges: readonly Edge[],
 ): string {
   const entities = tables.flatMap(({ table, columns }) => {
-    const foreign = new Set(table.foreignKeys.flatMap((key) => key.columns))
     if (columns.length === 0) return [`  ${entity(table.id)}`]
     return [
       `  ${entity(table.id)} {`,
       ...columns.map((column) => {
-        const mark = column.primaryKey ? ' PK' : foreign.has(column.name) ? ' FK' : ''
+        const kinds = keysOf(table, column).map((kind) => kind.toUpperCase())
+        const mark = kinds.length === 0 ? '' : ` ${kinds.join(', ')}`
         return `    ${word(column.type)} ${column.name.replaceAll(/\W/g, '_')}${mark}`
       }),
       '  }',

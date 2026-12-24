@@ -10,17 +10,10 @@ import {
   SwapIcon,
 } from '@quill/ui'
 
+import { ColumnPairs, Name } from './column-pairs.tsx'
 import { CopyButton } from './copy-button.tsx'
 import type { Database } from './model.ts'
-import {
-  crossesHub,
-  fanOut,
-  findRoutes,
-  isOptional,
-  joinSql,
-  withKeys,
-  type Route,
-} from './path.ts'
+import { crossesHub, fanOut, findRoutes, joinSql, keepsRows, withKeys, type Route } from './path.ts'
 import { plural } from './plural.ts'
 import { searchSchema } from './search.ts'
 import { chipStyle } from './styles.ts'
@@ -140,14 +133,17 @@ export function JoinPath({
                   className={chipStyle({ shape: 'row' })}
                 >
                   <span className="shrink-0 font-semibold">{plural(each.length, 'join')}</span>
-                  <span className="min-w-0 font-mono break-all text-muted">
-                    {each.length < 2
-                      ? 'direct'
-                      : `via ${each
-                          .slice(0, -1)
-                          .map((step) => step.to)
-                          .join(', ')}`}
-                  </span>
+                  {each.length < 2 ? (
+                    <span className="text-muted">direct</span>
+                  ) : (
+                    <span className="flex min-w-0 flex-col font-mono wrap-break-word text-muted">
+                      {each.slice(0, -1).map((step) => (
+                        <span key={step.to}>
+                          via <Name>{step.to}</Name>
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </ViewLink>
               ))}
             </div>
@@ -158,16 +154,28 @@ export function JoinPath({
           <ol className="flex flex-col gap-1.5 text-xs">
             {steps.map((step, index) => (
               <li key={step.to} className="flex flex-col gap-1 rounded-lg bg-surface px-3 py-2">
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <ViewLink to={{ view: 'table', table: step.from }}>{step.from}</ViewLink>
-                  <span aria-hidden="true" className="text-muted">
-                    →
-                  </span>
-                  <ViewLink to={{ view: 'table', table: step.to }}>{step.to}</ViewLink>
+                <span className="flex flex-col font-mono wrap-break-word">
+                  <ViewLink to={{ view: 'table', table: step.from }}>
+                    <Name>{step.from}</Name>
+                  </ViewLink>
                   <span className="text-muted">
-                    {isOptional(database, step.edge) ? 'optional key, LEFT JOIN' : ''}
+                    joins{' '}
+                    <ViewLink to={{ view: 'table', table: step.to }}>
+                      <Name>{step.to}</Name>
+                    </ViewLink>
                   </span>
                 </span>
+                {keepsRows(database, step) ? (
+                  <span className="text-muted">
+                    {step.edge.from === step.from ? 'Optional key' : 'May have none'}: LEFT JOIN
+                  </span>
+                ) : null}
+                <ColumnPairs
+                  columns={step.edge.columns}
+                  targetColumns={step.edge.targetColumns}
+                  from={step.edge.from}
+                  to={step.edge.to}
+                />
                 {step.choices.length > 1 ? (
                   <ChoiceMenu
                     label={`Key for ${step.from} to ${step.to}`}
@@ -185,25 +193,15 @@ export function JoinPath({
                       })
                     }
                     trigger={
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        iconEnd={<ChevronDownIcon />}
-                        className="h-auto min-h-7 w-fit max-w-full py-1 font-mono whitespace-normal"
-                      >
+                      <Button variant="secondary" size="sm" iconEnd={<ChevronDownIcon />}>
                         <span className="sr-only">
                           Key for {step.from} to {step.to}:{' '}
                         </span>
-                        {(step.choices[picks.get(index) ?? 0] ?? step.edge).columns.join(', ')}
+                        Key {(picks.get(index) ?? 0) + 1} of {step.choices.length}
                       </Button>
                     }
                   />
-                ) : (
-                  <span className="font-mono break-all text-muted">
-                    {step.edge.from}: {step.edge.columns.join(', ')} → {step.edge.to}:{' '}
-                    {step.edge.targetColumns.join(', ')}
-                  </span>
-                )}
+                ) : null}
               </li>
             ))}
           </ol>

@@ -6,16 +6,17 @@ import {
   ReactFlowProvider,
   type ReactFlowInstance,
 } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 
 import { cx } from '@quill/ui'
 
+import { Name } from '../column-pairs.tsx'
 import type { Database } from '../model.ts'
 import type { Canvas, Position } from './canvas.ts'
-import type { TableShape } from './geometry.ts'
+import type { Rect, TableShape } from './geometry.ts'
 import type { Edge } from './graph.ts'
 import { cardinality } from './lines.ts'
-import { linesAt, type Route } from './route/path.ts'
+import { labelSpot, linesAt, type Route } from './route/path.ts'
 import { whileDragging, type Card } from './route/routes.ts'
 import { Relation, type RelationLine } from './relation-edge.tsx'
 import { TableBox, type TableNode, type TableNodeData } from './table-node.tsx'
@@ -44,6 +45,12 @@ export type TableDetails = Omit<TableNodeData, 'dim' | 'onPath' | 'lit'>
 
 /** How near a line the pointer counts as on it, in the drawing's units. */
 const REACH = 3
+/** A label's size in the drawing's units: its monospace text and the paper round it. */
+const LABEL_CHAR = 6.7
+const LABEL_PADDING = 12
+const LABEL_HEIGHT = 18
+/** Lines named in the corner when there is no room to name them on the drawing. */
+const MOST_CAPTIONS = 4
 
 export interface FitRequest {
   /** Changes each time a fit is wanted. */
@@ -175,11 +182,27 @@ export function GraphCanvas({
 
   const shown = whileDragging(placed, edges, routes, new Set(dragged.keys()))
   const few = edges.filter(touches).length <= 6
+  // Names go where no table is, and not on one another.
+  const taken: Rect[] = [...placed.values()]
+  const captions: Edge[] = []
   const lines = edges.flatMap((edge): RelationLine[] => {
     const route = shown.get(edge.id)
     if (route === undefined) return []
     const kinds = cardinality(database, edge)
     const lit = asking && touches(edge)
+    // Naming every line of a busy table at once would bury it.
+    const text =
+      lit && (onPath || few) ? `${named(edge.columns)} → ${named(edge.targetColumns)}` : undefined
+    const spot =
+      text === undefined
+        ? undefined
+        : labelSpot(
+            route,
+            { width: text.length * LABEL_CHAR + LABEL_PADDING, height: LABEL_HEIGHT },
+            taken,
+          )
+    if (spot !== undefined) taken.push(spot)
+    else if (text !== undefined) captions.push(edge)
     return [
       {
         id: edge.id,
@@ -192,11 +215,10 @@ export function GraphCanvas({
           route,
           sourceKind: kinds.source,
           targetKind: kinds.target,
-          // Naming every line of a busy table at once would bury it.
           label:
-            lit && (onPath || few)
-              ? `${named(edge.columns)} → ${named(edge.targetColumns)}`
-              : undefined,
+            spot === undefined || text === undefined
+              ? undefined
+              : { text, x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 },
         },
       },
     ]
@@ -260,8 +282,41 @@ export function GraphCanvas({
     )
   }
 
+  /** A table reached by Tab while out of view is brought into it. */
+  const bringIntoView = (event: FocusEvent): void => {
+    const node = event.target.closest('.react-flow__node')
+    const frame = container.current
+    if (flow === undefined || node === null || frame === null) return
+    if (!event.target.matches(':focus-visible')) return
+    const [inner, outer] = [node.getBoundingClientRect(), frame.getBoundingClientRect()]
+    if (
+      inner.left >= outer.left &&
+      inner.right <= outer.right &&
+      inner.top >= outer.top &&
+      inner.bottom <= outer.bottom
+    ) {
+      return
+    }
+    // The browser scrolls a hidden overflow to show what is focused, which pans twice.
+    for (const each of frame.querySelectorAll('.react-flow, .react-flow__renderer')) {
+      each.scrollTo?.(0, 0)
+    }
+    const zoom = flow.getZoom()
+    void flow.fitView({
+      nodes: [{ id: node.getAttribute('data-id') ?? '' }],
+      minZoom: zoom,
+      maxZoom: zoom,
+      duration: fitDuration(),
+    })
+  }
+
   return (
-    <div ref={container} data-expanded={expanded} className="schema-graph absolute inset-0">
+    <div
+      ref={container}
+      data-expanded={expanded}
+      className="schema-graph absolute inset-0"
+      onFocus={bringIntoView}
+    >
       <ReactFlowProvider>
         <ReactFlow
           nodes={nodes}
@@ -292,7 +347,6 @@ export function GraphCanvas({
           edgesFocusable={false}
           elementsSelectable={false}
           disableKeyboardA11y
-          onlyRenderVisibleElements={nodes.length > 60}
           onEdgeMouseMove={trace}
           onEdgeClick={trace}
           onEdgeMouseLeave={() => setTraced([])}
@@ -330,6 +384,23 @@ export function GraphCanvas({
           )}
         </ReactFlow>
       </ReactFlowProvider>
+      {captions.length === 0 ? null : (
+        <ul
+          aria-label="Lines shown"
+          className="pointer-events-none absolute end-2 bottom-8 z-10 flex max-w-[calc(100%-5rem)] flex-col gap-0.5 rounded-md border border-border-strong bg-surface-raised px-2 py-1 font-mono text-2xs text-foreground shadow-raised"
+        >
+          {captions.slice(0, MOST_CAPTIONS).map((edge) => (
+            <li key={edge.id} className="wrap-break-word">
+              <Name>{`${edge.from.replace(/^public\./, '')}.${named(edge.columns)}`}</Name>
+              {' → '}
+              <Name>{`${edge.to.replace(/^public\./, '')}.${named(edge.targetColumns)}`}</Name>
+            </li>
+          ))}
+          {captions.length > MOST_CAPTIONS ? (
+            <li className="text-muted">and {captions.length - MOST_CAPTIONS} more</li>
+          ) : null}
+        </ul>
+      )}
     </div>
   )
 }

@@ -39,9 +39,9 @@ describe('findRoutes', () => {
       [
         'SELECT *',
         'FROM public.guest AS guest',
-        'JOIN public.booking AS booking',
+        'LEFT JOIN public.booking AS booking',
         '  ON guest.id = booking.guest_id',
-        'JOIN finance.invoice AS invoice',
+        'LEFT JOIN finance.invoice AS invoice',
         '  ON booking.id = invoice.booking_id;',
       ].join('\n'),
     )
@@ -67,7 +67,7 @@ describe('findRoutes', () => {
       [
         'SELECT *',
         'FROM public."order" AS "order"',
-        'JOIN sales."order" AS sales_order',
+        'LEFT JOIN sales."order" AS sales_order',
         '  ON "order".tenant = sales_order.tenant',
         '  AND "order".number = sales_order.number;',
       ].join('\n'),
@@ -113,6 +113,16 @@ describe('choosing a route', () => {
     const other = withKeys(route, new Map([[0, 1]]))
     expect(joinSql(parallel, 'public.child', other)).toContain('LEFT JOIN public.parent')
     expect(withKeys(route, new Map([[0, 9]]))).toEqual(route)
+  })
+
+  it('keeps a parent with no child, whether or not the child must name one', () => {
+    const made = database({
+      tables: [keyed('parent'), keyed('child', 'parent')],
+    })
+    const down = findPath(made, 'public.parent', 'public.child') ?? []
+    expect(joinSql(made, 'public.parent', down)).toContain('LEFT JOIN public.child')
+    const up = findPath(made, 'public.child', 'public.parent') ?? []
+    expect(joinSql(made, 'public.child', up)).toContain('\nJOIN public.parent')
   })
 
   it('keeps every join beyond a nullable key outer', () => {

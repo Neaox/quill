@@ -1,8 +1,11 @@
 /** A table's details beside the canvas, without leaving it. */
-import { Badge, Button, CloseIcon } from '@quill/ui'
+import { Button, CloseIcon } from '@quill/ui'
 
 import { CopyButton } from '../copy-button.tsx'
+import { Name } from '../column-pairs.tsx'
 import { Description } from '../description.tsx'
+import { KeyMark } from '../key-mark.tsx'
+import { keysOf } from '../keys.ts'
 import type { Database, Table } from '../model.ts'
 import { ViewLink } from '../navigation.tsx'
 import { plural } from '../plural.ts'
@@ -34,7 +37,6 @@ export function PeekPanel({
   readonly pinned: boolean
   readonly actions: PeekActions
 }) {
-  const foreign = new Set(table.foreignKeys.flatMap((key) => key.columns))
   const out = [...new Set(table.foreignKeys.flatMap((key) => key.target ?? []))]
   const into = [...new Set((database.referencedBy.get(table.id) ?? []).map((item) => item.from))]
   return (
@@ -89,8 +91,9 @@ export function PeekPanel({
                   <span className="font-mono font-medium break-all text-foreground">
                     {column.name}
                   </span>
-                  {column.primaryKey ? <Badge tone="accent">PK</Badge> : null}
-                  {foreign.has(column.name) ? <Badge>FK</Badge> : null}
+                  {keysOf(table, column).map((kind) => (
+                    <KeyMark key={kind} kind={kind} />
+                  ))}
                   <span className="font-mono text-2xs text-muted">
                     {column.type}
                     {column.nullable ? ', null' : ''}
@@ -137,7 +140,9 @@ function Joined({
               onClick={() => onShow(table)}
               className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-1 py-1 text-start text-xs hover:bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring pointer-coarse:py-2.5"
             >
-              <span className="min-w-0 font-mono break-all text-foreground">{table}</span>
+              <span className="min-w-0 font-mono wrap-break-word text-foreground">
+                <Name>{table}</Name>
+              </span>
               <span className="shrink-0 text-2xs text-muted">
                 {present.has(table) ? 'Show' : 'Add'}
               </span>

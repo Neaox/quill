@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { expectNoAccessibilityViolations } from '@quill/ui/testing/axe'
 
+import { column, foreignKey, table } from '../testing/fixtures.ts'
 import { open } from '../testing/harness.tsx'
 
 const AROUND = '?view=graph&table=public.booking'
@@ -40,9 +41,13 @@ describe('the canvas', () => {
     expect(await node('public.booking_line')).toBeInTheDocument()
     expect(await node('public.guest')).toBeInTheDocument()
     expect(await drawn('public.tenant')).toBeNull()
-    expect(
-      screen.getAllByText('booking_id references public.booking', { exact: false }),
-    ).toHaveLength(3)
+    // One fact to a line: the table referenced, then each column beside its target.
+    const facts = screen.getByText(/^Read as a list/).closest('details') as HTMLElement
+    const lines = within(facts)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+    expect(lines.filter((line) => line === 'booking_id → id')).toHaveLength(3)
+    expect(lines).toContain('References public.bookingbooking_id → id')
     await expectNoAccessibilityViolations(screen.getByRole('region', { name: /^Around/ }))
   })
 
@@ -87,6 +92,57 @@ describe('the canvas', () => {
       screen.getByRole('button', { name: 'Collapse public.property_room: remove 1 joined' }),
     )
     await waitFor(async () => expect(await drawn('public.property')).toBeNull())
+  })
+
+  it('hears the keys after a drag or a hidden table leaves focus behind', async () => {
+    const user = userEvent.setup()
+    const host = open(AROUND)
+    const guest = await node('public.guest')
+    const group = screen.getByRole('group', { name: 'Canvas and its controls' })
+    // A press on a table's rows, which is where a drag starts.
+    fireEvent.pointerDown(guest.closest('.schema-node') as Element)
+    expect(group).toHaveFocus()
+
+    guest.focus()
+    await user.keyboard('h')
+    await waitFor(async () => expect(await drawn('public.guest')).toBeNull())
+    expect(group).toHaveFocus()
+    await user.keyboard('{Control>}z{/Control}')
+    expect(await node('public.guest')).toBeInTheDocument()
+    expect(status()).toContain('Undone.')
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+    await waitFor(async () => expect(await drawn('public.guest')).toBeNull())
+    expect(status()).toContain('Redone.')
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    // Its own press disabled it, so focus is not left on it.
+    expect(group).toHaveFocus()
+    expect(host.entries()).toBe(1)
+  })
+
+  it('marks a column that is in the primary key and a foreign key with both', async () => {
+    const shared = {
+      tables: [
+        table('tenant'),
+        table('line', {
+          columns: [column('tenant_id', { primaryKey: true }), column('number')],
+          primaryKey: ['tenant_id'],
+          foreignKeys: [foreignKey(['tenant_id'], 'tenant')],
+        }),
+      ],
+    }
+    open('?view=graph&table=public.line', shared)
+    const name = await node('public.line')
+    const row = () =>
+      within(name.closest('.schema-node') as HTMLElement)
+        .getByText('tenant_id')
+        .closest('li') as HTMLElement
+    expect(within(row()).getByText('Primary key')).toBeInTheDocument()
+    expect(within(row()).getByText('Foreign key')).toBeInTheDocument()
+
+    fireEvent.click(name)
+    const details = screen.getByRole('complementary', { name: 'Details of public.line' })
+    expect(within(details).getByTitle('Primary key')).toBeInTheDocument()
+    expect(within(details).getByTitle('Foreign key')).toBeInTheDocument()
   })
 
   it('shows the join between selected tables and offers what is on the way', async () => {

@@ -2,6 +2,8 @@ import { useState } from 'react'
 
 import { Button, CopyIcon } from '@quill/ui'
 
+import { writeClipboard } from './clipboard.ts'
+
 /** Copies a piece of text, and says whether it did. */
 export function CopyButton({
   text,
@@ -18,13 +20,7 @@ export function CopyButton({
       size="sm"
       iconStart={<CopyIcon />}
       onClick={() => {
-        // Absent outside a secure context, where this rejects like any other refusal.
-        void Promise.resolve()
-          .then(() => navigator.clipboard.writeText(text))
-          .then(
-            () => setOutcome('copied'),
-            () => setOutcome('failed'),
-          )
+        void writeClipboard(() => text).then((copied) => setOutcome(copied ? 'copied' : 'failed'))
       }}
       onBlur={() => setOutcome('idle')}
     >

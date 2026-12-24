@@ -1,4 +1,5 @@
 /** A table as text to paste into a document or a diagram. */
+import { KEY_NAMES, keysOf } from './keys.ts'
 import type { Database, Table } from './model.ts'
 
 const cell = (value: string): string => value.replaceAll('|', '\\|').replaceAll(/\s+/g, ' ')
@@ -6,14 +7,18 @@ const cell = (value: string): string => value.replaceAll('|', '\\|').replaceAll(
 export function markdownTable(table: Table): string {
   const rows = table.columns.map(
     (column) =>
-      `| ${cell(column.name)} | ${cell(column.type)} | ${column.nullable ? 'yes' : 'no'} | ${cell(column.comment ?? '')} |`,
+      `| ${cell(column.name)} | ${keysOf(table, column)
+        .map((kind) => KEY_NAMES[kind])
+        .join(
+          ', ',
+        )} | ${cell(column.type)} | ${column.nullable ? 'yes' : 'no'} | ${cell(column.comment ?? '')} |`,
   )
   return [
     `## ${table.id}`,
     '',
     ...(table.comment === undefined ? [] : [table.comment, '']),
-    '| Column | Type | Null | Description |',
-    '| --- | --- | --- | --- |',
+    '| Column | Key | Type | Null | Description |',
+    '| --- | --- | --- | --- | --- |',
     ...rows,
   ].join('\n')
 }

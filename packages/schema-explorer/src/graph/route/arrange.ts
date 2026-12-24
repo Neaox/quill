@@ -10,6 +10,7 @@ import type { ElkNode } from 'elkjs/lib/elk-api.js'
 import type { Column } from '../../model.ts'
 import type { Rect } from '../geometry.ts'
 import type { Edge } from '../graph.ts'
+import { GAP } from '../space.ts'
 import { anchorsOf, type Anchor } from './anchors.ts'
 import { layersOf } from './layers.ts'
 import { simplify, type Point, type Route } from './path.ts'
@@ -40,9 +41,10 @@ export interface Arrangement {
   readonly routes: ReadonlyMap<string, Routed>
 }
 
-const NODE_GAP = 24
+/** A pixel over what tables keep, as places are rounded to whole ones. */
+const NODE_GAP = GAP + 1
 const RANK_GAP = 56
-const ROW_GAP = 16
+const ROW_GAP = GAP
 /** A column longer than this, along its length, is cut into several. */
 const TALLEST = 1200
 const WIDEST = 2400
@@ -52,6 +54,7 @@ const OPTIONS = {
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.partitioning.activate': 'true',
   'elk.spacing.nodeNode': String(NODE_GAP),
+  'elk.spacing.componentComponent': String(NODE_GAP),
   'elk.spacing.edgeNode': '16',
   'elk.spacing.edgeEdge': '10',
   'elk.layered.spacing.nodeNodeBetweenLayers': String(RANK_GAP),

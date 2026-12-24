@@ -15,6 +15,8 @@ import {
   type MenuSection,
 } from '@quill/ui'
 
+import { writeClipboard } from '../clipboard.ts'
+import { ColumnPairs, Name } from '../column-pairs.tsx'
 import { CORE, domainName, domainOfTables, STANDALONE, type Domain } from '../grouping.ts'
 import type { Database } from '../model.ts'
 import { linkClass, useGoToView, useNavigation, ViewLink } from '../navigation.tsx'
@@ -37,9 +39,11 @@ import {
   linesBetween,
   MAX_CANVAS,
   move,
+  nudge,
   pin,
   relayout,
   settingsOf,
+  settle,
   shapes,
   type Canvas,
   type Settings,
@@ -107,7 +111,8 @@ export function GraphView({
     () =>
       described.unplaced && arrangement !== undefined
         ? relayout(settings, described.canvas, arrangement)
-        : described.canvas,
+        : // A link, or a change of what a table lists, can put one against another.
+          settle(settings, described.canvas),
     [settings, described, arrangement],
   )
   const waiting = described.unplaced && arrangement === undefined
@@ -205,10 +210,36 @@ export function GraphView({
 
   const fitTo = (ids: readonly string[]): void => setFit({ turn: fit.turn + 1, ids })
 
+  /**
+   * A table removed, or a button disabled by its own press, takes focus to the
+   * page, where the canvas hears no keys; it goes to the canvas instead.
+   */
+  const keepFocus = (): void => {
+    const at = document.activeElement
+    if (at === document.body || at?.closest('.react-flow__node') != null) {
+      frame.current?.focus({ preventScroll: true })
+    }
+  }
+
   const apply = (next: Canvas, message: string, view: Partial<ExplorerState> = {}): void => {
+    const gone = document.activeElement?.closest('.react-flow__node')?.getAttribute('data-id')
+    if (gone != null && !next.tables.some((table) => table.id === gone)) keepFocus()
     history.commit(changed(search, { ...view, canvas: encodeCanvas(database, next) }))
     setStatus(message)
   }
+
+  /** Undo or redo, saying so, as the change it reverses was said. */
+  const step = (run: (() => void) | undefined, message: string): (() => void) | undefined =>
+    run === undefined
+      ? undefined
+      : () => {
+          run()
+          setStatus(message)
+          // The button pressed may now be disabled, or the focused table gone.
+          frame.current?.focus({ preventScroll: true })
+        }
+  const undo = step(history.undo, 'Undone.')
+  const redo = step(history.redo, 'Redone.')
 
   const added = (next: Canvas): readonly string[] =>
     next.tables.map((table) => table.id).filter((id) => !present.has(id))
@@ -341,6 +372,9 @@ export function GraphView({
         border: colour('border-strong'),
         text: colour('foreground'),
         muted: colour('muted'),
+        accent: colour('accent'),
+        onAccent: colour('accent-foreground'),
+        foreign: colour('warning-ink'),
       },
       routes,
     )
@@ -358,12 +392,9 @@ export function GraphView({
   }
 
   const copy = (text: string, what: string): void => {
-    void Promise.resolve()
-      .then(() => navigator.clipboard.writeText(text))
-      .then(
-        () => setStatus(`Copied ${what}.`),
-        () => setStatus(`Could not copy ${what}.`),
-      )
+    void writeClipboard(() => text).then((copied) =>
+      setStatus(copied ? `Copied ${what}.` : `Could not copy ${what}.`),
+    )
   }
 
   // -------------------------------------------------------------------------
@@ -654,10 +685,10 @@ export function GraphView({
       const run =
         key === 'z'
           ? event.shiftKey
-            ? history.redo
-            : history.undo
+            ? redo
+            : undo
           : key === 'y'
-            ? history.redo
+            ? redo
             : key === 'a'
               ? () => setPicked([...present])
               : undefined
@@ -668,15 +699,10 @@ export function GraphView({
     if (key.startsWith('arrow')) {
       if (targets.length === 0) return
       event.preventDefault()
-      const step = event.shiftKey ? BIG_STEP : STEP
-      const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0
-      const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0
-      const to = new Map(
-        canvas.tables
-          .filter((table) => targets.includes(table.id))
-          .map((table) => [table.id, { x: table.x + dx, y: table.y + dy }]),
-      )
-      apply(move(canvas, to), 'Moved.')
+      const size = event.shiftKey ? BIG_STEP : STEP
+      const dx = key === 'arrowleft' ? -size : key === 'arrowright' ? size : 0
+      const dy = key === 'arrowup' ? -size : key === 'arrowdown' ? size : 0
+      apply(nudge(settings, canvas, new Set(targets), dx, dy), 'Moved.')
       return
     }
     const run: Record<string, (() => void) | undefined> = {
@@ -731,6 +757,12 @@ export function GraphView({
       role="group"
       aria-label="Canvas and its controls"
       onKeyDown={onKeyDown}
+      // A drag, or a press on a table's rows, leaves focus behind: take it, so keys are heard.
+      tabIndex={-1}
+      onPointerDownCapture={(event) => {
+        const control = (event.target as Element).closest('button, input, a, summary, [role=menu]')
+        if (control === null) event.currentTarget.focus({ preventScroll: true })
+      }}
       data-expanded={full}
       className="flex min-h-0 min-w-0 grow flex-col"
     >
@@ -757,7 +789,9 @@ export function GraphView({
               fit={fit}
               onSelect={select}
               onClear={clear}
-              onMove={(to) => apply(move(canvas, to), 'Moved.')}
+              onMove={(to) =>
+                apply(settle(settings, move(canvas, to), new Set(to.keys())), 'Moved.')
+              }
               onExpand={(id) => expandAll([id])}
               onMenu={(id, point) => openMenu(id, { ...point, width: 0, height: 0 })}
               onFlow={(instance) => {
@@ -776,8 +810,8 @@ export function GraphView({
             finderRef={finder}
             onPick={show}
             onDomain={(value) => go({ view: 'graph', ...(value === '' ? {} : { domain: value }) })}
-            onUndo={history.undo}
-            onRedo={history.redo}
+            onUndo={undo}
+            onRedo={redo}
             onRelayout={again}
             multiple={multiple}
             onMultiple={() => setMultiple(!multiple)}
@@ -871,7 +905,9 @@ export function GraphView({
             if (!open) setMenu(undefined)
           }}
           onCloseFocus={() => {
-            if (menu.returnTo instanceof HTMLElement) menu.returnTo.focus()
+            if (menu.returnTo instanceof HTMLElement && menu.returnTo.isConnected) {
+              menu.returnTo.focus()
+            } else keepFocus()
           }}
         />
       )}
@@ -998,18 +1034,30 @@ function GraphList({
       <summary className="cursor-pointer text-xs text-muted">
         Read as a list ({plural(tables.length, 'table')})
       </summary>
-      <ul className="mt-2 flex flex-col gap-2 text-xs">
+      <ul className="mt-2 flex flex-col divide-y divide-border text-xs">
         {tables.map((id) => {
           const out = edges.filter((edge) => edge.from === id)
           return (
-            <li key={id}>
-              <ViewLink to={{ view: 'table', table: id }}>{id}</ViewLink>
+            <li key={id} className="flex flex-col gap-1 py-2">
+              <ViewLink
+                to={{ view: 'table', table: id }}
+                className="w-fit max-w-full font-semibold"
+              >
+                <span className="font-mono wrap-break-word">
+                  <Name>{id}</Name>
+                </span>
+              </ViewLink>
               {out.length === 0 ? null : (
-                <ul className="ms-4 text-muted">
+                <ul className="ms-3 flex flex-col gap-1.5">
                   {out.map((edge) => (
-                    <li key={edge.id} className="break-all">
-                      {edge.columns.join(', ')} references {edge.to} (
-                      {edge.targetColumns.join(', ')})
+                    <li key={edge.id} className="flex flex-col gap-0.5">
+                      <span className="wrap-break-word text-body">
+                        References{' '}
+                        <code>
+                          <Name>{edge.to}</Name>
+                        </code>
+                      </span>
+                      <ColumnPairs columns={edge.columns} targetColumns={edge.targetColumns} />
                     </li>
                   ))}
                 </ul>

@@ -38,6 +38,7 @@ const stand: { Worker: new () => object } = createRequire(import.meta.url)(
   'elkjs/lib/elk-worker.js',
 )
 class LayoutWorker extends stand.Worker {
+  addEventListener(): void {}
   terminate(): void {}
 }
 Object.defineProperty(globalThis, 'Worker', { value: LayoutWorker, writable: true })

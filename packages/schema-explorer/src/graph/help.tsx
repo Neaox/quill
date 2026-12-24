@@ -1,6 +1,8 @@
 /** The key to the drawing, and the keyboard shortcuts. */
 import { Button, CloseIcon, Dialog } from '@quill/ui'
 
+import { KeyMark } from '../key-mark.tsx'
+import { KEY_NAMES } from '../keys.ts'
 import { markAt, type Cardinality } from './lines.ts'
 
 const MARKS: readonly (readonly [Cardinality, string])[] = [
@@ -44,11 +46,15 @@ export function Legend({
           )
         })}
       </ul>
-      <dl className="grid grid-cols-[2rem_1fr] gap-x-2 text-muted">
-        <dt className="font-mono font-semibold">PK</dt>
-        <dd>Primary key</dd>
-        <dt className="font-mono font-semibold">FK</dt>
-        <dd>Foreign key</dd>
+      <dl className="grid grid-cols-[2rem_1fr] items-center gap-x-2 gap-y-1 text-muted">
+        {(['pk', 'fk'] as const).map((kind) => (
+          <div key={kind} className="contents">
+            <dt aria-hidden="true">
+              <KeyMark kind={kind} />
+            </dt>
+            <dd>{KEY_NAMES[kind]}</dd>
+          </div>
+        ))}
         <dt className="font-mono font-semibold">?</dt>
         <dd>Can be null</dd>
       </dl>

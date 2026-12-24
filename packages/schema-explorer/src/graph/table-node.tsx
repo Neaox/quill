@@ -2,6 +2,8 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import { createContext, memo, useContext } from 'react'
 
+import { KeyMark } from '../key-mark.tsx'
+import { keysOf } from '../keys.ts'
 import type { Table } from '../model.ts'
 import type { TableShape } from './geometry.ts'
 
@@ -39,7 +41,6 @@ const action =
 export const TableBox = memo(function TableBox({ id, data, selected }: NodeProps<TableNode>) {
   const actions = useContext(NodeActionsContext)
   const { table, shape } = data
-  const foreign = new Set(table.foreignKeys.flatMap((key) => key.columns))
   return (
     <div
       title={table.comment}
@@ -119,8 +120,10 @@ export const TableBox = memo(function TableBox({ id, data, selected }: NodeProps
               data-lit={data.lit?.has(column.name) === true}
               className="flex h-5.5 items-center gap-1.5 px-2.5 text-2xs data-[lit=true]:bg-surface data-[lit=true]:font-semibold"
             >
-              <span className="w-5 shrink-0 font-mono font-semibold text-muted">
-                {column.primaryKey ? 'PK' : foreign.has(column.name) ? 'FK' : ''}
+              <span className="flex w-8.5 shrink-0 gap-0.5">
+                {keysOf(table, column).map((kind) => (
+                  <KeyMark key={kind} kind={kind} />
+                ))}
               </span>
               <span className="min-w-0 grow truncate font-mono text-foreground">{column.name}</span>
               <span className="max-w-24 shrink-0 truncate font-mono text-muted">
@@ -135,7 +138,7 @@ export const TableBox = memo(function TableBox({ id, data, selected }: NodeProps
             </li>
           ))}
           {shape.unlisted > 0 ? (
-            <li className="flex h-5.5 items-center px-2.5 ps-9 text-2xs text-muted">
+            <li className="flex h-5.5 items-center px-2.5 ps-12.5 text-2xs text-muted">
               + {shape.unlisted} more
             </li>
           ) : null}

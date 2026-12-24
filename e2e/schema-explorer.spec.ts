@@ -76,6 +76,13 @@ async function isInside(inner: Locator, outer: Locator): Promise<boolean> {
 
 const canvasOf = (page: Page) => page.getByRole('group', { name: 'Graph of tables' })
 
+/** At phone width the graph reads as cards until the canvas is opened. */
+async function openCanvas(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    await page.getByRole('button', { name: 'Open canvas' }).click()
+  }
+}
+
 test.describe('schema explorer', () => {
   test('keeps the table asked about in view among forty neighbours', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -98,6 +105,7 @@ test.describe('schema explorer', () => {
     page,
   }) => {
     await openSchema(page, '?view=graph&table=public.parcel&hubs=show')
+    await openCanvas(page)
     const lines = canvasOf(page).locator('.react-flow__edge-path')
     await expect(lines).toHaveCount(40)
     // Rows, the fallback when the worker cannot run, would put the tables side by side.
@@ -111,6 +119,7 @@ test.describe('schema explorer', () => {
 
   test('expands a table, moves it and keeps the canvas in the address', async ({ page }) => {
     await openSchema(page, '?view=graph&table=public.parcel_scan_0')
+    await openCanvas(page)
     const canvas = canvasOf(page)
     // The table it joins is a hub, so its line is left out until asked for.
     await expect(canvas.locator('.schema-node')).toHaveCount(1)
@@ -121,6 +130,7 @@ test.describe('schema explorer', () => {
     await expect(page).toHaveURL(/canvas=/)
 
     await page.reload()
+    await openCanvas(page)
     await expect(canvas.locator('.schema-node')).toHaveCount(41)
   })
 

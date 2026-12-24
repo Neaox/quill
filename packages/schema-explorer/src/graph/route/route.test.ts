@@ -4,12 +4,13 @@ import { database, table } from '../../testing/fixtures.ts'
 import { arrangeInput, settingsOf, type Canvas } from '../canvas.ts'
 import type { Rect } from '../geometry.ts'
 import { allEdges } from '../graph.ts'
+import { freeSpot } from '../space.ts'
 import { endOf } from '../lines.ts'
 import { anchorsOf } from './anchors.ts'
 import { inRows, toElk } from './arrange.ts'
-import { arrange, keyOf, known, recent } from './engine.ts'
+import { arrange, keyOf, known, recent, TIME_LIMIT } from './engine.ts'
 import { layersOf } from './layers.ts'
-import { crosses, labelPoint, linesAt, roundedPath, segmentsOf, simplify } from './path.ts'
+import { crosses, labelSpot, linesAt, roundedPath, segmentsOf, simplify } from './path.ts'
 import { elbow, routeWires, type Terminal } from './router.ts'
 import { routesFor, whileDragging, type Card } from './routes.ts'
 
@@ -155,7 +156,13 @@ describe('lines after a table is moved', () => {
     const { input, arrangement, cards, routes } = await drawn()
     const moved = 'public.parcel_scan_3'
     const was = cards.get(moved) as Card
-    const next = new Map(cards).set(moved, { ...was, x: was.x - 400, y: was.y + 37 })
+    // Where a drag would leave it: the nearest spot clear of the others.
+    const wanted = { ...was, x: was.x - 400, y: was.y + 37 }
+    const spot = freeSpot(
+      wanted,
+      [...cards].flatMap(([id, card]) => (id === moved ? [] : [card])),
+    )
+    const next = new Map(cards).set(moved, { ...was, ...spot })
     const after = routesFor(next, input.edges, [arrangement])
     expect(under(next, after as never)).toEqual([])
     expect(rightAngled(after.values())).toBe(true)
@@ -187,12 +194,27 @@ describe('lines after a table is moved', () => {
     expect(after.get(id)).not.toEqual(route)
   })
 
-  it('draws the lines in hand quickly while they move', async () => {
+  it('draws the lines in hand under no table while they move', async () => {
     const { input, cards, routes } = await drawn()
     expect(whileDragging(cards, input.edges, routes, new Set())).toBe(routes)
     const during = whileDragging(cards, input.edges, routes, new Set(['public.van']))
-    const touched = input.edges.find((edge) => edge.from === 'public.van')
-    expect(during.get(touched?.id ?? '')?.length).toBeLessThanOrEqual(4)
+    expect(under(cards, during as never)).toEqual([])
+    // Held over another table: its lines wait to be let go rather than cross it.
+    const van = cards.get('public.van') as Card
+    const other = cards.get('public.depot') as Card
+    const over = new Map(cards).set('public.van', { ...van, x: other.x + 8, y: other.y + 8 })
+    const held = whileDragging(over, input.edges, routes, new Set(['public.van']))
+    const others = [...held].flatMap(([id, route]) => {
+      const edge = input.edges.find((each) => each.id === id)
+      return [...over].flatMap(([table_, rect]) =>
+        table_ !== edge?.from &&
+        table_ !== edge?.to &&
+        segmentsOf(route).some(([a, b]) => crosses(a, b, rect))
+          ? [`${id} under ${table_}`]
+          : [],
+      )
+    })
+    expect(others).toEqual([])
   })
 })
 
@@ -288,8 +310,12 @@ describe('the pieces', () => {
     ]
     expect(roundedPath(route)).toBe('M0 0L95 0Q100 0 100 5L100 5Q100 10 105 10L120 10')
     expect(roundedPath([])).toBe('')
-    expect(labelPoint(route)).toEqual({ x: 50, y: 0 })
-    expect(labelPoint([])).toEqual({ x: 0, y: 0 })
+    const size = { width: 40, height: 10 }
+    expect(labelSpot(route, size, [])).toEqual({ x: 30, y: -5, ...size })
+    // A table over the middle of the longest run: the name moves along it.
+    expect(labelSpot(route, size, [{ x: 40, y: -20, width: 20, height: 40 }])?.x).not.toBe(30)
+    expect(labelSpot(route, size, [{ x: -50, y: -50, width: 300, height: 100 }])).toBeUndefined()
+    expect(labelSpot([], size, [])).toBeUndefined()
     const routes = new Map([
       ['a', route],
       [
@@ -304,5 +330,50 @@ describe('the pieces', () => {
     expect(linesAt(routes, { x: 100, y: 6 }, 3)).toEqual(['a'])
     expect(simplify([...route.slice(0, 2), { x: 100, y: 0 }, { x: 140, y: 0 }])).toHaveLength(2)
     expect(endOf({ x: 0, y: 0 }, { x: 0, y: -9 })).toEqual({ x: 0, y: 0, out: -1, vertical: true })
+  })
+})
+
+describe('a layout worker that cannot run', () => {
+  const input = () => {
+    const whole = arrangeInput(settings(), everything)
+    return { ...whole, edges: whole.edges.slice(5) }
+  }
+
+  it('gives rows when its script cannot be loaded, without keeping them', async () => {
+    // A worker whose script is missing: it says so and answers nothing.
+    class Dead {
+      private fail = (): void => {}
+      addEventListener(_: 'error', listener: () => void): void {
+        this.fail = listener
+      }
+      postMessage(): void {
+        queueMicrotask(() => this.fail())
+      }
+      terminate(): void {}
+    }
+    const stand = globalThis.Worker
+    vi.resetModules()
+    globalThis.Worker = Dead as unknown as typeof Worker
+    const fresh = await import('./engine.ts')
+    const rows = await fresh.arrange(input())
+    expect(rows.rects).toEqual(inRows(input()).rects)
+    expect(fresh.known(fresh.keyOf(input()))).toBeUndefined()
+    globalThis.Worker = stand
+    expect((await fresh.arrange(input())).routes.size).toBeGreaterThan(0)
+  })
+
+  it('gives up on a layout that never answers', async () => {
+    const { default: Elk } = await import('elkjs/lib/elk-api.js')
+    const silent = vi
+      .spyOn(Elk.prototype, 'layout')
+      .mockReturnValueOnce(new Promise<never>(() => {}))
+    vi.useFakeTimers()
+    const whole = input()
+    const asked = { ...whole, edges: whole.edges.slice(1) }
+    const rows = arrange(asked)
+    await vi.advanceTimersByTimeAsync(TIME_LIMIT)
+    await expect(rows).resolves.toMatchObject({ routes: new Map() })
+    vi.useRealTimers()
+    silent.mockRestore()
   })
 })

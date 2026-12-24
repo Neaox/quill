@@ -2,6 +2,10 @@ import { useState } from 'react'
 
 import { Badge, buttonClassName, ChevronDownIcon, CopyIcon, Input, MenuButton, cx } from '@quill/ui'
 
+import { writeClipboard } from './clipboard.ts'
+import { ColumnPairs, Name } from './column-pairs.tsx'
+import { KeyMark } from './key-mark.tsx'
+import { keysOf } from './keys.ts'
 import { plural } from './plural.ts'
 import { Description } from './description.tsx'
 import { domainName, type Domain } from './grouping.ts'
@@ -129,13 +133,9 @@ function TableActions({ database, table }: { readonly database: Database; readon
     kind: 'action' as const,
     label,
     onSelect: () => {
-      // Absent outside a secure context, where this rejects like any other refusal.
-      void Promise.resolve()
-        .then(() => navigator.clipboard.writeText(text()))
-        .then(
-          () => setStatus(`Copied ${what}.`),
-          () => setStatus(`Could not copy ${what}.`),
-        )
+      void writeClipboard(text).then((copied) =>
+        setStatus(copied ? `Copied ${what}.` : `Could not copy ${what}.`),
+      )
     },
   })
   return (
@@ -205,15 +205,6 @@ function OnThisPage({ sections }: { readonly sections: readonly (readonly [strin
   )
 }
 
-/** A column's keys, spelled out so nothing rests on colour. */
-function marks(table: Table, column: Column): readonly string[] {
-  return [
-    column.primaryKey ? 'PK' : undefined,
-    table.foreignKeys.some((key) => key.columns.includes(column.name)) ? 'FK' : undefined,
-    column.unique && !column.primaryKey ? 'Unique' : undefined,
-  ].filter((mark) => mark !== undefined)
-}
-
 /** Brings the column the page was opened at into view, once, as its row appears. */
 const showRow = (row: HTMLTableRowElement | null): void => {
   row?.scrollIntoView?.({ block: 'center' })
@@ -227,16 +218,22 @@ function Targets({ table, column }: { readonly table: Table; readonly column: st
   return keys.length === 0 ? null : (
     <span className="mt-1 flex flex-col items-start gap-1">
       {keys.map((key) => (
-        <span key={`${key.targetName} ${key.columns.join()}`} className="text-muted">
-          →{' '}
-          <ViewLink to={{ view: 'table', table: key.targetName }}>
-            <code className="break-all @xl:break-normal">
-              {key.targetName.replace(/^public\./, '')}
-            </code>
-          </ViewLink>
-          {key.columns.length === 1
-            ? ''
-            : ` with ${key.columns.filter((each) => each !== column).join(', ')}`}
+        <span
+          key={`${key.targetName} ${key.columns.join()}`}
+          className="flex min-w-0 flex-col gap-0.5 text-muted"
+        >
+          <span>
+            →{' '}
+            <ViewLink to={{ view: 'table', table: key.targetName }}>
+              <code className="wrap-break-word">
+                <Name>{key.targetName.replace(/^public\./, '')}</Name>
+              </code>
+            </ViewLink>
+          </span>
+          {/* The pairs of a longer key are under References, where there is room for them. */}
+          {key.columns.length === 1 ? null : (
+            <span className="ms-4">{key.columns.length}-column key</span>
+          )}
         </span>
       ))}
     </span>
@@ -274,13 +271,15 @@ function ColumnUse({
       ) : (
         <ul>
           {shown.map(({ from, key }) => (
-            <li key={`${from} ${key.columns.join()}`}>
-              Referenced by{' '}
-              <ViewLink to={{ view: 'table', table: from, col: key.columns[0] ?? '' }}>
-                {from}
-              </ViewLink>{' '}
-              ({key.columns.join(', ')})
-              {key.onDelete === undefined ? '' : `, on delete ${key.onDelete}`}
+            <li key={`${from} ${key.columns.join()}`} className="flex flex-col gap-0.5 py-1">
+              <span>
+                Referenced by{' '}
+                <ViewLink to={{ view: 'table', table: from, col: key.columns[0] ?? '' }}>
+                  <Name>{from}</Name>
+                </ViewLink>
+              </span>
+              <ColumnPairs columns={key.columns} targetColumns={key.targetColumns} />
+              {key.onDelete === undefined ? null : <span>On delete {key.onDelete}</span>}
             </li>
           ))}
           {definitions.map(({ kind, name }) => (
@@ -387,11 +386,10 @@ function Columns({
                     >
                       {column.name}
                     </ViewLink>
-                    {marks(table, column).map((mark) => (
-                      <Badge key={mark} tone={mark === 'PK' ? 'accent' : 'neutral'}>
-                        {mark}
-                      </Badge>
+                    {keysOf(table, column).map((kind) => (
+                      <KeyMark key={kind} kind={kind} />
                     ))}
+                    {column.unique && !column.primaryKey ? <Badge>Unique</Badge> : null}
                   </span>
                   <Targets table={table} column={column.name} />
                   <span className="mt-1 flex flex-col gap-1 @xl:hidden">
@@ -453,21 +451,22 @@ function Relations({
             className="flex flex-col gap-0.5 py-1.5 text-xs"
           >
             {other === null ? (
-              <code className="break-all text-foreground">
-                {key.targetName} <span className="text-muted">(not in this snapshot)</span>
+              <code className="wrap-break-word text-foreground">
+                <Name>{key.targetName}</Name>{' '}
+                <span className="text-muted">(not in this snapshot)</span>
               </code>
             ) : (
               <ViewLink
                 to={{ view: 'table', table: other }}
-                className="w-fit rounded-sm font-mono break-all text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring pointer-coarse:py-1.5"
+                className="w-fit max-w-full rounded-sm font-mono wrap-break-word text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring pointer-coarse:py-1.5"
               >
-                {other}
+                <Name>{other}</Name>
               </ViewLink>
             )}
-            <span className="font-mono break-all text-muted">
-              {key.columns.join(', ')} → {key.targetColumns.join(', ') || key.targetName}
-              {key.onDelete === undefined ? '' : ` · on delete ${key.onDelete}`}
-            </span>
+            <ColumnPairs columns={key.columns} targetColumns={key.targetColumns} />
+            {key.onDelete === undefined ? null : (
+              <span className="text-muted">On delete {key.onDelete}</span>
+            )}
           </li>
         ))}
       </ul>

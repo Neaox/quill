@@ -49,6 +49,9 @@ describe('the canvas as a picture', () => {
         border: 'black',
         text: 'black',
         muted: 'gray',
+        accent: 'blue',
+        onAccent: 'white',
+        foreign: 'brown',
       },
       new Map(between.map((edge) => [edge.id, route])),
     )
