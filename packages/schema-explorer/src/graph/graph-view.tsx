@@ -443,7 +443,10 @@ export function GraphView({
         {
           kind: 'action',
           label: hubs === 'show' ? 'Hide links to hub tables' : 'Show links to hub tables',
-          onSelect: () => history.commit(changed(search, { hubs: hubs ? undefined : 'show' })),
+          onSelect: () => {
+            history.commit(changed(search, { hubs: hubs ? undefined : 'show' }))
+            fitTo([])
+          },
         },
         {
           kind: 'action',
@@ -830,7 +833,11 @@ export function GraphView({
             {hiddenHubEdges > 0 ? (
               <button
                 type="button"
-                onClick={() => history.commit(changed(search, { hubs: 'show' }))}
+                onClick={() => {
+                  history.commit(changed(search, { hubs: 'show' }))
+                  // The tables it brings can land outside the view, on a phone above all.
+                  fitTo([])
+                }}
                 className={linkClass}
               >
                 Show {plural(hiddenHubEdges, 'hidden hub link')}
