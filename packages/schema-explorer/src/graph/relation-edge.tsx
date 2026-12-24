@@ -1,12 +1,11 @@
 import { BaseEdge, type Edge, type EdgeProps } from '@xyflow/react'
 import { memo } from 'react'
 
-import type { End } from './geometry.ts'
-import { linePath, markAt, type Cardinality } from './lines.ts'
+import { endOf, markAt, type Cardinality } from './lines.ts'
+import { labelPoint, roundedPath, type Route } from './route/path.ts'
 
 export type RelationData = {
-  readonly source: End
-  readonly target: End
+  readonly route: Route
   readonly sourceKind: Cardinality
   readonly targetKind: Cardinality
   /** The columns, shown while the line is the subject. */
@@ -16,10 +15,16 @@ export type RelationLine = Edge<RelationData, 'relation'>
 
 export const Relation = memo(function Relation({ id, data }: EdgeProps<RelationLine>) {
   if (data === undefined) return null
-  const { path, labelX, labelY } = linePath(data.source, data.target)
+  const { route } = data
+  const [first, second] = route
+  const last = route.at(-1)
+  const before = route.at(-2)
+  if (!first || !second || !last || !before) return null
+  const path = roundedPath(route)
+  const { x: labelX, y: labelY } = labelPoint(route)
   const marks = [
-    ['source', markAt(data.source, data.sourceKind)],
-    ['target', markAt(data.target, data.targetKind)],
+    ['source', markAt(endOf(first, second), data.sourceKind)],
+    ['target', markAt(endOf(last, before), data.targetKind)],
   ] as const
   return (
     <>

@@ -11,11 +11,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cx } from '@quill/ui'
 
 import type { Database } from '../model.ts'
-import type { Canvas } from './canvas.ts'
-import { endsOf, type Placed, type TableShape } from './geometry.ts'
+import type { Canvas, Position } from './canvas.ts'
+import type { TableShape } from './geometry.ts'
 import type { Edge } from './graph.ts'
-import type { Position } from './layout.ts'
 import { cardinality } from './lines.ts'
+import { linesAt, type Route } from './route/path.ts'
+import { whileDragging, type Card } from './route/routes.ts'
 import { Relation, type RelationLine } from './relation-edge.tsx'
 import { TableBox, type TableNode, type TableNodeData } from './table-node.tsx'
 
@@ -39,7 +40,10 @@ const named = (columns: readonly string[]): string =>
   columns.length > 1 ? `${columns.at(-1)} +${columns.length - 1}` : (columns[0] ?? '')
 
 /** What a table on the canvas says about itself, apart from where it is. */
-export type TableDetails = Omit<TableNodeData, 'dim' | 'onPath'>
+export type TableDetails = Omit<TableNodeData, 'dim' | 'onPath' | 'lit'>
+
+/** How near a line the pointer counts as on it, in the drawing's units. */
+const REACH = 3
 
 export interface FitRequest {
   /** Changes each time a fit is wanted. */
@@ -66,8 +70,8 @@ export interface GraphCanvasProps {
   readonly onFlow: (flow: ReactFlowInstance<TableNode, RelationLine>) => void
   /** Filling the screen, where there is no page to scroll: the wheel moves the drawing. */
   readonly expanded: boolean
-  /** Whether the drawing runs from top to bottom. */
-  readonly down: boolean
+  /** The line of each key, by its id. */
+  readonly routes: ReadonlyMap<string, Route>
 }
 
 const reducedMotion = (): boolean =>
@@ -91,9 +95,11 @@ export function GraphCanvas({
   onMenu,
   onFlow,
   expanded,
-  down,
+  routes,
 }: GraphCanvasProps) {
   const [hovered, setHovered] = useState<string | undefined>(undefined)
+  // The lines under the pointer: one, or all that share the trunk it is on.
+  const [traced, setTraced] = useState<readonly string[]>([])
   // Where tables being dragged are, until they are let go.
   const [dragged, setDragged] = useState<ReadonlyMap<string, Position>>(new Map())
   const [flow, setFlow] = useState<ReactFlowInstance<TableNode, RelationLine> | undefined>()
@@ -106,7 +112,7 @@ export function GraphCanvas({
           const shape: TableShape | undefined = details.get(table.id)?.shape
           if (shape === undefined) return []
           const at = dragged.get(table.id) ?? table
-          const rect: Placed = {
+          const rect: Card = {
             x: at.x,
             y: at.y,
             width: shape.width,
@@ -120,17 +126,28 @@ export function GraphCanvas({
   )
 
   // What the reader is asking about: what they point at, or else what they selected.
-  const subjects = hovered === undefined ? selected : new Set([hovered])
-  const onPath = hovered === undefined && path.edges.size > 0
-  const touches = (edge: Edge): boolean =>
-    onPath ? path.edges.has(edge.id) : subjects.has(edge.from) || subjects.has(edge.to)
+  const pointed = traced.length > 0 || hovered !== undefined
+  const subjects = traced.length > 0 ? new Set<string>() : hovered ? new Set([hovered]) : selected
+  const onPath = !pointed && path.edges.size > 0
+  const touches = (edge: Edge): boolean => {
+    if (traced.length > 0) return traced.includes(edge.id)
+    return onPath ? path.edges.has(edge.id) : subjects.has(edge.from) || subjects.has(edge.to)
+  }
+  const asking = subjects.size > 0 || traced.length > 0
   const related = new Set(onPath ? path.tables : subjects)
-  if (!onPath) {
-    for (const edge of edges) {
-      if (!touches(edge)) continue
-      related.add(edge.from)
-      related.add(edge.to)
-    }
+  // The columns at both ends of the lines lit.
+  const columns = new Map<string, Set<string>>()
+  const mark = (table: string, names: readonly string[]): void => {
+    const known = columns.get(table) ?? new Set<string>()
+    for (const name of names) known.add(name)
+    columns.set(table, known)
+  }
+  for (const edge of asking ? edges : []) {
+    if (!touches(edge)) continue
+    related.add(edge.from)
+    related.add(edge.to)
+    mark(edge.from, edge.columns)
+    mark(edge.to, edge.targetColumns)
   }
 
   const nodes = [...placed].flatMap(([id, rect]): TableNode[] => {
@@ -142,45 +159,55 @@ export function GraphCanvas({
         type: 'table',
         data: {
           ...own,
-          dim: subjects.size > 0 && !related.has(id),
+          dim: asking && !related.has(id),
           onPath: path.tables.has(id),
+          lit: columns.get(id),
         },
         position: { x: rect.x, y: rect.y },
         width: rect.width,
         height: rect.height,
+        // Sizes are worked out here, so a redrawn node is never one still to be measured.
+        measured: { width: rect.width, height: rect.height },
         selected: selected.has(id),
       },
     ]
   })
 
+  const shown = whileDragging(placed, edges, routes, new Set(dragged.keys()))
+  const few = edges.filter(touches).length <= 6
   const lines = edges.flatMap((edge): RelationLine[] => {
-    const from = placed.get(edge.from)
-    const to = placed.get(edge.to)
-    if (from === undefined || to === undefined) return []
-    const ends = endsOf(from, edge.columns.at(-1), to, edge.targetColumns.at(-1), down)
+    const route = shown.get(edge.id)
+    if (route === undefined) return []
     const kinds = cardinality(database, edge)
-    const lit = subjects.size > 0 && touches(edge)
+    const lit = asking && touches(edge)
     return [
       {
         id: edge.id,
         type: 'relation',
         source: edge.from,
         target: edge.to,
-        className: cx(lit && 'is-lit', subjects.size > 0 && !lit && 'is-dim'),
+        className: cx(lit && 'is-lit', asking && !lit && 'is-dim'),
         zIndex: lit ? 1 : 0,
         data: {
-          ...ends,
+          route,
           sourceKind: kinds.source,
           targetKind: kinds.target,
           // Naming every line of a busy table at once would bury it.
           label:
-            lit && (onPath || edges.filter(touches).length <= 6)
+            lit && (onPath || few)
               ? `${named(edge.columns)} → ${named(edge.targetColumns)}`
               : undefined,
         },
       },
     ]
   })
+
+  const trace = (event: { clientX: number; clientY: number }): void => {
+    if (flow === undefined) return
+    const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    const found = linesAt(shown, at, REACH / Math.min(1, flow.getZoom()))
+    if (found.join() !== traced.join()) setTraced(found)
+  }
 
   const asked = useRef(fit.turn)
   // Synchronises the viewport, which React Flow owns, with a fit that was asked for.
@@ -266,6 +293,9 @@ export function GraphCanvas({
           elementsSelectable={false}
           disableKeyboardA11y
           onlyRenderVisibleElements={nodes.length > 60}
+          onEdgeMouseMove={trace}
+          onEdgeClick={trace}
+          onEdgeMouseLeave={() => setTraced([])}
           onNodeMouseEnter={(event, node) => {
             // A tap also "enters", and would hide what it selected.
             if (event.nativeEvent instanceof MouseEvent) setHovered(node.id)
@@ -276,7 +306,10 @@ export function GraphCanvas({
             onSelect(node.id, event.shiftKey || event.metaKey || event.ctrlKey)
           }}
           onNodeDoubleClick={(_, node) => onExpand(node.id)}
-          onPaneClick={onClear}
+          onPaneClick={() => {
+            setTraced([])
+            onClear()
+          }}
           onNodeContextMenu={(event, node) => {
             event.preventDefault()
             onMenu(node.id, { x: event.clientX, y: event.clientY })

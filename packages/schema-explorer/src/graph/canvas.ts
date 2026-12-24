@@ -9,9 +9,14 @@ import type { ExplorerState, ViewSettings } from '../view-state.ts'
 import { MOST_WITH_COLUMNS, shapeOf, type Rect, type TableShape } from './geometry.ts'
 import { hubTables } from '../hubs.ts'
 import { allEdges, domainGraph, neighbourhood, type Edge } from './graph.ts'
-import { layoutGraph, layoutNeighbourhood, type Position } from './layout.ts'
+import type { ArrangeInput, Arrangement } from './route/arrange.ts'
 
 export const MAX_CANVAS = 100
+
+export interface Position {
+  readonly x: number
+  readonly y: number
+}
 /** Between a table and the ones placed beside it. */
 const BESIDE = 96
 const BETWEEN = 16
@@ -196,24 +201,40 @@ function rects(settings: Settings, tables: readonly CanvasTable[]): ReadonlyMap<
   )
 }
 
-/** Lays the canvas out afresh, leaving pinned tables where they are. */
-export function relayout(settings: Settings, canvas: Canvas): Canvas {
+/** What the layout is asked for: the canvas's tables and the lines between them. */
+export function arrangeInput(
+  settings: Settings,
+  canvas: Canvas,
+  groupOf: (id: string) => string = () => '',
+): ArrangeInput {
   const ids = canvas.tables.map((table) => table.id)
   const sizes = shapes(settings, ids)
-  const boxes = ids.map((id) => {
-    const { width, height } = sizes.get(id) ?? { width: 0, height: 0 }
-    return settings.down ? { id, width: height, height: width } : { id, width, height }
-  })
-  const { edges } = linesBetween(settings, new Set(ids))
-  const { centre } = settings
-  const laid =
-    centre !== undefined && ids.includes(centre)
-      ? layoutNeighbourhood(centre, boxes, edges)
-      : layoutGraph(boxes, edges)
-  const at = (id: string): Position => {
-    const position = laid.get(id) ?? { x: 0, y: 0 }
-    return settings.down ? { x: position.y, y: position.x } : position
+  return {
+    boxes: ids.flatMap((id) => {
+      const shape = sizes.get(id)
+      return shape === undefined
+        ? []
+        : [
+            {
+              id,
+              group: groupOf(id),
+              width: shape.width,
+              height: shape.height,
+              columns: shape.columns,
+            },
+          ]
+    }),
+    edges: linesBetween(settings, new Set(ids)).edges,
+    down: settings.down,
   }
+}
+
+/** Puts the canvas as the layout has it, leaving pinned tables where they are. */
+export function relayout(settings: Settings, canvas: Canvas, arrangement: Arrangement): Canvas {
+  const sizes = shapes(
+    settings,
+    canvas.tables.map((table) => table.id),
+  )
   const taken: Rect[] = [
     ...rects(
       settings,
@@ -225,7 +246,7 @@ export function relayout(settings: Settings, canvas: Canvas): Canvas {
     tables: canvas.tables.map((table) => {
       if (table.pinned) return table
       const size = sizes.get(table.id) ?? { width: 0, height: 0 }
-      let { x, y } = at(table.id)
+      let { x, y } = arrangement.rects.get(table.id) ?? table
       // Only a pinned table can be in the way: the layout keeps the rest apart.
       for (;;) {
         const blocking = taken.find((rect) =>
@@ -401,16 +422,16 @@ export function decodeCanvas(database: Database, text: string): Canvas {
 
 /**
  * The canvas a view state describes: the arrangement it carries, or else the
- * table and its neighbours, or the domain, laid out.
+ * tables of the neighbourhood or the domain, `unplaced` until laid out.
  */
 export function canvasOf(
   settings: Settings,
   state: ViewSettings<'canvas' | 'domain' | 'depth'>,
   domains: readonly Domain[],
-): { readonly canvas: Canvas; readonly omitted: number } {
+): { readonly canvas: Canvas; readonly omitted: number; readonly unplaced: boolean } {
   const { database, showHubs, centre } = settings
   if (state.canvas !== undefined) {
-    return { canvas: decodeCanvas(database, state.canvas), omitted: 0 }
+    return { canvas: decodeCanvas(database, state.canvas), omitted: 0, unplaced: false }
   }
   const domain = domains.find((item) => item.id === state.domain)
   const graph =
@@ -419,7 +440,9 @@ export function canvasOf(
       : domain === undefined
         ? undefined
         : domainGraph(database, domain, { showHubs })
-  if (graph === undefined) return { canvas: { tables: [], hidden: [] }, omitted: 0 }
+  if (graph === undefined) {
+    return { canvas: { tables: [], hidden: [] }, omitted: 0, unplaced: false }
+  }
   const tables = graph.nodes.map((node) => ({ id: node.table.id, x: 0, y: 0, pinned: false }))
-  return { canvas: relayout(settings, { tables, hidden: [] }), omitted: graph.omitted }
+  return { canvas: { tables, hidden: [] }, omitted: graph.omitted, unplaced: tables.length > 0 }
 }

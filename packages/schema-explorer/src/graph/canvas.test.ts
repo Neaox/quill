@@ -5,6 +5,7 @@ import { joinTree } from '../path.ts'
 import { database, table } from '../testing/fixtures.ts'
 import {
   addTables,
+  arrangeInput,
   canvasOf,
   collapse,
   collapsible,
@@ -23,20 +24,27 @@ import {
   relayout,
   settingsOf,
   type Canvas,
+  type Settings,
 } from './canvas.ts'
-import { endsOf, shapeOf } from './geometry.ts'
+import { shapeOf } from './geometry.ts'
+import { arrange } from './route/engine.ts'
 
 const main = database()
 const settings = settingsOf(main, {})
 const empty: Canvas = { tables: [], hidden: [] }
 const ids = (canvas: Canvas) => canvas.tables.map((each) => each.id).toSorted()
 const at = (canvas: Canvas, id: string) => canvas.tables.find((each) => each.id === id)
+const laidOut = async (view: Settings, canvas: Canvas) =>
+  relayout(view, canvas, await arrange(arrangeInput(view, canvas)))
 
 describe('the canvas', () => {
-  it('starts around a table, a domain or empty', () => {
-    const around = canvasOf(settingsOf(main, { table: 'public.booking' }), {}, [])
+  it('starts around a table, a domain or empty', async () => {
+    const booking = settingsOf(main, { table: 'public.booking' })
+    const around = canvasOf(booking, {}, [])
+    expect(around.unplaced).toBe(true)
     expect(ids(around.canvas)).toContain('public.guest')
-    expect(at(around.canvas, 'public.guest')?.x).toBeGreaterThan(0)
+    const laid = await laidOut(booking, around.canvas)
+    expect(at(laid, 'public.guest')?.x).toBeGreaterThan(at(laid, 'public.booking')?.x ?? 0)
     const domains = groupDomains(main)
     const finance = canvasOf(settings, { domain: 'finance' }, domains)
     expect(ids(finance.canvas)).toContain('finance.invoice')
@@ -104,19 +112,19 @@ describe('the canvas', () => {
     ])
   })
 
-  it('moves, and lays out again around what is pinned', () => {
+  it('moves, and lays out again around what is pinned', async () => {
     let canvas = addTables(settings, empty, ['public.booking', 'public.guest'])
     canvas = move(canvas, new Map([['public.booking', { x: 500, y: 500 }]]))
     expect(at(canvas, 'public.booking')).toMatchObject({ x: 500, y: 500 })
-    const kept = relayout(settings, pin(canvas, ['public.booking'], true))
+    const kept = await laidOut(settings, pin(canvas, ['public.booking'], true))
     expect(at(kept, 'public.booking')).toMatchObject({ x: 500, y: 500 })
-    const free = relayout(settings, canvas)
+    const free = await laidOut(settings, canvas)
     expect(at(free, 'public.booking')?.x).toBeLessThan(at(free, 'public.guest')?.x ?? 0)
-    const down = relayout(settingsOf(main, { dir: 'down' }), canvas)
+    const down = await laidOut(settingsOf(main, { dir: 'down' }), canvas)
     expect(at(down, 'public.booking')?.y).toBeLessThan(at(down, 'public.guest')?.y ?? 0)
   })
 
-  it('keeps a table laid out clear of a pinned one in its way', () => {
+  it('keeps a table laid out clear of a pinned one in its way', async () => {
     const canvas: Canvas = {
       tables: [
         { id: 'public.tenant', x: 0, y: 0, pinned: true },
@@ -125,7 +133,7 @@ describe('the canvas', () => {
       hidden: [],
     }
     for (const view of [{}, { dir: 'down' as const }]) {
-      const laid = relayout(settingsOf(main, view), canvas)
+      const laid = await laidOut(settingsOf(main, view), canvas)
       expect(at(laid, 'public.booking')).not.toMatchObject({ x: 0, y: 0 })
     }
   })
@@ -173,35 +181,6 @@ describe('shapes and ends', () => {
     const named = shapeOf(booking, { ...options, cols: undefined, crowded: true })
     expect(named.columns).toEqual([])
     expect(named.height).toBeLessThan(shapeOf(booking, { ...options, cols: 'keys' }).height)
-  })
-
-  it('meets a table at its column, on the sides that face', () => {
-    const columns = booking?.columns ?? []
-    const left = { x: 0, y: 0, width: 100, height: 100, columns }
-    const right = { ...left, x: 300 }
-    const ends = endsOf(left, 'tenant_id', right, 'nothing')
-    expect([ends.source.out, ends.target.out]).toEqual([1, -1])
-    expect(ends.source.y).toBeGreaterThan(ends.target.y)
-    expect(endsOf(right, undefined, left, undefined).source.out).toBe(-1)
-    expect(endsOf(left, undefined, left, undefined).target.out).toBe(1)
-  })
-})
-
-describe('ends of a drawing that runs downwards', () => {
-  const above = { x: 0, y: 0, width: 200, height: 100, columns: [] }
-  const below = { ...above, y: 200 }
-
-  it('leaves by the bottom and arrives by the top, whichever way round', () => {
-    const down = endsOf(above, undefined, below, undefined, true)
-    expect(down.source).toEqual({ x: 100, y: 100, out: 1, vertical: true })
-    expect(down.target).toEqual({ x: 100, y: 200, out: -1, vertical: true })
-    expect(endsOf(below, undefined, above, undefined, true).source.out).toBe(-1)
-  })
-
-  it('keeps to the sides where one table is beside the other, or running across', () => {
-    const beside = { ...above, x: 400 }
-    expect(endsOf(above, undefined, beside, undefined, true).source.vertical).toBeUndefined()
-    expect(endsOf(above, undefined, below, undefined).source.vertical).toBeUndefined()
   })
 })
 

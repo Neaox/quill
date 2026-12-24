@@ -4,6 +4,7 @@ import { database } from '../testing/fixtures.ts'
 import { toMermaid, toSvg, type PictureTable } from './export.ts'
 import { allEdges } from './graph.ts'
 import { cardinality, markAt } from './lines.ts'
+import { roundedPath } from './route/path.ts'
 
 const main = database()
 
@@ -31,14 +32,29 @@ const between = allEdges(main).filter(
 
 describe('the canvas as a picture', () => {
   it('draws the tables, their columns and the lines, with text escaped', () => {
-    const { svg, width } = toSvg(main, picture(['public.booking', 'public.guest']), between, {
-      background: 'white',
-      surface: 'white',
-      raised: 'white',
-      border: 'black',
-      text: 'black',
-      muted: 'gray',
-    })
+    const route = [
+      { x: 248, y: 80 },
+      { x: 320, y: 80 },
+      { x: 320, y: 900 },
+      { x: 400, y: 900 },
+    ]
+    const { svg, width, height } = toSvg(
+      main,
+      picture(['public.booking', 'public.guest']),
+      between,
+      {
+        background: 'white',
+        surface: 'white',
+        raised: 'white',
+        border: 'black',
+        text: 'black',
+        muted: 'gray',
+      },
+      new Map(between.map((edge) => [edge.id, route])),
+    )
+    // The picture holds the lines as routed, however far they stray from the tables.
+    expect(svg).toContain(roundedPath(route))
+    expect(height).toBeGreaterThan(900)
     expect(width).toBeGreaterThan(600)
     expect(svg).toContain('>guest_id</text>')
     expect(svg).toContain('a &lt;domain&gt;')

@@ -1,9 +1,10 @@
 /** The canvas as a picture or as Mermaid, drawn from the same geometry as the screen. */
 import { entity } from '../export.ts'
 import type { Database, Table } from '../model.ts'
-import { HEADER_HEIGHT, ROW_HEIGHT, endsOf, type Placed } from './geometry.ts'
+import { HEADER_HEIGHT, ROW_HEIGHT, type Placed } from './geometry.ts'
 import type { Edge } from './graph.ts'
-import { cardinality, linePath, markAt, type Cardinality } from './lines.ts'
+import { cardinality, endOf, markAt } from './lines.ts'
+import { roundedPath, type Route } from './route/path.ts'
 
 export interface PictureTable extends Placed {
   readonly table: Table
@@ -41,27 +42,28 @@ export function toSvg(
   tables: readonly PictureTable[],
   edges: readonly Edge[],
   colours: PictureColours,
-  down = false,
+  /** The lines as they are drawn on the canvas. */
+  routes: ReadonlyMap<string, Route>,
 ): { readonly svg: string; readonly width: number; readonly height: number } {
-  const left = Math.min(0, ...tables.map((t) => t.x)) - MARGIN
-  const top = Math.min(0, ...tables.map((t) => t.y)) - MARGIN
-  const width = Math.max(0, ...tables.map((t) => t.x + t.width)) + MARGIN - left
-  const height = Math.max(0, ...tables.map((t) => t.y + t.height)) + MARGIN - top
-  const byId = new Map(tables.map((table) => [table.table.id, table]))
+  const points = [...routes.values()].flat()
+  const left = Math.min(0, ...tables.map((t) => t.x), ...points.map((p) => p.x)) - MARGIN
+  const top = Math.min(0, ...tables.map((t) => t.y), ...points.map((p) => p.y)) - MARGIN
+  const width =
+    Math.max(0, ...tables.map((t) => t.x + t.width), ...points.map((p) => p.x)) + MARGIN - left
+  const height =
+    Math.max(0, ...tables.map((t) => t.y + t.height), ...points.map((p) => p.y)) + MARGIN - top
 
   const lines = edges.flatMap((edge) => {
-    const from = byId.get(edge.from)
-    const to = byId.get(edge.to)
-    if (from === undefined || to === undefined) return []
-    const ends = endsOf(from, edge.columns.at(-1), to, edge.targetColumns.at(-1), down)
+    const route = routes.get(edge.id) ?? []
+    const [first, second] = route
+    const last = route.at(-1)
+    const before = route.at(-2)
+    if (!first || !second || !last || !before) return []
     const kinds = cardinality(database, edge)
-    const marks = (
-      [
-        [ends.source, kinds.source],
-        [ends.target, kinds.target],
-      ] as const satisfies readonly (readonly [unknown, Cardinality])[]
-    ).map(([end, kind]) => {
-      const mark = markAt(end, kind)
+    const marks = [
+      markAt(endOf(first, second), kinds.source),
+      markAt(endOf(last, before), kinds.target),
+    ].map((mark) => {
       const ring =
         mark.ring === undefined
           ? ''
@@ -69,7 +71,7 @@ export function toSvg(
       return `<path d="${mark.lines}"/>${ring}`
     })
     return [
-      `<g fill="none" stroke="${colours.muted}" stroke-width="1.25"><path d="${linePath(ends.source, ends.target).path}"/>${marks.join('')}</g>`,
+      `<g fill="none" stroke="${colours.muted}" stroke-width="1.25"><path d="${roundedPath(route)}"/>${marks.join('')}</g>`,
     ]
   })
 

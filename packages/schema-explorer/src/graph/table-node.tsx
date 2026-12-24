@@ -16,6 +16,8 @@ export type TableNodeData = {
   readonly pinned: boolean
   readonly dim: boolean
   readonly onPath: boolean
+  /** Columns at an end of a relationship being pointed at. */
+  readonly lit: ReadonlySet<string> | undefined
   /** Neighbours that expanding would add, and that collapsing would take off. */
   readonly more: number
   readonly fewer: number
@@ -112,7 +114,11 @@ export const TableBox = memo(function TableBox({ id, data, selected }: NodeProps
       {shape.columns.length + shape.unlisted === 0 ? null : (
         <ul className="border-t border-border py-1">
           {shape.columns.map((column) => (
-            <li key={column.name} className="flex h-5.5 items-center gap-1.5 px-2.5 text-2xs">
+            <li
+              key={column.name}
+              data-lit={data.lit?.has(column.name) === true}
+              className="flex h-5.5 items-center gap-1.5 px-2.5 text-2xs data-[lit=true]:bg-surface data-[lit=true]:font-semibold"
+            >
               <span className="w-5 shrink-0 font-mono font-semibold text-muted">
                 {column.primaryKey ? 'PK' : foreign.has(column.name) ? 'FK' : ''}
               </span>

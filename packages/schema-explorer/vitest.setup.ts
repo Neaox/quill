@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+
 import { cleanup, configure } from '@testing-library/react'
 import { afterEach } from 'vitest'
 
@@ -30,5 +32,14 @@ Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
   writable: true,
   configurable: true,
 })
+
+// jsdom has no workers: ELK's own stand-in runs the same layout in this thread.
+const stand: { Worker: new () => object } = createRequire(import.meta.url)(
+  'elkjs/lib/elk-worker.js',
+)
+class LayoutWorker extends stand.Worker {
+  terminate(): void {}
+}
+Object.defineProperty(globalThis, 'Worker', { value: LayoutWorker, writable: true })
 
 await preloadOverlays()

@@ -1,9 +1,8 @@
 /** A foreign key as a line: its path, and the crow's foot notation at both ends. */
-import { getBezierPath, getSmoothStepPath, Position } from '@xyflow/react'
-
 import type { Database } from '../model.ts'
 import type { End } from './geometry.ts'
 import type { Edge } from './graph.ts'
+import type { Point } from './route/path.ts'
 
 /** How many rows at one end go with one row at the other. */
 export type Cardinality = 'zeroMany' | 'zeroOne' | 'exactlyOne'
@@ -46,28 +45,9 @@ export function markAt({ x, y, out, vertical = false }: End, kind: Cardinality):
   return { lines: `M${at(0, -6)}L${at(10, 0)}L${at(0, 6)}`, ring }
 }
 
-const side = ({ out, vertical = false }: End): Position => {
-  if (vertical) return out === 1 ? Position.Bottom : Position.Top
-  return out === 1 ? Position.Right : Position.Left
-}
-
-/**
- * A curve between sides that face each other, so that lines meeting at one
- * column stay apart; a squared bracket down one side, where a curve would lie
- * along the tables' edges.
- */
-export function linePath(source: End, target: End) {
-  const ends = {
-    sourceX: source.x,
-    sourceY: source.y,
-    sourcePosition: side(source),
-    targetX: target.x,
-    targetY: target.y,
-    targetPosition: side(target),
-  }
-  const [path, labelX, labelY] =
-    source.out === target.out && source.vertical !== true
-      ? getSmoothStepPath({ ...ends, offset: 28, borderRadius: 10 })
-      : getBezierPath(ends)
-  return { path, labelX, labelY }
+/** The end of a line, from its last point and the one before: which way it leaves its table. */
+export function endOf(at: Point, next: Point): End {
+  const vertical = at.x === next.x && at.y !== next.y
+  const out = (vertical ? next.y - at.y : next.x - at.x) < 0 ? -1 : 1
+  return { x: at.x, y: at.y, out, ...(vertical ? { vertical } : {}) }
 }

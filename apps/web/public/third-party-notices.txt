@@ -1,0 +1,10 @@
+Third-party software distributed with this application
+=====================================================
+
+elkjs 0.12.2 (the layout of the schema graph), and elkjs 0.9.3 as part of Mermaid
+Copyright (c) Kiel University and others.
+Distributed unmodified under the Eclipse Public License 2.0
+(https://www.eclipse.org/legal/epl-2.0/). Its source code is available at
+https://github.com/kieler/elkjs and https://github.com/eclipse-elk/elk.
+The program is provided without warranties or conditions of any kind, and its
+contributors are not liable for damages arising from it, as the licence sets out.

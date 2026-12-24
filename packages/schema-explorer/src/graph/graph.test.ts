@@ -3,13 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { hubTables } from '../hubs.ts'
 import { domainGraph, keyColumns, neighbourhood } from './graph.ts'
 import { groupDomains } from '../grouping.ts'
-import { layoutGraph, layoutNeighbourhood } from './layout.ts'
 import { database } from '../testing/fixtures.ts'
 
 const ids = (graph: { nodes: readonly { table: { id: string } }[] }) =>
   graph.nodes.map((node) => node.table.id).toSorted()
-
-const box = (id: string) => ({ id, width: 200, height: 100 })
 
 describe('graphs', () => {
   const main = database()
@@ -86,56 +83,5 @@ describe('graphs', () => {
     expect(
       booking && keyColumns(booking, new Set(['public.tenant'])).map((column) => column.name),
     ).toEqual(['id', 'guest_id'])
-  })
-})
-
-describe('layoutNeighbourhood', () => {
-  const many = Array.from({ length: 40 }, (_, index) => `n${index}`)
-
-  it('puts what references the focus left and what it references right, in columns', () => {
-    const positions = layoutNeighbourhood('focus', ['focus', 'parent', ...many].map(box), [
-      { from: 'focus', to: 'parent' },
-      ...many.map((from) => ({ from, to: 'focus' })),
-    ])
-    expect(positions.get('focus')).toEqual({ x: 0, y: 0 })
-    expect(positions.get('parent')?.x).toBeGreaterThan(0)
-    const left = many.map((id) => positions.get(id) ?? { x: 0, y: 0 })
-    expect(left.every((at) => at.x < 0)).toBe(true)
-    expect(new Set(left.map((at) => at.x)).size).toBe(4)
-  })
-
-  it('keeps a second step on the side it was reached from, further out', () => {
-    const positions = layoutNeighbourhood('focus', ['focus', 'child', 'other'].map(box), [
-      { from: 'child', to: 'focus' },
-      { from: 'child', to: 'other' },
-    ])
-    expect(positions.get('other')?.x).toBeLessThan(positions.get('child')?.x ?? 0)
-    expect(layoutNeighbourhood('gone', [box('a')], []).size).toBe(0)
-  })
-})
-
-describe('layoutGraph', () => {
-  it('puts the referencing table left of the referenced one and loose tables beneath', () => {
-    const positions = layoutGraph(['child', 'parent', 'a', 'b', 'c', 'd'].map(box), [
-      { from: 'child', to: 'parent' },
-    ])
-    expect(positions.get('child')?.x).toBeLessThan(positions.get('parent')?.x ?? 0)
-    expect(positions.get('a')?.y).toBeGreaterThan((positions.get('child')?.y ?? 0) + 100)
-    expect(positions.get('d')?.y).toBeGreaterThan(positions.get('a')?.y ?? 0)
-  })
-
-  it('wraps a tall rank into columns', () => {
-    const many = Array.from({ length: 30 }, (_, index) => `c${index}`)
-    const positions = layoutGraph(
-      ['parent', ...many].map(box),
-      many.map((from) => ({ from, to: 'parent' })),
-    )
-    expect(new Set(many.map((id) => positions.get(id)?.x)).size).toBe(4)
-  })
-
-  it('lays out unrelated tables alone, in rows from the top', () => {
-    const positions = layoutGraph([box('a'), box('b')], [{ from: 'a', to: 'a' }])
-    expect(positions.get('a')).toEqual({ x: 0, y: 0 })
-    expect(positions.get('b')?.y).toBe(0)
   })
 })

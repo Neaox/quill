@@ -3,7 +3,7 @@
  * state, so a canvas is a link; what is selected or open is this view's own.
  */
 import type { ReactFlowInstance } from '@xyflow/react'
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import {
   Button,
@@ -25,6 +25,7 @@ import { chipStyle } from '../styles.ts'
 import { changed, type ExplorerState } from '../view-state.ts'
 import {
   addTables,
+  arrangeInput,
   canvasOf,
   collapse,
   collapsible,
@@ -41,10 +42,15 @@ import {
   settingsOf,
   shapes,
   type Canvas,
+  type Settings,
 } from './canvas.ts'
 import { download, toMermaid, toPng, toSvg, type PictureTable } from './export.ts'
 import { fitDuration, GraphCanvas, type FitRequest, type TableDetails } from './graph-canvas.tsx'
 import type { Edge } from './graph.ts'
+import { arrange, recent } from './route/engine.ts'
+import type { Route } from './route/path.ts'
+import { routesFor, type Card } from './route/routes.ts'
+import { useArrangement } from './route/use-arrangement.ts'
 import { Legend, Shortcuts } from './help.tsx'
 import { PeekPanel } from './peek-panel.tsx'
 import { TableCards } from './table-cards.tsx'
@@ -85,10 +91,29 @@ export function GraphView({
     () => settingsOf(database, { hubs, dir, cols, table: centreTable }),
     [database, hubs, dir, cols, centreTable],
   )
-  const { canvas, omitted } = useMemo(
+  const described = useMemo(
     () => canvasOf(settings, { canvas: arranged, domain: domainId, depth }, domains),
     [settings, arranged, domainId, depth, domains],
   )
+  const { omitted } = described
+  const domainOf = useMemo(() => domainOfTables(domains), [domains])
+  const groupOf = useCallback((id: string) => domainOf.get(id)?.id ?? '', [domainOf])
+  const input = useMemo(
+    () => arrangeInput(settings, described.canvas, groupOf),
+    [settings, described, groupOf],
+  )
+  const arrangement = useArrangement(input)
+  const canvas = useMemo(
+    () =>
+      described.unplaced && arrangement !== undefined
+        ? relayout(settings, described.canvas, arrangement)
+        : described.canvas,
+    [settings, described, arrangement],
+  )
+  const waiting = described.unplaced && arrangement === undefined
+  // What a layout that arrives late must still be about.
+  const latest = useRef(search)
+  latest.current = search
   const centre = settings.centre
   const domain = centre === undefined ? domains.find((item) => item.id === domainId) : undefined
   const present = useMemo(() => new Set(canvas.tables.map((table) => table.id)), [canvas])
@@ -125,7 +150,6 @@ export function GraphView({
     new Set([...selected, ...join.steps.map((step) => step.edge.to)]),
   )
 
-  const domainOf = useMemo(() => domainOfTables(domains), [domains])
   const details = useMemo(() => {
     const sizes = shapes(
       settings,
@@ -156,6 +180,24 @@ export function GraphView({
       }),
     )
   }, [settings, canvas, database, domainOf, domains, coloured, centre])
+
+  // A new array each render, the same lines: routed again only when one changes.
+  const lineKey = edges.map((edge) => edge.id).join(' ')
+  const routes = useMemo(() => {
+    const cards = new Map<string, Card>(
+      canvas.tables.flatMap(({ id, x, y }): [string, Card][] => {
+        const shape = details.get(id)?.shape
+        return shape === undefined
+          ? []
+          : [[id, { x, y, width: shape.width, height: shape.height, columns: shape.columns }]]
+      }),
+    )
+    return waiting
+      ? new Map<string, Route>()
+      : routesFor(cards, edges, arrangement === undefined ? recent() : [arrangement, ...recent()])
+    // `edges` is read through `lineKey`.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvas, details, lineKey, arrangement, waiting])
 
   // -------------------------------------------------------------------------
   // Changes
@@ -231,21 +273,31 @@ export function GraphView({
     const pinned = !isPinned(ids)
     apply(pin(canvas, ids, pinned), pinned ? 'Pinned.' : 'Unpinned.')
   }
+  /** Lays out, then does `then` unless the view has moved on meanwhile. */
+  const laidOut = (next: Settings, then: (laid: Canvas) => void): void => {
+    const asked = latest.current
+    void arrange(arrangeInput(next, canvas, groupOf)).then((found) => {
+      if (latest.current === asked) then(relayout(next, canvas, found))
+    })
+  }
   const again = (): void => {
-    apply(relayout(settings, canvas), 'Laid out again.')
-    fitTo([])
+    laidOut(settings, (laid) => {
+      apply(laid, 'Laid out again.')
+      fitTo([])
+    })
   }
   /** A setting that changes how big tables are or which way they run, so it lays out again. */
   const rearrange = (change: { dir?: 'down' | undefined; cols?: ExplorerState['cols'] }): void => {
     const next = changed(search, change)
-    history.commit(
-      next.canvas === undefined
-        ? next
-        : changed(next, {
-            canvas: encodeCanvas(database, relayout(settingsOf(database, next), canvas)),
-          }),
-    )
-    fitTo([])
+    if (next.canvas === undefined) {
+      history.commit(next)
+      fitTo([])
+      return
+    }
+    laidOut(settingsOf(database, next), (laid) => {
+      history.commit(changed(next, { canvas: encodeCanvas(database, laid) }))
+      fitTo([])
+    })
   }
   const restore = (): void => {
     grow(addTables(settings, { ...canvas, hidden: [] }, canvas.hidden), [])
@@ -290,7 +342,7 @@ export function GraphView({
         text: colour('foreground'),
         muted: colour('muted'),
       },
-      settings.down,
+      routes,
     )
     try {
       download(
@@ -688,28 +740,34 @@ export function GraphView({
         data-expanded={full}
         className="relative min-h-112 w-full grow overflow-hidden bg-background data-[expanded=true]:rounded-lg data-[expanded=true]:border data-[expanded=true]:border-border"
       >
-        <NodeActionsContext value={nodeActions}>
-          <GraphCanvas
-            database={database}
-            canvas={canvas}
-            details={details}
-            edges={edges}
-            selected={selectedSet}
-            path={path}
-            centre={centre}
-            fit={fit}
-            onSelect={select}
-            onClear={clear}
-            onMove={(to) => apply(move(canvas, to), 'Moved.')}
-            onExpand={(id) => expandAll([id])}
-            onMenu={(id, point) => openMenu(id, { ...point, width: 0, height: 0 })}
-            onFlow={(instance) => {
-              flow.current = instance
-            }}
-            expanded={full}
-            down={settings.down}
-          />
-        </NodeActionsContext>
+        {waiting ? (
+          <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">
+            Laying out {plural(present.size, 'table')}…
+          </p>
+        ) : (
+          <NodeActionsContext value={nodeActions}>
+            <GraphCanvas
+              database={database}
+              canvas={canvas}
+              details={details}
+              edges={edges}
+              selected={selectedSet}
+              path={path}
+              centre={centre}
+              fit={fit}
+              onSelect={select}
+              onClear={clear}
+              onMove={(to) => apply(move(canvas, to), 'Moved.')}
+              onExpand={(id) => expandAll([id])}
+              onMenu={(id, point) => openMenu(id, { ...point, width: 0, height: 0 })}
+              onFlow={(instance) => {
+                flow.current = instance
+              }}
+              expanded={full}
+              routes={routes}
+            />
+          </NodeActionsContext>
+        )}
         <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-start gap-1.5">
           <Toolbar
             database={database}

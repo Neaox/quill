@@ -94,6 +94,21 @@ test.describe('schema explorer', () => {
     await expect.poll(() => isInside(focus, canvas)).toBe(true)
   })
 
+  test('lays the graph out in a worker, its lines at right angles under no table', async ({
+    page,
+  }) => {
+    await openSchema(page, '?view=graph&table=public.parcel&hubs=show')
+    const lines = canvasOf(page).locator('.react-flow__edge-path')
+    await expect(lines).toHaveCount(40)
+    // Rows, the fallback when the worker cannot run, would put the tables side by side.
+    const place = await canvasOf(page)
+      .locator('.react-flow__node')
+      .evaluateAll((nodes) => new Set(nodes.map((node) => node.getBoundingClientRect().x)).size)
+    expect(place).toBeLessThan(5)
+    const paths = await lines.evaluateAll((all) => all.map((line) => line.getAttribute('d') ?? ''))
+    expect(paths.filter((path) => path.includes('C'))).toEqual([])
+  })
+
   test('expands a table, moves it and keeps the canvas in the address', async ({ page }) => {
     await openSchema(page, '?view=graph&table=public.parcel_scan_0')
     const canvas = canvasOf(page)
