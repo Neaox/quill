@@ -88,10 +88,25 @@ test.describe('schema explorer', () => {
   test('draws full screen on a phone, around the table asked about', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openSchema(page, '?view=graph&table=public.parcel')
-    await page.getByRole('button', { name: 'Full screen' }).click()
+    await page.getByRole('button', { name: 'Open canvas' }).click()
     const canvas = page.getByRole('dialog').getByRole('group', { name: 'Graph of tables' })
     const focus = canvas.locator('.schema-node[data-focus=true]')
     await expect.poll(() => isInside(focus, canvas)).toBe(true)
+  })
+
+  test('expands a table, moves it and keeps the canvas in the address', async ({ page }) => {
+    await openSchema(page, '?view=graph&table=public.parcel_scan_0')
+    const canvas = canvasOf(page)
+    // The table it joins is a hub, so its line is left out until asked for.
+    await expect(canvas.locator('.schema-node')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Show 1 hidden hub link' }).click()
+    await expect(canvas.locator('.schema-node')).toHaveCount(2)
+    await canvas.getByRole('button', { name: /^Expand public\.parcel:/ }).click()
+    await expect(canvas.locator('.schema-node')).toHaveCount(41)
+    await expect(page).toHaveURL(/canvas=/)
+
+    await page.reload()
+    await expect(canvas.locator('.schema-node')).toHaveCount(41)
   })
 
   test('finds a column by its description and lands on it', async ({ page }) => {

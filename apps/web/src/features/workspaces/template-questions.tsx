@@ -1,10 +1,9 @@
-import { Input, tv } from '@quill/ui'
+import { Input, tv, SelectField } from '@quill/ui'
 
 import type {
   TemplateDeclaration,
   TemplateQuestion,
 } from '../../lib/documents/template-declaration.ts'
-import { SelectField } from '../../lib/forms/select-field.tsx'
 
 export const templateQuestionsStyles = tv({
   slots: {

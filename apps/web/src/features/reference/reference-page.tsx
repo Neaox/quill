@@ -1,5 +1,5 @@
-import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { getRouteApi, useNavigate, useRouter } from '@tanstack/react-router'
+import { lazy, Suspense, useMemo, useState } from 'react'
 
 import { Button, Callout, Input, Spinner } from '@quill/ui'
 
@@ -11,9 +11,13 @@ import {
   type ReferenceKind,
   type ReferenceSnapshotDto,
 } from '../../lib/api/index.ts'
-import { readSchemaModel } from './schema/model.ts'
-import { SchemaExplorer } from './schema/schema-explorer.tsx'
-import type { SchemaSearch } from './schema/view-state.ts'
+import { importOnDemand } from '../../lib/on-demand-imports.ts'
+import type { ExplorerState } from '@quill/schema-explorer/view-state'
+
+// The explorer is for the schema tab alone, and loads with it.
+const SchemaExplorer = lazy(async () => ({
+  default: (await importOnDemand(() => import('@quill/schema-explorer'))).SchemaExplorer,
+}))
 
 const routeApi = getRouteApi('/_authenticated/w/$workspaceSlug/reference')
 
@@ -187,24 +191,34 @@ function Snapshot({
   )
 }
 
+/** The explorer, told where its views live: the state is this route's search params. */
 function SchemaContents({
   artifact,
   search,
   query,
 }: {
   readonly artifact: ReferenceArtifact
-  readonly search: SchemaSearch
+  readonly search: ExplorerState
   readonly query: string
 }) {
-  const model = useMemo(() => readSchemaModel(artifact), [artifact])
-  if (model === null) {
-    return (
-      <Callout tone="danger" title="This schema artifact cannot be read">
-        Its shape is not the one this page knows. Ingest a snapshot from the current reader.
-      </Callout>
-    )
-  }
-  return <SchemaExplorer model={model} search={search} query={query} />
+  const { workspaceSlug } = routeApi.useParams()
+  const navigate = useNavigate()
+  const router = useRouter()
+  const to = '/w/$workspaceSlug/reference'
+  const params = { workspaceSlug }
+  return (
+    <Suspense fallback={<Spinner />}>
+      <SchemaExplorer
+        snapshot={artifact}
+        state={search}
+        initialQuery={query}
+        hrefFor={(next) => router.buildLocation({ to, params, search: next }).href}
+        onStateChange={(next, { replace = false } = {}) => {
+          void navigate({ to, params, search: next, replace, resetScroll: !replace })
+        }}
+      />
+    </Suspense>
+  )
 }
 
 function FilterForm({

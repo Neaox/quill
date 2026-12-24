@@ -1,0 +1,180 @@
+/** The canvas as a picture or as Mermaid, drawn from the same geometry as the screen. */
+import { entity } from '../export.ts'
+import type { Database, Table } from '../model.ts'
+import { HEADER_HEIGHT, ROW_HEIGHT, endsOf, type Placed } from './geometry.ts'
+import type { Edge } from './graph.ts'
+import { cardinality, linePath, markAt, type Cardinality } from './lines.ts'
+
+export interface PictureTable extends Placed {
+  readonly table: Table
+  readonly title: string
+  readonly domain: string
+  /** A colour for the table's domain, or none when domains are not coloured. */
+  readonly tint: string | undefined
+  readonly unlisted: number
+}
+
+export interface PictureColours {
+  readonly background: string
+  readonly surface: string
+  readonly raised: string
+  readonly border: string
+  readonly text: string
+  readonly muted: string
+}
+
+const escape = (text: string): string =>
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+
+/** A picture's text cannot wrap or clip itself, so it is cut to what fits. */
+const cut = (text: string, most: number): string =>
+  text.length > most ? `${text.slice(0, most - 1)}…` : text
+
+const MARGIN = 48
+
+export function toSvg(
+  database: Database,
+  tables: readonly PictureTable[],
+  edges: readonly Edge[],
+  colours: PictureColours,
+  down = false,
+): { readonly svg: string; readonly width: number; readonly height: number } {
+  const left = Math.min(0, ...tables.map((t) => t.x)) - MARGIN
+  const top = Math.min(0, ...tables.map((t) => t.y)) - MARGIN
+  const width = Math.max(0, ...tables.map((t) => t.x + t.width)) + MARGIN - left
+  const height = Math.max(0, ...tables.map((t) => t.y + t.height)) + MARGIN - top
+  const byId = new Map(tables.map((table) => [table.table.id, table]))
+
+  const lines = edges.flatMap((edge) => {
+    const from = byId.get(edge.from)
+    const to = byId.get(edge.to)
+    if (from === undefined || to === undefined) return []
+    const ends = endsOf(from, edge.columns.at(-1), to, edge.targetColumns.at(-1), down)
+    const kinds = cardinality(database, edge)
+    const marks = (
+      [
+        [ends.source, kinds.source],
+        [ends.target, kinds.target],
+      ] as const satisfies readonly (readonly [unknown, Cardinality])[]
+    ).map(([end, kind]) => {
+      const mark = markAt(end, kind)
+      const ring =
+        mark.ring === undefined
+          ? ''
+          : `<circle cx="${mark.ring.x}" cy="${mark.ring.y}" r="3.5" fill="${colours.background}"/>`
+      return `<path d="${mark.lines}"/>${ring}`
+    })
+    return [
+      `<g fill="none" stroke="${colours.muted}" stroke-width="1.25"><path d="${linePath(ends.source, ends.target).path}"/>${marks.join('')}</g>`,
+    ]
+  })
+
+  const boxes = tables.map((item) => {
+    const foreign = new Set(item.table.foreignKeys.flatMap((key) => key.columns))
+    const text = (x: number, y: number, value: string, extra = `fill="${colours.text}"`) =>
+      `<text x="${x}" y="${y}" ${extra}>${escape(value)}</text>`
+    const chars = Math.floor((item.width - 24) / 7)
+    const rows = item.columns.map((column, index) => {
+      const y = item.y + HEADER_HEIGHT + 19 + index * ROW_HEIGHT
+      const mark = column.primaryKey ? 'PK' : foreign.has(column.name) ? 'FK' : ''
+      const type = cut(`${column.type}${column.nullable ? '?' : ''}`, 16)
+      return [
+        text(item.x + 10, y, mark, `fill="${colours.muted}"`),
+        text(item.x + 34, y, cut(column.name, chars - type.length - 6)),
+        text(item.x + item.width - 10, y, type, `fill="${colours.muted}" text-anchor="end"`),
+      ].join('')
+    })
+    if (item.unlisted > 0) {
+      const y = item.y + HEADER_HEIGHT + 19 + item.columns.length * ROW_HEIGHT
+      rows.push(text(item.x + 34, y, `+ ${item.unlisted} more`, `fill="${colours.muted}"`))
+    }
+    return [
+      `<rect x="${item.x}" y="${item.y}" width="${item.width}" height="${item.height}" rx="8" fill="${colours.raised}" stroke="${colours.border}"/>`,
+      item.tint === undefined
+        ? ''
+        : `<rect x="${item.x + 8}" y="${item.y}" width="${item.width - 16}" height="4" rx="2" fill="${item.tint}"/>`,
+      text(
+        item.x + 10,
+        item.y + 21,
+        cut(item.title, chars),
+        `fill="${colours.text}" font-weight="700"`,
+      ),
+      text(
+        item.x + 10,
+        item.y + 37,
+        cut(item.domain, chars),
+        `fill="${colours.muted}" font-size="10"`,
+      ),
+      rows.length === 0
+        ? ''
+        : `<path d="M${item.x} ${item.y + HEADER_HEIGHT}h${item.width}" stroke="${colours.border}"/>`,
+      ...rows,
+    ].join('')
+  })
+
+  return {
+    width,
+    height,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11"><rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${colours.background}"/>${lines.join('')}${boxes.join('')}</svg>`,
+  }
+}
+
+const word = (type: string): string => type.replaceAll(/[^\w[\]]+/g, '_') || 'unknown'
+
+export function toMermaid(
+  database: Database,
+  tables: readonly Pick<PictureTable, 'table' | 'columns'>[],
+  edges: readonly Edge[],
+): string {
+  const entities = tables.flatMap(({ table, columns }) => {
+    const foreign = new Set(table.foreignKeys.flatMap((key) => key.columns))
+    if (columns.length === 0) return [`  ${entity(table.id)}`]
+    return [
+      `  ${entity(table.id)} {`,
+      ...columns.map((column) => {
+        const mark = column.primaryKey ? ' PK' : foreign.has(column.name) ? ' FK' : ''
+        return `    ${word(column.type)} ${column.name.replaceAll(/\W/g, '_')}${mark}`
+      }),
+      '  }',
+    ]
+  })
+  const relations = edges.map((edge) => {
+    const kinds = cardinality(database, edge)
+    const left = kinds.target === 'zeroOne' ? '|o' : '||'
+    const right = kinds.source === 'zeroOne' ? 'o|' : 'o{'
+    return `  ${entity(edge.to)} ${left}--${right} ${entity(edge.from)} : "${edge.columns.join(', ')}"`
+  })
+  return ['erDiagram', ...entities, ...relations].join('\n')
+}
+
+export function download(name: string, blob: Blob): void {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = name
+  link.click()
+  // After the browser has started reading it.
+  setTimeout(() => URL.revokeObjectURL(link.href), 0)
+}
+
+/** Twice the size, so text stays sharp when the picture is scaled into a document. */
+export async function toPng(svg: string, width: number, height: number): Promise<Blob> {
+  const image = new Image()
+  // A data URL, the one image source besides our own that the server's policy allows.
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  await image.decode()
+  // Browsers refuse a canvas much past this.
+  const scale = Math.min(2, 8192 / Math.max(width, height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(width * scale)
+  canvas.height = Math.ceil(height * scale)
+  const context = canvas.getContext('2d')
+  if (context === null) throw new Error('no drawing surface')
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob === null ? reject(new Error('no image')) : resolve(blob)))
+  })
+}

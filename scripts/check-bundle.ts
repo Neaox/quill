@@ -150,7 +150,10 @@ const ROUTES: readonly RouteConfig[] = [
     ],
     budgetBytes: undefined,
     // The graph libraries, loaded only when a graph is opened.
-    onDemand: ['src/features/reference/schema/graph-canvas.tsx'],
+    onDemand: [
+      '../../packages/schema-explorer/src/index.ts',
+      '../../packages/schema-explorer/src/graph/graph-view.tsx',
+    ],
   },
   {
     name: 'editor',

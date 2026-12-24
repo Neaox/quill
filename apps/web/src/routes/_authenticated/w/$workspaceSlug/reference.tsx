@@ -1,15 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 
+import { readExplorerState, type ExplorerState } from '@quill/schema-explorer/view-state'
+
 import { ReferencePage } from '../../../../features/reference/reference-page.tsx'
-import {
-  readSchemaSearch,
-  type SchemaSearch,
-} from '../../../../features/reference/schema/view-state.ts'
 import { RouteNotice } from '../../../../features/workspaces/route-notice.tsx'
 import { referenceQueryOptions, workspaceQueryOptions } from '../../../../lib/api/index.ts'
 
 /** The kind, search and view on display, as URL state so a view is linkable (ADR-013). */
-export interface ReferenceRouteSearch extends SchemaSearch {
+export interface ReferenceRouteSearch extends ExplorerState {
   kind?: 'code' | 'schema'
   q?: string
 }
@@ -46,7 +44,7 @@ export const Route = createFileRoute('/_authenticated/w/$workspaceSlug/reference
           ? { kind: 'schema' as const }
           : {}),
       ...(typeof q === 'string' && q.trim() !== '' ? { q } : {}),
-      ...(kind === 'code' ? {} : readSchemaSearch(search)),
+      ...(kind === 'code' ? {} : readExplorerState(search)),
     }
   },
   loaderDeps: ({ search }) => ({ kind: search.kind ?? ('schema' as const) }),

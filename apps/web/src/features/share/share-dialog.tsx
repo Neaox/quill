@@ -11,6 +11,7 @@ import {
   Spinner,
   toMoment,
   tv,
+  SelectField,
 } from '@quill/ui'
 
 import {
@@ -22,7 +23,6 @@ import {
 } from '../../lib/api/index.ts'
 import { useCreateShareLink, useRevokeShareLink, useShareLinks } from '../../lib/api/share-links.ts'
 import { now } from '../../lib/time/clock.ts'
-import { SelectField } from '../../lib/forms/select-field.tsx'
 import { FormError } from '../../lib/forms/form-error.tsx'
 import { ConfirmDeleteDialog } from '../dialogs/confirm-delete-dialog.tsx'
 import { ShareLinkAddress } from './share-link-address.tsx'

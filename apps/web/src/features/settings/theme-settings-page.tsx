@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 
-import { Button, Input, tv } from '@quill/ui'
+import { Button, Input, tv, SelectField } from '@quill/ui'
 
 import {
   BUILTIN_THEMES,
@@ -23,7 +23,6 @@ import {
   type OrganisationSettings,
   type ThemeSettings,
 } from '../../lib/api/index.ts'
-import { SelectField } from '../../lib/forms/select-field.tsx'
 import { COMPACT_EDITOR_QUERY, useMediaQuery } from '../layout/use-media-query.ts'
 import { ColourControl } from './colour/colour-control.tsx'
 import { ToneControl } from './colour/tone-control.tsx'

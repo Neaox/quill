@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 
-import { Button, Callout, Input, Spinner, textLinkClassName } from '@quill/ui'
+import { Button, Callout, Input, Spinner, textLinkClassName, SelectField } from '@quill/ui'
 import { defaultForgeViewTemplate } from '@quill/domain'
 
 import {
@@ -21,7 +21,6 @@ import {
 } from '../../lib/api/index.ts'
 import { request } from '../../lib/api/http.ts'
 import { RadioChoice } from '../../lib/forms/radio-choice.tsx'
-import { SelectField } from '../../lib/forms/select-field.tsx'
 import { SettingsSection } from '../settings/settings-frame.tsx'
 import { UnsavedChangesGuard } from '../settings/unsaved-changes-guard.tsx'
 import { ConfirmDeleteDialog } from '../dialogs/confirm-delete-dialog.tsx'
