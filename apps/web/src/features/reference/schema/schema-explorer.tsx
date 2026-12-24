@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Callout } from '@quill/ui'
 
@@ -11,6 +11,7 @@ import type { SchemaModel } from './model.ts'
 import { Overview } from './overview.tsx'
 import { plural } from './plural.ts'
 import { QuickSearch } from './quick-search.tsx'
+import { Results } from './results.tsx'
 import { TablePage } from './table-page.tsx'
 import { useGoToView, ViewLink } from './view-link.tsx'
 import type { SchemaSearch } from './view-state.ts'
@@ -23,17 +24,31 @@ export function SchemaExplorer({
   model,
   search,
   query,
-  onQuery,
 }: {
   readonly model: SchemaModel
   readonly search: SchemaSearch
+  /** What the search field starts with, from a shared link. */
   readonly query: string
-  readonly onQuery: (value: string) => void
 }) {
   const go = useGoToView()
   const [browsing, setBrowsing] = useState(false)
   const database = model.databases.find((item) => item.name === search.db) ?? model.databases[0]
   const domains = useMemo(() => (database === undefined ? [] : groupDomains(database)), [database])
+  const closeList = useCallback(() => setBrowsing(false), [])
+  // A new view is announced by moving to its heading: the link followed may be gone,
+  // and focus left on nothing says nothing. A field somebody is using keeps it.
+  const shownView = `${database?.name} ${search.view} ${search.table} ${search.domain} ${search.find}`
+  const lastView = useRef(shownView)
+  // Synchronises the document's focus with the view the router shows.
+  useEffect(() => {
+    if (lastView.current === shownView) return
+    lastView.current = shownView
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) return
+    const heading = ['schema-table', 'schema-graph', 'schema-path', 'schema-results']
+      .map((id) => document.getElementById(id))
+      .find((element) => element !== null)
+    ;(heading ?? document.getElementById('reference-contents'))?.focus({ preventScroll: true })
+  }, [shownView])
   if (database === undefined) return null
 
   const view = search.view ?? 'overview'
@@ -41,7 +56,7 @@ export function SchemaExplorer({
 
   return (
     <section aria-labelledby="reference-contents" className="@container flex flex-col gap-4">
-      <h2 id="reference-contents" className="sr-only">
+      <h2 id="reference-contents" tabIndex={-1} className="sr-only">
         Schema of {database.name}
       </h2>
       <div className="grid items-end gap-3 @xl:grid-cols-[auto_minmax(0,32rem)]">
@@ -58,13 +73,7 @@ export function SchemaExplorer({
             ))}
           </SelectField>
         ) : null}
-        <QuickSearch
-          key={database.name}
-          database={database}
-          functions={model.functions}
-          query={query}
-          onQuery={onQuery}
-        />
+        <QuickSearch model={model} current={database.name} initial={query} />
       </div>
 
       <nav aria-label="Schema views" className="flex border-b border-border">
@@ -110,16 +119,18 @@ export function SchemaExplorer({
               key={database.name}
               domains={domains}
               current={view === 'table' || view === 'graph' ? table?.id : undefined}
-              onNavigate={() => setBrowsing(false)}
+              onNavigate={closeList}
             />
           </div>
         </div>
 
-        <div className="@container min-w-0">
+        <div id="schema-main" tabIndex={-1} className="@container min-w-0">
           {view === 'graph' ? (
             <GraphView database={database} domains={domains} search={search} />
           ) : view === 'path' ? (
-            <JoinPath database={database} from={search.from} to={search.to} />
+            <JoinPath database={database} search={search} />
+          ) : view === 'search' ? (
+            <Results model={model} current={database.name} find={search.find ?? ''} />
           ) : view === 'table' ? (
             table === undefined ? (
               <Callout tone="warning" title="No such table">
@@ -131,10 +142,16 @@ export function SchemaExplorer({
                 database={database}
                 table={table}
                 domain={domainOfTables(domains).get(table.id)}
+                column={search.col}
               />
             )
           ) : (
-            <Overview database={database} domains={domains} functions={model.functions} />
+            <Overview
+              database={database}
+              domains={domains}
+              functions={model.functions}
+              namespaces={model.namespaces}
+            />
           )}
         </div>
       </div>

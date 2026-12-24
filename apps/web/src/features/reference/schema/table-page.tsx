@@ -5,6 +5,8 @@ import { Badge, Input } from '@quill/ui'
 import { plural } from './plural.ts'
 import type { Domain } from './grouping.ts'
 import type { Column, Database, ForeignKey, NamedDefinition, Table } from './model.ts'
+import { columnUse, markdownTable, mermaidDiagram } from './export.ts'
+import { chipStyle } from './styles.ts'
 import { columnList, quoteTable, selectSql } from './sql.ts'
 import { CopyButton } from './copy-button.tsx'
 import { ViewLink } from './view-link.tsx'
@@ -19,10 +21,13 @@ export function TablePage({
   database,
   table,
   domain,
+  column,
 }: {
   readonly database: Database
   readonly table: Table
   readonly domain: Domain | undefined
+  /** The column the page was opened at. */
+  readonly column: string | undefined
 }) {
   const incoming = database.referencedBy.get(table.id) ?? []
   return (
@@ -36,6 +41,7 @@ export function TablePage({
         <div className="flex flex-wrap items-center gap-2">
           <h3
             id="schema-table"
+            tabIndex={-1}
             className="font-mono text-lg font-semibold break-all text-foreground"
           >
             {table.id}
@@ -58,6 +64,8 @@ export function TablePage({
           <CopyButton text={quoteTable(table)}>Copy name</CopyButton>
           <CopyButton text={columnList(table)}>Copy columns</CopyButton>
           <CopyButton text={selectSql(table)}>Copy SELECT</CopyButton>
+          <CopyButton text={markdownTable(table)}>Copy Markdown</CopyButton>
+          <CopyButton text={mermaidDiagram(database, table)}>Copy Mermaid</CopyButton>
           <ViewLink to={{ view: 'graph', table: table.id }} className={actionClass}>
             Show in graph
           </ViewLink>
@@ -67,7 +75,25 @@ export function TablePage({
         </div>
       </header>
 
-      <Columns key={table.id} table={table} />
+      <SectionBar
+        sections={[
+          ['schema-columns', 'Columns'],
+          ['schema-references', 'References'],
+          ['schema-referenced-by', 'Referenced by'],
+          ...[
+            ['Indexes', table.indexes],
+            ['Checks', table.checks],
+            ['Policies', table.policies],
+            ['Triggers', table.triggers],
+          ].flatMap(([title, items]) =>
+            typeof title === 'string' && items && items.length > 0
+              ? [[`schema-${title.toLowerCase()}`, title] as const]
+              : [],
+          ),
+        ]}
+      />
+
+      <Columns key={table.id} database={database} table={table} selected={column} />
 
       <div className="grid gap-6 @3xl:grid-cols-2">
         <Relations
@@ -94,6 +120,31 @@ export function TablePage({
   )
 }
 
+/** Jumps to a part of a long page, and stays in reach while reading it. */
+function SectionBar({ sections }: { readonly sections: readonly (readonly [string, string])[] }) {
+  return (
+    <nav
+      aria-label="Sections of this table"
+      className="sticky top-(--sticky-chrome-top) z-10 -my-2 flex gap-1 overflow-x-auto bg-background py-1.5"
+    >
+      {sections.map(([id, title]) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => {
+            const target = document.getElementById(id)
+            if (target instanceof HTMLDetailsElement) target.open = true
+            target?.scrollIntoView?.({ block: 'start' })
+          }}
+          className={chipStyle({ shape: 'bar' })}
+        >
+          {title}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
 /** A column's keys, spelled out so nothing rests on colour. */
 function marks(table: Table, column: Column): readonly string[] {
   return [
@@ -103,7 +154,80 @@ function marks(table: Table, column: Column): readonly string[] {
   ].filter((mark) => mark !== undefined)
 }
 
-function Columns({ table }: { readonly table: Table }) {
+/** Brings the column the page was opened at into view, once, as its row appears. */
+const showRow = (row: HTMLTableRowElement | null): void => {
+  row?.scrollIntoView?.({ block: 'center' })
+}
+
+/** Where a column's foreign keys point, each table a link. */
+function Targets({ table, column }: { readonly table: Table; readonly column: string }) {
+  const keys = table.foreignKeys.filter(
+    (key) => key.columns.includes(column) && key.target !== null,
+  )
+  return keys.length === 0 ? null : (
+    <span className="mt-1 flex flex-col items-start gap-1">
+      {keys.map((key) => (
+        <span key={`${key.targetName} ${key.columns.join()}`} className="text-muted">
+          →{' '}
+          <ViewLink to={{ view: 'table', table: key.targetName }}>
+            <code className="break-all">{key.targetName}</code>
+          </ViewLink>
+          {key.columns.length === 1
+            ? ''
+            : ` with ${key.columns.filter((each) => each !== column).join(', ')}`}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function ColumnUse({
+  database,
+  table,
+  column,
+}: {
+  readonly database: Database
+  readonly table: Table
+  readonly column: string
+}) {
+  const { incoming, definitions } = columnUse(database, table, column)
+  return (
+    <div className="flex flex-col items-start gap-1 text-xs text-muted">
+      {incoming.length === 0 && definitions.length === 0 ? (
+        <p>No key, index, check, policy or trigger of this table names it.</p>
+      ) : (
+        <ul>
+          {incoming.map(({ from, key }) => (
+            <li key={`${from} ${key.columns.join()}`}>
+              Referenced by{' '}
+              <ViewLink to={{ view: 'table', table: from, col: key.columns[0] ?? '' }}>
+                {from}
+              </ViewLink>{' '}
+              ({key.columns.join(', ')})
+              {key.onDelete === undefined ? '' : `, on delete ${key.onDelete}`}
+            </li>
+          ))}
+          {definitions.map(({ kind, name }) => (
+            <li key={`${kind} ${name}`}>
+              {kind} <code className="break-all">{name}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      <CopyButton text={window.location.href}>Copy link to column</CopyButton>
+    </div>
+  )
+}
+
+function Columns({
+  database,
+  table,
+  selected,
+}: {
+  readonly database: Database
+  readonly table: Table
+  readonly selected: string | undefined
+}) {
   const [filter, setFilter] = useState('')
   const needle = filter.trim().toLowerCase()
   const columns = table.columns.filter((column) =>
@@ -114,7 +238,7 @@ function Columns({ table }: { readonly table: Table }) {
   return (
     <section aria-labelledby="schema-columns" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h4 id="schema-columns" className="text-sm font-semibold text-foreground">
+        <h4 id="schema-columns" className="scroll-mt-32 text-sm font-semibold text-foreground">
           {needle === ''
             ? plural(table.columns.length, 'column')
             : `${columns.length} of ${plural(table.columns.length, 'column')}`}
@@ -131,9 +255,13 @@ function Columns({ table }: { readonly table: Table }) {
       <table className="w-full border-collapse text-start text-xs">
         <caption className="sr-only">Columns of {table.id}</caption>
         <thead className="@max-2xl:sr-only">
-          <tr className="border-b border-border text-start text-muted">
+          <tr className="text-start text-muted">
             {['Column', 'Type', 'Null', 'Default', 'Description'].map((heading) => (
-              <th key={heading} scope="col" className="py-1.5 pe-3 text-start font-medium">
+              <th
+                key={heading}
+                scope="col"
+                className="border-b border-border bg-background py-1.5 pe-3 text-start font-medium @2xl:sticky @2xl:top-[calc(var(--sticky-chrome-top)+2.5rem)]"
+              >
                 {heading}
               </th>
             ))}
@@ -141,18 +269,28 @@ function Columns({ table }: { readonly table: Table }) {
         </thead>
         <tbody>
           {columns.map((column) => (
-            <tr key={column.name} className="border-b border-border/60 align-top last:border-0">
-              <th scope="row" className="py-2 pe-3 text-start font-normal">
-                <span className="flex flex-wrap items-center gap-1.5 @2xl:flex-nowrap">
-                  <code className="font-mono font-medium break-all text-foreground @2xl:break-normal">
+            <tr
+              key={column.name}
+              ref={column.name === selected ? showRow : undefined}
+              data-selected={column.name === selected}
+              className="border-b border-border/60 align-top last:border-0 data-[selected=true]:bg-accent-subtle"
+            >
+              <th scope="row" className="py-2 ps-1 pe-3 text-start font-normal">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <ViewLink
+                    to={{ view: 'table', table: table.id, col: column.name }}
+                    aria-current={column.name === selected ? 'page' : undefined}
+                    className="rounded-sm font-mono font-medium break-all text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring pointer-coarse:py-2 @2xl:break-normal"
+                  >
                     {column.name}
-                  </code>
+                  </ViewLink>
                   {marks(table, column).map((mark) => (
                     <Badge key={mark} tone={mark === 'PK' ? 'accent' : 'neutral'}>
                       {mark}
                     </Badge>
                   ))}
                 </span>
+                <Targets table={table} column={column.name} />
                 <span className="mt-1 flex flex-col gap-1 @2xl:hidden">
                   <span className="font-mono break-all text-muted">
                     {column.type}
@@ -163,6 +301,9 @@ function Columns({ table }: { readonly table: Table }) {
                     <span className="text-body">{column.comment}</span>
                   )}
                 </span>
+                {column.name === selected ? (
+                  <ColumnUse database={database} table={table} column={column.name} />
+                ) : null}
               </th>
               <td className="py-2 pe-3 font-mono text-muted @max-2xl:hidden">{column.type}</td>
               <td className="py-2 pe-3 text-muted @max-2xl:hidden">
@@ -201,7 +342,7 @@ function Relations({
   const id = `schema-${title.toLowerCase().replaceAll(' ', '-')}`
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
-      <h4 id={id} className="text-sm font-semibold text-foreground">
+      <h4 id={id} className="scroll-mt-32 text-sm font-semibold text-foreground">
         {title} {items.length === 0 ? null : <span className="text-muted">({items.length})</span>}
       </h4>
       {items.length === 0 ? <p className="text-xs text-muted">{empty}</p> : null}
@@ -252,7 +393,10 @@ function Definitions({
 }) {
   if (items.length === 0) return null
   return (
-    <details className="rounded-lg border border-border px-4 py-2.5">
+    <details
+      id={`schema-${title.toLowerCase()}`}
+      className="scroll-mt-32 rounded-lg border border-border px-4 py-2.5"
+    >
       <summary className="cursor-pointer text-sm font-medium text-foreground">
         {title} <span className="text-muted">({items.length})</span>
       </summary>

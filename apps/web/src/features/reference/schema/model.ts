@@ -68,6 +68,8 @@ export interface SchemaFunction {
 export interface SchemaModel {
   readonly databases: readonly Database[]
   readonly functions: readonly SchemaFunction[]
+  /** What each schema is for, where its database says. */
+  readonly namespaces: ReadonlyMap<string, string>
 }
 
 type Json = Record<string, unknown>
@@ -129,6 +131,13 @@ export function readSchemaModel(artifact: unknown): SchemaModel | null {
   return {
     databases: databases.length === 0 ? [buildDatabase(fallback, [])] : databases,
     functions,
+    namespaces: new Map(
+      records(artifact['namespaces']).flatMap((value) => {
+        const name = text(value, 'name')
+        const comment = text(value, 'comment')
+        return name === undefined || comment === undefined ? [] : [[name, comment] as const]
+      }),
+    ),
   }
 }
 

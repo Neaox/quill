@@ -1,23 +1,30 @@
+import { memo, useState } from 'react'
+
+import { cx } from '@quill/ui'
+
+import { DomainMap } from './domain-map.tsx'
 import { plural } from './plural.ts'
 import { hubTables } from './graph.ts'
 import { domainName, summariseDomains, type Domain, type DomainSummary } from './grouping.ts'
 import type { Database, SchemaFunction, Table } from './model.ts'
-import { ViewLink } from './view-link.tsx'
+import { linkClass, ViewLink } from './view-link.tsx'
 
 const START_HERE = 6
-const LISTED_TABLES = 8
-const LISTED_LINKS = 4
+const LISTED_LINKS = 3
 
-/** What a newcomer reads first: the domains, and the tables everything points at. */
-export function Overview({
+/** What a newcomer reads first: how the domains connect, and the tables everything points at. */
+export const Overview = memo(function Overview({
   database,
   domains,
   functions,
+  namespaces,
 }: {
   readonly database: Database
   readonly domains: readonly Domain[]
   readonly functions: readonly SchemaFunction[]
+  readonly namespaces: ReadonlyMap<string, string>
 }) {
+  const hubs = hubTables(database)
   const referenced = [...database.referencedBy]
     .flatMap(([id, incoming]) => {
       const table = database.byId.get(id)
@@ -25,7 +32,7 @@ export function Overview({
     })
     .toSorted((left, right) => right.count - left.count)
     .slice(0, START_HERE)
-  const summaries = summariseDomains(database, domains, hubTables(database))
+  const summaries = summariseDomains(database, domains, hubs)
   const relationships = database.tables.reduce((sum, table) => sum + table.foreignKeys.length, 0)
 
   return (
@@ -34,6 +41,8 @@ export function Overview({
         {plural(database.tables.length, 'table')} in {plural(domains.length, 'domain')}, joined by{' '}
         {plural(relationships, 'foreign key')}.
       </p>
+
+      <DomainMap summaries={summaries} />
 
       {referenced.length === 0 ? null : (
         <section aria-labelledby="schema-start" className="flex flex-col gap-3">
@@ -57,13 +66,21 @@ export function Overview({
         <h3 id="schema-domains" className="text-base font-semibold text-foreground">
           Domains
         </h3>
-        <ul className="grid items-start gap-3 @2xl:grid-cols-2">
-          {summaries.map((summary) => (
-            <li key={summary.domain.id}>
-              <DomainCard summary={summary} />
-            </li>
-          ))}
-        </ul>
+        {[...Map.groupBy(summaries, (summary) => summary.domain.schema)].map(([schema, group]) => (
+          <div key={schema} className="flex flex-col gap-1">
+            <h4 className="section-label">{schema}</h4>
+            {namespaces.get(schema) === undefined ? null : (
+              <p className="line-clamp-2 text-xs text-muted">{namespaces.get(schema)}</p>
+            )}
+            <ul className="flex flex-col divide-y divide-border/60">
+              {group.toSorted(bySize).map((summary) => (
+                <li key={summary.domain.id}>
+                  <DomainRow summary={summary} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </section>
 
       {functions.length === 0 ? null : (
@@ -71,27 +88,71 @@ export function Overview({
           <h3 id="schema-functions" className="text-base font-semibold text-foreground">
             Functions
           </h3>
-          {functions.map((fn) => (
-            <details
-              key={fn.signature}
-              className="rounded-lg border border-border bg-surface px-4 py-3"
-            >
-              <summary className="cursor-pointer text-sm break-all text-foreground">
-                <code>{fn.signature}</code>
-              </summary>
-              {fn.comment === undefined ? null : (
-                <p className="mt-2 max-w-3xl text-sm text-muted">{fn.comment}</p>
-              )}
-              {fn.returns === undefined ? null : (
-                <p className="mt-1 text-xs text-muted">
-                  Returns <code>{fn.returns}</code>
-                </p>
-              )}
-            </details>
-          ))}
+          <details>
+            <summary className="cursor-pointer text-sm text-muted">
+              {plural(functions.length, 'function')}
+            </summary>
+            <dl className="mt-2 flex flex-col gap-3">
+              {functions.map((fn) => (
+                <div key={fn.signature}>
+                  <dt className="text-xs break-all text-foreground">
+                    <code>{fn.signature}</code>
+                    {fn.returns === undefined ? null : (
+                      <span className="text-muted">
+                        {' '}
+                        returns <code>{fn.returns}</code>
+                      </span>
+                    )}
+                  </dt>
+                  {fn.comment === undefined ? null : (
+                    <dd className="max-w-3xl text-xs text-muted">{fn.comment}</dd>
+                  )}
+                </div>
+              ))}
+            </dl>
+          </details>
         </section>
       )}
+
+      <Undocumented database={database} />
     </div>
+  )
+})
+
+const linksOf = (summary: DomainSummary): number =>
+  summary.linked.reduce((sum, link) => sum + link.count, summary.internal)
+
+/** Most connected first, then largest; the leftovers last. */
+const bySize = (left: DomainSummary, right: DomainSummary): number =>
+  Number(left.domain.label === 'other') - Number(right.domain.label === 'other') ||
+  linksOf(right) - linksOf(left) ||
+  right.domain.tables.length - left.domain.tables.length
+
+/** What still needs a description, so that somebody can write it. */
+function Undocumented({ database }: { readonly database: Database }) {
+  const gaps = database.tables.flatMap((table) => {
+    const columns = table.columns.filter((column) => column.comment === undefined).length
+    return table.comment === undefined || columns > 0 ? [{ table, columns }] : []
+  })
+  if (gaps.length === 0) return null
+  return (
+    <details className="rounded-lg border border-border px-4 py-2.5">
+      <summary className="cursor-pointer text-sm font-medium text-foreground">
+        Missing descriptions ({plural(gaps.length, 'table')})
+      </summary>
+      <ul className="mt-2 flex flex-col gap-1 text-xs">
+        {gaps.map(({ table, columns }) => (
+          <li key={table.id} className="flex flex-wrap gap-x-2">
+            <ViewLink to={{ view: 'table', table: table.id }}>{table.id}</ViewLink>
+            <span className="text-muted">
+              {table.comment === undefined ? 'no table description' : ''}
+              {table.comment === undefined && columns > 0 ? ', ' : ''}
+              {columns > 0 ? `${plural(columns, 'column')} without one` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
@@ -112,54 +173,41 @@ function StartCard({ table, count }: { readonly table: Table; readonly count: nu
   )
 }
 
-function DomainCard({ summary }: { readonly summary: DomainSummary }) {
+function DomainRow({ summary }: { readonly summary: DomainSummary }) {
   const { domain, internal, linked } = summary
-  const name = `${domain.schema}.${domain.label}`
-  const rest = domain.tables.slice(LISTED_TABLES)
+  const [open, setOpen] = useState(false)
+  const main = linked.slice(0, LISTED_LINKS)
   return (
-    <article className="flex flex-col gap-2 rounded-lg border border-border px-4 py-3">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h4 className="text-sm font-semibold text-foreground">
-          {domain.id === domain.schema ? domain.schema : name}
-        </h4>
-        <ViewLink
-          to={{ view: 'graph', domain: domain.id }}
-          aria-label={`Graph of ${domain.id}`}
-          className="rounded-sm text-xs text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring pointer-coarse:py-2"
-        >
-          Graph
-        </ViewLink>
-      </header>
-      <p className="text-xs text-muted">
-        {plural(domain.tables.length, 'table')}, {plural(internal, 'relationship')} inside
-      </p>
-      <TableChips tables={domain.tables.slice(0, LISTED_TABLES)} />
-      {rest.length === 0 ? null : (
-        <details>
-          <summary className="cursor-pointer text-xs text-muted">
-            {plural(rest.length, 'more table')}
-          </summary>
-          <div className="mt-2">
-            <TableChips tables={rest} />
-          </div>
-        </details>
-      )}
-      {linked.length === 0 ? null : (
-        <p className="text-xs text-muted">
-          Linked to{' '}
-          {linked.slice(0, LISTED_LINKS).map((link, index) => (
-            <span key={link.domain.id}>
-              {index === 0 ? '' : ', '}
-              <ViewLink to={{ view: 'graph', domain: link.domain.id }}>
-                {domainName(link.domain)}
-              </ViewLink>{' '}
-              ({link.count})
-            </span>
-          ))}
-          {linked.length > LISTED_LINKS ? ` and ${linked.length - LISTED_LINKS} more` : ''}
-        </p>
-      )}
-    </article>
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-3 py-1.5 text-xs pointer-coarse:py-2.5">
+        <span className="text-sm font-medium text-foreground">{domain.label}</span>
+        <span className="text-muted">{plural(domain.tables.length, 'table')}</span>
+        {main.length === 0 ? null : (
+          <span className="min-w-0 truncate text-muted">
+            with {main.map((link) => `${domainName(link.domain)} (${link.count})`).join(', ')}
+          </span>
+        )}
+      </summary>
+      {/* Drawn when opened: a large schema has hundreds of tables. */}
+      {open ? (
+        <div className="flex flex-col gap-2 pb-3">
+          <p className="text-xs text-muted">{plural(internal, 'relationship')} inside</p>
+          <TableChips tables={domain.tables} />
+          <p className="flex flex-wrap gap-x-3 text-xs">
+            <ViewLink to={{ view: 'graph', domain: domain.id }}>Graph of {domain.id}</ViewLink>
+            {linked.map((link) => (
+              <ViewLink
+                key={link.domain.id}
+                to={{ view: 'graph', domain: link.domain.id }}
+                className={cx(linkClass, 'underline')}
+              >
+                {domainName(link.domain)} ({link.count})
+              </ViewLink>
+            ))}
+          </p>
+        </div>
+      ) : null}
+    </details>
   )
 }
 

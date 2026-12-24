@@ -44,12 +44,13 @@ new dependency?
 
 ```sh
 pnpm --filter @quill/server reference:schema -- \
-  --out schema.json billing="$BILLING_URL" desk="$DESK_URL"
+  --out schema.json billing=env:BILLING_URL desk=env:DESK_URL
 pnpm --filter @quill/server reference:ingest -- \
   --workspace <id> --kind schema --commit <sha> --file schema.json
 ```
 
-Each argument is `name=postgres-url`. Both commands run in `apps/server`, so a
+Each argument is `name=env:VARIABLE`: the URL is read from that variable, in the
+environment or `.env`, so no password is on the command line. Both commands run in `apps/server`, so a
 relative path is read from there. Every database is read in one read-only
 transaction, and no connection string is written to the artifact or the output.
 With several databases, each table says which one it is in; schemas and

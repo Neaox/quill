@@ -2,49 +2,88 @@ import { useState } from 'react'
 
 import { Button, Callout, CodeBlock, Combobox, SwapIcon } from '@quill/ui'
 
-import { plural } from './plural.ts'
+import { SelectField } from '../../../lib/forms/select-field.tsx'
 import { CopyButton } from './copy-button.tsx'
 import type { Database } from './model.ts'
-import { crossesHub, findPath, joinSql } from './path.ts'
+import {
+  crossesHub,
+  fanOut,
+  findRoutes,
+  isOptional,
+  joinSql,
+  withKeys,
+  type Route,
+} from './path.ts'
+import { plural } from './plural.ts'
 import { searchSchema } from './search.ts'
+import { chipStyle } from './styles.ts'
 import { useGoToView, ViewLink } from './view-link.tsx'
+import type { SchemaSearch } from './view-state.ts'
 
 const OFFERED = 20
+
+/** `0.1-2.1`: step 0 uses its second key, step 2 its second. */
+const readPicks = (value: string | undefined): ReadonlyMap<number, number> =>
+  new Map(
+    (value?.split('-') ?? []).flatMap((pair) => {
+      const [step, choice] = pair.split('.').map(Number)
+      return step !== undefined && choice !== undefined && step >= 0 && choice > 0
+        ? [[step, choice] as const]
+        : []
+    }),
+  )
+
+const writePicks = (picks: ReadonlyMap<number, number>): string | undefined => {
+  const pairs = [...picks]
+    .filter(([, choice]) => choice > 0)
+    .map(([step, choice]) => `${step}.${choice}`)
+  return pairs.length === 0 ? undefined : pairs.join('-')
+}
 
 /** Picks two tables and shows how to join them along their foreign keys. */
 export function JoinPath({
   database,
-  from,
-  to,
+  search,
 }: {
   readonly database: Database
-  readonly from: string | undefined
-  readonly to: string | undefined
+  readonly search: SchemaSearch
 }) {
   const go = useGoToView()
+  const { from, to } = search
   const start = from !== undefined && database.byId.has(from) ? from : undefined
   const end = to !== undefined && database.byId.has(to) ? to : undefined
-  const set = (next: { from?: string | undefined; to?: string | undefined }): void => {
+  const set = (next: {
+    from?: string | undefined
+    to?: string | undefined
+    route?: number | undefined
+    keys?: string | undefined
+  }): void => {
     go(
       {
         view: 'path',
         ...(next.from === undefined ? {} : { from: next.from }),
         ...(next.to === undefined ? {} : { to: next.to }),
+        ...(next.route === undefined || next.route === 0 ? {} : { route: next.route }),
+        ...(next.keys === undefined ? {} : { keys: next.keys }),
       },
       { replace: true },
     )
   }
-  const steps =
-    start === undefined || end === undefined ? undefined : findPath(database, start, end)
+  const routes =
+    start === undefined || end === undefined ? undefined : findRoutes(database, start, end)
+  const chosen = Math.min(search.route ?? 0, Math.max((routes?.length ?? 1) - 1, 0))
+  const picks = readPicks(search.keys)
+  const route = routes?.[chosen]
+  const steps = route === undefined ? undefined : withKeys(route, picks)
 
   return (
     <section aria-labelledby="schema-path" className="flex min-w-0 flex-col gap-4">
       <div>
-        <h3 id="schema-path" className="text-base font-semibold text-foreground">
+        <h3 id="schema-path" tabIndex={-1} className="text-base font-semibold text-foreground">
           Join path
         </h3>
         <p className="text-xs text-muted">
-          The shortest route between two tables along their foreign keys.
+          Routes between two tables along their foreign keys, best first.
         </p>
       </div>
       <div className="grid items-end gap-2 @lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -73,35 +112,77 @@ export function JoinPath({
         />
       </div>
 
-      {steps === undefined || start === undefined ? (
+      {routes === undefined || start === undefined ? (
         <p className="text-sm text-muted">Choose both tables to see the joins.</p>
-      ) : steps === null ? (
+      ) : steps === undefined ? (
         <Callout tone="info" title="No path">
           No chain of foreign keys connects these two tables.
         </Callout>
       ) : (
         <>
-          {crossesHub(database, steps) ? (
-            <Callout tone="warning" title="This path goes through a hub table">
-              The only route passes a table most others reference, so the rows it joins may share
-              nothing but that. Check the join before relying on it.
-            </Callout>
-          ) : null}
-          <p className="text-sm text-muted">{plural(steps.length, 'join')}</p>
-          <ol className="flex flex-wrap items-center gap-1.5 text-xs">
-            {[start, ...steps.map((step) => step.to)].map((id, index) => (
-              <li key={id} className="flex items-center gap-1.5">
-                {index === 0 ? null : (
+          {routes.length > 1 ? (
+            <div role="group" aria-label="Route" className="flex flex-col gap-1.5">
+              {routes.map((each, index) => (
+                <ViewLink
+                  key={each.map((step) => step.to).join()}
+                  to={{ view: 'path', from: start, to: end ?? start, route: index }}
+                  aria-current={index === chosen ? 'page' : undefined}
+                  className={chipStyle({ shape: 'row' })}
+                >
+                  <span className="shrink-0 font-semibold">{plural(each.length, 'join')}</span>
+                  <span className="min-w-0 font-mono break-all text-muted">
+                    {each.length < 2
+                      ? 'direct'
+                      : `via ${each
+                          .slice(0, -1)
+                          .map((step) => step.to)
+                          .join(', ')}`}
+                  </span>
+                </ViewLink>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">{plural(steps.length, 'join')}</p>
+          )}
+          <Warnings database={database} steps={steps} />
+          <ol className="flex flex-col gap-1.5 text-xs">
+            {steps.map((step, index) => (
+              <li key={step.to} className="flex flex-col gap-1 rounded-lg bg-surface px-3 py-2">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <ViewLink to={{ view: 'table', table: step.from }}>{step.from}</ViewLink>
                   <span aria-hidden="true" className="text-muted">
                     →
                   </span>
+                  <ViewLink to={{ view: 'table', table: step.to }}>{step.to}</ViewLink>
+                  <span className="text-muted">
+                    {isOptional(database, step.edge) ? 'optional key, LEFT JOIN' : ''}
+                  </span>
+                </span>
+                {step.choices.length > 1 ? (
+                  <SelectField
+                    label={`Key for ${step.from} to ${step.to}`}
+                    value={String(picks.get(index) ?? 0)}
+                    onChange={(event) =>
+                      set({
+                        from: start,
+                        to: end,
+                        route: chosen,
+                        keys: writePicks(new Map(picks).set(index, Number(event.target.value))),
+                      })
+                    }
+                  >
+                    {step.choices.map((edge, choice) => (
+                      <option key={edge.id} value={choice}>
+                        {edge.from}: {edge.columns.join(', ')}
+                      </option>
+                    ))}
+                  </SelectField>
+                ) : (
+                  <span className="font-mono break-all text-muted">
+                    {step.edge.from}: {step.edge.columns.join(', ')} → {step.edge.to}:{' '}
+                    {step.edge.targetColumns.join(', ')}
+                  </span>
                 )}
-                <ViewLink
-                  to={{ view: 'table', table: id }}
-                  className="rounded-md bg-surface px-2 py-1 font-mono text-foreground hover:bg-accent-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring pointer-coarse:py-2.5"
-                >
-                  {id}
-                </ViewLink>
               </li>
             ))}
           </ol>
@@ -115,6 +196,24 @@ export function JoinPath({
         </>
       )}
     </section>
+  )
+}
+
+function Warnings({ database, steps }: { readonly database: Database; readonly steps: Route }) {
+  const shared = fanOut(steps)
+  if (crossesHub(database, steps)) {
+    return (
+      <Callout tone="warning" title="This path goes through a hub table">
+        The only route passes a table most others reference, so the rows it joins may share nothing
+        but that. Check the join before relying on it.
+      </Callout>
+    )
+  }
+  return shared === undefined ? null : (
+    <Callout tone="warning" title="This path fans out">
+      It goes up to {shared} and back down, so every row on one side pairs with every row on the
+      other that shares it.
+    </Callout>
   )
 }
 
@@ -135,7 +234,7 @@ function TablePicker({
   const matches =
     typed.trim() === ''
       ? database.tables.map((table) => table.id)
-      : searchSchema(database, [], typed, Number.POSITIVE_INFINITY)
+      : searchSchema(database, [], typed)
           .filter((result) => result.kind === 'table')
           .map((result) => result.table)
   return (

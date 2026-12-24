@@ -69,12 +69,15 @@ export function allEdges(database: Database): readonly Edge[] {
 
 export interface GraphOptions {
   readonly showHubs: boolean
+  /** In a neighbourhood, draw the links between neighbours too, not only the focus's own. */
+  readonly between?: boolean
   readonly limit?: number
 }
 
 /**
- * The drawable edges: all of them, or those that do not point at a hub. A table
- * in `keep` is what the reader asked for, so its own relationships stay.
+ * The drawable edges: all of them, or those that do not point at a hub. `keep`
+ * is the one table the reader asked to be drawn around, whose own relationships
+ * stay; which domain a table is grouped into never changes what a hub is.
  */
 function visibleEdges(
   database: Database,
@@ -91,7 +94,7 @@ export function neighbourhood(
   database: Database,
   focus: string,
   depth: number,
-  { showHubs, limit = MAX_NODES }: GraphOptions,
+  { showHubs, between = false, limit = MAX_NODES }: GraphOptions,
 ): Graph {
   const start = database.byId.get(focus)
   if (start === undefined) return { nodes: [], edges: [], hiddenHubEdges: 0, omitted: 0 }
@@ -110,7 +113,10 @@ export function neighbourhood(
     }
     frontier = next
   }
-  return build(database, [...reached], edges, {
+  // One step out, a link between two neighbours answers a question nobody asked.
+  const drawn =
+    between || depth > 1 ? edges : edges.filter((edge) => edge.from === focus || edge.to === focus)
+  return build(database, [...reached], drawn, {
     limit,
     focus,
     inside: undefined,
@@ -124,7 +130,7 @@ export function domainGraph(
   { showHubs, limit = MAX_NODES }: GraphOptions,
 ): Graph {
   const inside = new Set(domain.tables.map((table) => table.id))
-  const edges = visibleEdges(database, showHubs, inside)
+  const edges = visibleEdges(database, showHubs, new Set())
   const outside = edges.flatMap((edge) => {
     if (inside.has(edge.from) === inside.has(edge.to)) return []
     return [inside.has(edge.from) ? edge.to : edge.from]
@@ -133,7 +139,7 @@ export function domainGraph(
     limit,
     focus: undefined,
     inside,
-    hidden: (ids) => hiddenCount(database, showHubs, inside, ids),
+    hidden: (ids) => hiddenCount(database, showHubs, new Set(), ids),
   })
 }
 

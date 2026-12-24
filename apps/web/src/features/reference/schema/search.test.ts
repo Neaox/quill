@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { searchSchema } from './search.ts'
-import { model } from './testing/fixtures.ts'
+import { oneEditApart, searchModel, searchSchema } from './search.ts'
+import { model, table } from './testing/fixtures.ts'
 import { readSchemaSearch } from './view-state.ts'
 
 describe('searchSchema', () => {
@@ -27,6 +27,44 @@ describe('searchSchema', () => {
   })
 })
 
+describe('forgiving search', () => {
+  const read = model()
+  const [main] = read.databases
+  const labels = (query: string) =>
+    main === undefined ? [] : searchSchema(main, read.functions, query).map((item) => item.label)
+
+  it('finds a table by its plural and past a typo', () => {
+    expect(labels('bookings')[0]).toBe('public.booking')
+    expect(labels('properties')[0]).toBe('public.property')
+    expect(labels('gest')[0]).toBe('public.guest')
+    expect(labels('bkoingg')).toEqual([])
+    expect(labels('zzz')).toEqual([])
+  })
+
+  it('takes a column with its table named beside it', () => {
+    expect(labels('guest_id booking')[0]).toBe('public.booking.guest_id')
+    expect(labels('email guest')).toEqual(['public.guest.email'])
+  })
+
+  it('searches every database, the one on display first', () => {
+    const two = model({
+      tables: [table('account', { database: 'b' }), table('account', { database: 'a' })],
+    })
+    expect(searchModel(two, 'b', 'account').filter((item) => item.kind === 'table')).toMatchObject([
+      { database: 'b' },
+      { database: 'a' },
+    ])
+  })
+
+  it('tells one edit from two', () => {
+    expect(oneEditApart('guest', 'gusest')).toBe(true)
+    expect(oneEditApart('guest', 'guets')).toBe(true)
+    expect(oneEditApart('guest', 'gueest')).toBe(true)
+    expect(oneEditApart('guest', 'guets_x')).toBe(false)
+    expect(oneEditApart('abc', 'xbz')).toBe(false)
+  })
+})
+
 describe('readSchemaSearch', () => {
   it('keeps what it knows and drops the rest', () => {
     expect(
@@ -48,6 +86,12 @@ describe('readSchemaSearch', () => {
       cols: 'all',
       hubs: 'show',
     })
-    expect(readSchemaSearch({ view: 'nope', depth: 7 })).toEqual({})
+    expect(readSchemaSearch({ view: 'nope', depth: 7, route: '9' })).toEqual({})
+    expect(readSchemaSearch({ view: 'search', links: 'all', route: '2', col: 'id' })).toEqual({
+      view: 'search',
+      links: 'all',
+      route: 2,
+      col: 'id',
+    })
   })
 })

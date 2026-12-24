@@ -1,2 +1,2 @@
-Added: The schema tab of the reference page is now an explorer: an overview of tables grouped into domains, a page per table with its columns and relationships, a graph of a table's neighbours or a domain, the shortest join path between two tables with its SQL, search over names and descriptions, and a link for every view.
+Added: The schema tab of the reference page is now an explorer: an overview of how domains of tables connect, a page per table with its columns and relationships, a graph of a table's neighbours or a domain, join routes between two tables with their SQL, search over names and descriptions in every database, and a link for every view and column.
 Changed: The schema snapshot loads when the reference page opens; the code index still loads on request.

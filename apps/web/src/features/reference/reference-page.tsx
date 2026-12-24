@@ -138,12 +138,7 @@ export function ReferencePage() {
 
       {showing && artifact.isSuccess ? (
         kind === 'schema' ? (
-          <SchemaContents
-            artifact={artifact.data}
-            search={search}
-            query={query}
-            onQuery={setQuery}
-          />
+          <SchemaContents artifact={artifact.data} search={search} query={query} />
         ) : (
           <CodeContents artifact={artifact.data} query={query} onQuery={setQuery} />
         )
@@ -196,12 +191,10 @@ function SchemaContents({
   artifact,
   search,
   query,
-  onQuery,
 }: {
   readonly artifact: ReferenceArtifact
   readonly search: SchemaSearch
   readonly query: string
-  readonly onQuery: (value: string) => void
 }) {
   const model = useMemo(() => readSchemaModel(artifact), [artifact])
   if (model === null) {
@@ -211,7 +204,7 @@ function SchemaContents({
       </Callout>
     )
   }
-  return <SchemaExplorer model={model} search={search} query={query} onQuery={onQuery} />
+  return <SchemaExplorer model={model} search={search} query={query} />
 }
 
 function FilterForm({

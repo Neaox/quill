@@ -12,8 +12,10 @@ import { parseSchemaSources, produceSchemaArtifact } from './reference-schema.ts
  *
  * ```
  * pnpm --filter @quill/server reference:schema -- \
- *   --out schema.json billing="$BILLING_URL" desk="$DESK_URL"
+ *   --out schema.json billing=env:BILLING_URL desk=env:DESK_URL
  * ```
+ *
+ * Each URL is read from the variable named, from the environment or `.env`.
  *
  * The result is stored with `reference:ingest --kind schema --file schema.json`.
  */
@@ -27,7 +29,7 @@ try {
   })
   if (values.out === undefined) throw new Error('--out is required')
   const artifact = await produceSchemaArtifact(
-    parseSchemaSources(positionals),
+    parseSchemaSources(positionals, process.env),
     async (url) => {
       const client = new Client({ connectionString: url })
       await client.connect()

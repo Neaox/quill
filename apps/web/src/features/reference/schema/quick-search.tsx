@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Combobox, type ListboxGroup } from '@quill/ui'
 
+import type { SchemaModel } from './model.ts'
 import { plural } from './plural.ts'
-import type { Database, SchemaFunction } from './model.ts'
-import { searchSchema, type SearchResult } from './search.ts'
+import { searchModel, type SearchResult } from './search.ts'
 import { useGoToView } from './view-link.tsx'
+import type { SchemaSearch } from './view-state.ts'
+
+const OFFERED = 30
+const ALL = 'all'
 
 const GROUPS = [
   { kind: 'table', label: 'Tables' },
@@ -13,29 +17,41 @@ const GROUPS = [
   { kind: 'function', label: 'Functions' },
 ] as const
 
-const idOf = (result: SearchResult): string => `${result.kind}|${result.label}`
+const idOf = (result: SearchResult): string => `${result.kind}|${result.database}|${result.label}`
 
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
 
-/** Search over table names, column names and descriptions; "/" moves to it. */
+/** Where a result leads: a table, at the column that matched. */
+export function viewOf(result: SearchResult): SchemaSearch {
+  // A function has no page of its own; the overview lists them all.
+  if (result.kind === 'function') return { db: result.database }
+  return {
+    db: result.database,
+    view: 'table',
+    table: result.table,
+    ...(result.column === undefined ? {} : { col: result.column }),
+  }
+}
+
+/** Search over names and descriptions in every database; "/" moves to it. */
 export function QuickSearch({
-  database,
-  functions,
-  query,
-  onQuery,
+  model,
+  current,
+  initial,
 }: {
-  readonly database: Database
-  readonly functions: readonly SchemaFunction[]
-  readonly query: string
-  readonly onQuery: (value: string) => void
+  readonly model: SchemaModel
+  readonly current: string
+  readonly initial: string
 }) {
-  // What is typed lives here so the caret does not wait on the router; the URL follows it.
-  const [value, setValue] = useState(query)
+  // What is typed lives here, not in the URL: a keystroke then redraws this field alone.
+  const [value, setValue] = useState(initial)
+  const typed = useDeferredValue(value)
   const input = useRef<HTMLInputElement>(null)
   const go = useGoToView()
-  const results = searchSchema(database, functions, value)
+  const results = useMemo(() => searchModel(model, current, typed), [model, current, typed])
+  const offered = results.slice(0, OFFERED)
 
   // Subscribes to the window's keydown stream so "/" answers from anywhere on the page.
   useEffect(() => {
@@ -54,21 +70,31 @@ export function QuickSearch({
   const groups: ListboxGroup[] = GROUPS.map(({ kind, label }) => ({
     id: kind,
     label,
-    options: results
+    options: offered
       .filter((result) => result.kind === kind)
       .map((result) => ({
         id: idOf(result),
         label: <code className="font-mono text-xs">{result.label}</code>,
         detail:
-          result.detail === undefined ? undefined : (
-            <span className="line-clamp-2 text-xs text-muted">{result.detail}</span>
+          result.detail === undefined && result.database === current ? undefined : (
+            <span className="line-clamp-2 text-xs text-muted">
+              {result.database === current ? '' : `In ${result.database}. `}
+              {result.detail}
+            </span>
           ),
       })),
   })).filter((group) => group.options.length > 0)
 
-  const change = (next: string): void => {
-    setValue(next)
-    onQuery(next)
+  const count =
+    results.length > OFFERED
+      ? `${OFFERED} of ${plural(results.length, 'result')}`
+      : plural(results.length, 'result')
+  if (results.length > OFFERED) {
+    groups.push({
+      id: ALL,
+      label: count,
+      options: [{ id: ALL, label: `Show all ${plural(results.length, 'result')}` }],
+    })
   }
 
   return (
@@ -77,19 +103,19 @@ export function QuickSearch({
       placeholder="Name or description — press / to search"
       inputRef={input}
       value={value}
-      onValueChange={change}
+      onValueChange={setValue}
       groups={groups}
       notice={value.trim() !== '' && results.length === 0 ? 'Nothing matches.' : undefined}
-      status={value.trim() === '' ? '' : plural(results.length, 'result')}
+      status={value.trim() === '' ? '' : count}
       onSelect={(id) => {
-        const chosen = results.find((result) => idOf(result) === id)
-        if (chosen === undefined) return
+        const chosen = offered.find((result) => idOf(result) === id)
+        if (id !== ALL && chosen === undefined) return
+        const find = value.trim()
         setValue('')
         input.current?.blur()
-        // A function has no page of its own; the overview lists them all.
-        go(chosen.kind === 'function' ? {} : { view: 'table', table: chosen.table })
+        go(chosen === undefined ? { view: 'search', find } : viewOf(chosen))
       }}
-      onDismiss={() => change('')}
+      onDismiss={() => setValue('')}
     />
   )
 }

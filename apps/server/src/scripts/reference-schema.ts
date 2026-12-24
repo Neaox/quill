@@ -25,15 +25,34 @@ export interface SchemaConnection extends PostgresQueryClient {
 
 export type ConnectSchema = (url: string) => Promise<SchemaConnection>
 
-const SOURCE = /^([A-Za-z0-9_-]+)=(postgres(?:ql)?:\/\/.+)$/
+const SOURCE = /^([A-Za-z0-9_-]+)=(.+)$/
+const FROM_ENVIRONMENT = /^env:([A-Za-z_][A-Za-z0-9_]*)$/
+const POSTGRES_URL = /^postgres(?:ql)?:\/\/.+$/
 
-/** Reads `name=postgres-url` arguments. A refusal names the position, never the text. */
-export function parseSchemaSources(values: readonly string[]): readonly SchemaSource[] {
-  if (values.length === 0) throw new Error('Give at least one name=postgres-url')
+/**
+ * Reads `name=env:VARIABLE` arguments, taking each URL from the environment so
+ * that no password is on the command line, where `pnpm`, CI logs and `ps` show
+ * it. A URL written out is taken only when it holds no password. A refusal
+ * names the position or the variable, never the text.
+ */
+export function parseSchemaSources(
+  values: readonly string[],
+  environment: Readonly<Record<string, string | undefined>>,
+): readonly SchemaSource[] {
+  if (values.length === 0) throw new Error('Give at least one name=env:VARIABLE')
   const sources = values.map((value, index) => {
-    const [, name, url] = SOURCE.exec(value) ?? []
-    if (name === undefined || url === undefined) {
-      throw new Error(`Database argument ${String(index + 1)} is not name=postgres-url`)
+    const position = String(index + 1)
+    const [, name, given] = SOURCE.exec(value) ?? []
+    const variable = FROM_ENVIRONMENT.exec(given ?? '')?.[1]
+    const url = variable === undefined ? given : (environment[variable] ?? '')
+    if (name === undefined || url === undefined || (!variable && !POSTGRES_URL.test(url))) {
+      throw new Error(`Database argument ${position} is not name=env:VARIABLE`)
+    }
+    if (!POSTGRES_URL.test(url)) throw new Error(`${String(variable)} does not hold a postgres URL`)
+    if (variable === undefined && hasPassword(url)) {
+      throw new Error(
+        `Database argument ${position} has a password on the command line; use name=env:VARIABLE`,
+      )
     }
     return { name, url }
   })
@@ -81,6 +100,11 @@ async function readSource(
     // oxlint-disable-next-line preserve-caught-error
     throw new Error(`Could not read the database ${source.name}: ${withoutUrl(error, source.url)}`)
   }
+}
+
+const hasPassword = (url: string): boolean => {
+  const parsed = URL.parse(url)
+  return parsed === null || parsed.password !== '' || parsed.searchParams.has('password')
 }
 
 /** The driver's message with the connection string and everything private in it struck out. */

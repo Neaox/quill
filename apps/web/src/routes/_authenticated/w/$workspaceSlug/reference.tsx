@@ -14,6 +14,20 @@ export interface ReferenceRouteSearch extends SchemaSearch {
   q?: string
 }
 
+function titleOf({ view, table, domain, find, from, to }: ReferenceRouteSearch): string {
+  const subject =
+    view === 'table'
+      ? table
+      : view === 'graph'
+        ? `Graph${(table ?? domain) === undefined ? '' : ` of ${table ?? domain}`}`
+        : view === 'path'
+          ? `Join path${from === undefined || to === undefined ? '' : ` from ${from} to ${to}`}`
+          : view === 'search'
+            ? `Search for ${find ?? ''}`
+            : undefined
+  return subject === undefined ? 'Reference' : `${subject} - Reference`
+}
+
 /**
  * The workspace's reference index, inside the shell the layout route draws.
  *
@@ -44,7 +58,8 @@ export const Route = createFileRoute('/_authenticated/w/$workspaceSlug/reference
       referenceQueryOptions(context.apiClient, workspace.id, deps.kind),
     )
   },
-  head: () => ({ meta: [{ title: 'Reference' }] }),
+  // Each view of a schema is its own history entry, so each says which it is.
+  head: ({ match }) => ({ meta: [{ title: titleOf(match.search) }] }),
   errorComponent: () => (
     <RouteNotice
       title="Couldn't load the reference"

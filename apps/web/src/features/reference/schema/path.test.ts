@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { crossesHub, findPath, joinSql } from './path.ts'
+import { crossesHub, fanOut, findRoutes, joinSql, withKeys } from './path.ts'
 import { columnList, quoteIdentifier, selectSql } from './sql.ts'
 import { column, database, foreignKey, table } from './testing/fixtures.ts'
 
-describe('findPath', () => {
+const findPath = (...args: Parameters<typeof findRoutes>) => findRoutes(...args)[0] ?? null
+
+describe('findRoutes', () => {
   const main = database()
   const route = (from: string, to: string) =>
     findPath(main, from, to)?.map((step) => step.to) ?? null
@@ -71,6 +73,90 @@ describe('findPath', () => {
       ].join('\n'),
     )
     expect(joinSql(both, 'public.none', steps)).toBe('')
+  })
+})
+
+const keyed = (name: string, ...targets: string[]) =>
+  table(name, {
+    columns: [column('id'), ...targets.map((target) => column(`${target}_id`))],
+    foreignKeys: targets.map((target) => foreignKey([`${target}_id`], target)),
+  })
+
+describe('choosing a route', () => {
+  // Two keys from child to parent: a plain one, and a composite one with a nullable column.
+  const parallel = database({
+    tables: [
+      table('parent', {
+        columns: [column('id', { primaryKey: true }), column('tenant'), column('parent_id')],
+      }),
+      table('child', {
+        columns: [
+          column('id', { primaryKey: true }),
+          column('parent_id'),
+          column('tenant'),
+          column('sub_id', { nullable: true }),
+        ],
+        foreignKeys: [
+          foreignKey(['tenant', 'sub_id', 'parent_id'], 'parent', ['tenant', 'id', 'parent_id']),
+          foreignKey(['parent_id'], 'parent'),
+        ],
+      }),
+    ],
+  })
+
+  it('joins on the key that drops no rows, and offers the other', () => {
+    const route = findPath(parallel, 'public.child', 'public.parent') ?? []
+    expect(route[0]?.edge.columns).toEqual(['parent_id'])
+    expect(route[0]?.choices).toHaveLength(2)
+    expect(joinSql(parallel, 'public.child', route)).toContain('\nJOIN public.parent')
+
+    const other = withKeys(route, new Map([[0, 1]]))
+    expect(joinSql(parallel, 'public.child', other)).toContain('LEFT JOIN public.parent')
+    expect(withKeys(route, new Map([[0, 9]]))).toEqual(route)
+  })
+
+  it('keeps every join beyond a nullable key outer', () => {
+    const chain = database({
+      tables: [
+        table('a', {
+          columns: [column('id'), column('b_id', { nullable: true })],
+          foreignKeys: [foreignKey(['b_id'], 'b')],
+        }),
+        table('b', {
+          columns: [column('id'), column('c_id')],
+          foreignKeys: [foreignKey(['c_id'], 'c')],
+        }),
+        table('c'),
+      ],
+    })
+    const sql = joinSql(chain, 'public.a', findPath(chain, 'public.a', 'public.c') ?? [])
+    expect(sql.match(/LEFT JOIN/g)).toHaveLength(2)
+  })
+
+  it('prefers a longer way up to going up and back down, and warns of the latter', () => {
+    const graph = database({
+      tables: [
+        keyed('a', 'lookup', 'm1'),
+        keyed('b', 'lookup'),
+        keyed('m1', 'm2'),
+        keyed('m2', 'b'),
+        table('lookup'),
+      ],
+    })
+    const routes = findRoutes(graph, 'public.a', 'public.b')
+    expect(routes.map((route) => route.map((step) => step.to))).toEqual([
+      ['public.m1', 'public.m2', 'public.b'],
+      ['public.lookup', 'public.b'],
+    ])
+    expect(fanOut(routes[0] ?? [])).toBeUndefined()
+    expect(fanOut(routes[1] ?? [])).toBe('public.lookup')
+  })
+
+  it('goes through a link table without complaint', () => {
+    const graph = database({ tables: [table('a'), table('b'), keyed('a_b', 'a', 'b')] })
+    const route = findPath(graph, 'public.a', 'public.b') ?? []
+    expect(route.map((step) => step.to)).toEqual(['public.a_b', 'public.b'])
+    expect(fanOut(route)).toBeUndefined()
   })
 })
 

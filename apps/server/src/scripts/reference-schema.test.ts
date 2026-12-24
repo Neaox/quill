@@ -57,19 +57,40 @@ const fn = (signature: string, comment?: string) => ({
 })
 
 describe('parseSchemaSources', () => {
-  it('reads each name and URL, keeping the query of a URL', () => {
-    expect(parseSchemaSources(['a=postgres://h/a?sslmode=require', 'b=postgresql://h/b'])).toEqual([
-      { name: 'a', url: 'postgres://h/a?sslmode=require' },
-      { name: 'b', url: 'postgresql://h/b' },
+  it('reads each URL from the variable named', () => {
+    const environment = {
+      A_URL: 'postgres://u:secret@h/a?sslmode=require',
+      B_URL: 'postgresql://h/b',
+    }
+    expect(
+      parseSchemaSources(['a=env:A_URL', 'b=env:B_URL', 'c=postgres://h/c'], environment),
+    ).toEqual([
+      { name: 'a', url: environment.A_URL },
+      { name: 'b', url: environment.B_URL },
+      { name: 'c', url: 'postgres://h/c' },
     ])
   })
 
   it('refuses without repeating a connection string', () => {
-    expect(() => parseSchemaSources([])).toThrow('at least one')
-    expect(() => parseSchemaSources(['postgres://u:hunter2@h/a?sslmode=require'])).toThrow(
-      /^Database argument 1 is not name=postgres-url$/,
+    const none = {}
+    expect(() => parseSchemaSources([], none)).toThrow('at least one')
+    expect(() => parseSchemaSources(['postgres://u:hunter2@h/a?sslmode=require'], none)).toThrow(
+      /^Database argument 1 is not name=env:VARIABLE$/,
     )
-    expect(() => parseSchemaSources(['a=postgres://h/a', 'a=postgres://h/b'])).toThrow('twice')
+    for (const url of ['postgres://u:hunter2@h/a', 'postgres://h/a?password=hunter2']) {
+      expect(() => parseSchemaSources([`a=${url}`], none)).toThrow(
+        /^Database argument 1 has a password on the command line; use name=env:VARIABLE$/,
+      )
+    }
+    expect(() => parseSchemaSources(['a=env:MISSING'], none)).toThrow(
+      /^MISSING does not hold a postgres URL$/,
+    )
+    expect(() => parseSchemaSources(['a=env:BAD'], { BAD: 'hunter2' })).toThrow(
+      /^BAD does not hold a postgres URL$/,
+    )
+    expect(() => parseSchemaSources(['a=postgres://h/a', 'a=postgres://h/b'], none)).toThrow(
+      'twice',
+    )
   })
 })
 

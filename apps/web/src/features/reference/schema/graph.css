@@ -47,3 +47,18 @@
 .schema-graph .react-flow__attribution a {
   color: var(--palette-muted);
 }
+
+.schema-graph .react-flow__edge-textbg {
+  fill: var(--palette-surface-raised);
+}
+
+.schema-graph .react-flow__edge-text {
+  fill: var(--palette-foreground);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* Inline, a finger on the graph still scrolls the page. */
+.schema-graph[data-expanded='false'] .react-flow__pane {
+  touch-action: pan-y;
+}

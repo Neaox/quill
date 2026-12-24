@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 
 import { ChevronRightIcon, Input } from '@quill/ui'
 
@@ -9,7 +9,7 @@ import { ViewLink } from './view-link.tsx'
 const OPEN_ALL_TABLES = 30
 
 /** Schemas and their domains, each collapsible, with a filter on table names. */
-export function DomainTree({
+export const DomainTree = memo(function DomainTree({
   domains,
   current,
   onNavigate,
@@ -32,6 +32,14 @@ export function DomainTree({
 
   return (
     <nav aria-label="Tables by domain" className="flex min-h-0 flex-col gap-3">
+      {/* The list is many tab stops long; this is the way past it. */}
+      <button
+        type="button"
+        onClick={() => document.getElementById('schema-main')?.focus()}
+        className="sr-only focus-visible:not-sr-only focus-visible:rounded-md focus-visible:bg-surface focus-visible:px-2 focus-visible:py-1 focus-visible:text-start focus-visible:text-xs focus-visible:outline-2 focus-visible:outline-focus-ring"
+      >
+        Skip to content
+      </button>
       <Input
         label="Filter the list"
         type="search"
@@ -42,7 +50,9 @@ export function DomainTree({
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pe-1">
         {schemas.map(([schema, group]) => (
           <div key={schema} className="flex flex-col gap-0.5">
-            {many ? <p className="section-label px-1">{schema}</p> : null}
+            {many ? (
+              <p className="section-label sticky top-0 z-10 bg-background px-1 py-1">{schema}</p>
+            ) : null}
             <ul className="flex flex-col gap-0.5">
               {group.map((domain) => {
                 const holdsCurrent = domain.tables.some((table) => table.id === current)
@@ -93,4 +103,4 @@ export function DomainTree({
       </div>
     </nav>
   )
-}
+})

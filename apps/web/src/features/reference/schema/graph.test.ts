@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { domainGraph, hubTables, keyColumns, neighbourhood } from './graph.ts'
 import { groupDomains } from './grouping.ts'
-import { layoutGraph } from './layout.ts'
-import { database } from './testing/fixtures.ts'
+import { layoutGraph, layoutNeighbourhood } from './layout.ts'
+import { database, table } from './testing/fixtures.ts'
 
 const ids = (graph: { nodes: readonly { table: { id: string } }[] }) =>
   graph.nodes.map((node) => node.table.id).toSorted()
@@ -61,6 +61,42 @@ describe('graphs', () => {
     expect(graph.edges).toHaveLength(4)
   })
 
+  it('never draws hub links for a hub that happens to be in the domain', () => {
+    const tenant = main.tables.find((each) => each.name === 'tenant')
+    if (tenant === undefined) throw new Error('no tenant')
+    const domain = {
+      id: 'public.other',
+      schema: 'public',
+      label: 'other',
+      tables: [tenant, ...main.tables.filter((each) => each.name === 'guest')],
+    }
+    const graph = domainGraph(main, domain, { showHubs: false })
+    expect(graph.edges.filter((edge) => edge.to === 'public.tenant')).toEqual([])
+    expect(ids(graph)).not.toContain('public.property')
+    expect(graph.hiddenHubEdges).toBeGreaterThan(0)
+  })
+
+  it('draws links between neighbours only when asked', () => {
+    const triangle = database({
+      tables: [
+        table('a'),
+        table('b', {
+          foreignKeys: [{ columns: ['id'], references: { table: 'a', columns: ['id'] } }],
+        }),
+        table('c', {
+          foreignKeys: [
+            { columns: ['id'], references: { table: 'a', columns: ['id'] } },
+            { columns: ['id'], references: { table: 'b', columns: ['id'] } },
+          ],
+        }),
+      ],
+    })
+    expect(neighbourhood(triangle, 'public.a', 1, { showHubs: true }).edges).toHaveLength(2)
+    expect(
+      neighbourhood(triangle, 'public.a', 1, { showHubs: true, between: true }).edges,
+    ).toHaveLength(3)
+  })
+
   it('shows key columns only', () => {
     const booking = main.byId.get('public.booking')
     expect(booking && keyColumns(booking).map((column) => column.name)).toEqual([
@@ -74,14 +110,61 @@ describe('graphs', () => {
   })
 })
 
+describe('layoutNeighbourhood', () => {
+  const many = Array.from({ length: 40 }, (_, index) => `n${index}`)
+
+  it('puts what references the focus left and what it references right, in columns', () => {
+    const positions = layoutNeighbourhood('focus', ['focus', 'parent', ...many].map(box), [
+      { from: 'focus', to: 'parent' },
+      ...many.map((from) => ({ from, to: 'focus' })),
+    ])
+    expect(positions.get('focus')).toEqual({ x: 0, y: 0 })
+    expect(positions.get('parent')?.x).toBeGreaterThan(0)
+    const left = many.map((id) => positions.get(id) ?? { x: 0, y: 0 })
+    expect(left.every((at) => at.x < 0)).toBe(true)
+    expect(new Set(left.map((at) => at.x)).size).toBe(4)
+  })
+
+  it('stacks a narrow neighbourhood above and below, two to a row', () => {
+    const positions = layoutNeighbourhood(
+      'focus',
+      ['focus', 'parent', 'a', 'b', 'c'].map(box),
+      [{ from: 'focus', to: 'parent' }, ...['a', 'b', 'c'].map((from) => ({ from, to: 'focus' }))],
+      { stacked: true },
+    )
+    expect(positions.get('parent')?.y).toBeGreaterThan(0)
+    expect(positions.get('a')?.y).toBeLessThan(0)
+    expect(positions.get('a')?.y).toBe(positions.get('b')?.y)
+    expect(positions.get('c')?.y).toBeLessThan(positions.get('a')?.y ?? 0)
+  })
+
+  it('keeps a second step on the side it was reached from, further out', () => {
+    const positions = layoutNeighbourhood('focus', ['focus', 'child', 'other'].map(box), [
+      { from: 'child', to: 'focus' },
+      { from: 'child', to: 'other' },
+    ])
+    expect(positions.get('other')?.x).toBeLessThan(positions.get('child')?.x ?? 0)
+    expect(layoutNeighbourhood('gone', [box('a')], []).size).toBe(0)
+  })
+})
+
 describe('layoutGraph', () => {
   it('puts the referencing table left of the referenced one and loose tables beneath', () => {
     const positions = layoutGraph(['child', 'parent', 'a', 'b', 'c', 'd'].map(box), [
       { from: 'child', to: 'parent' },
     ])
     expect(positions.get('child')?.x).toBeLessThan(positions.get('parent')?.x ?? 0)
-    expect(positions.get('a')?.y).toBeGreaterThan(100)
+    expect(positions.get('a')?.y).toBeGreaterThan((positions.get('child')?.y ?? 0) + 100)
     expect(positions.get('d')?.y).toBeGreaterThan(positions.get('a')?.y ?? 0)
+  })
+
+  it('wraps a tall rank into columns', () => {
+    const many = Array.from({ length: 30 }, (_, index) => `c${index}`)
+    const positions = layoutGraph(
+      ['parent', ...many].map(box),
+      many.map((from) => ({ from, to: 'parent' })),
+    )
+    expect(new Set(many.map((id) => positions.get(id)?.x)).size).toBe(3)
   })
 
   it('lays out unrelated tables alone, in rows from the top', () => {
