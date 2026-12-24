@@ -7,7 +7,6 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import {
   Button,
-  Callout,
   ContextMenu,
   Dialog,
   useNarrowScreen,
@@ -16,9 +15,9 @@ import {
   type MenuSection,
 } from '@quill/ui'
 
-import { domainOfTables, type Domain } from '../grouping.ts'
+import { CORE, domainName, domainOfTables, STANDALONE, type Domain } from '../grouping.ts'
 import type { Database } from '../model.ts'
-import { useGoToView, useNavigation, ViewLink } from '../navigation.tsx'
+import { linkClass, useGoToView, useNavigation, ViewLink } from '../navigation.tsx'
 import { joinTree } from '../path.ts'
 import { plural } from '../plural.ts'
 import { columnList, quoteTable, selectSql } from '../sql.ts'
@@ -48,9 +47,11 @@ import { fitDuration, GraphCanvas, type FitRequest, type TableDetails } from './
 import type { Edge } from './graph.ts'
 import { Legend, Shortcuts } from './help.tsx'
 import { PeekPanel } from './peek-panel.tsx'
+import { TableCards } from './table-cards.tsx'
 import type { RelationLine } from './relation-edge.tsx'
 import { SelectionBar } from './selection-bar.tsx'
 import { NodeActionsContext, type NodeActions, type TableNode } from './table-node.tsx'
+import { TableFinder } from './table-finder.tsx'
 import { Toolbar } from './toolbar.tsx'
 import { useHistory } from './use-history.ts'
 
@@ -143,7 +144,7 @@ export function GraphView({
               table,
               shape,
               title: table.schema === 'public' ? table.name : id,
-              domain: own?.id ?? table.schema,
+              domain: own === undefined ? table.schema : domainName(own),
               hue: coloured && own !== undefined ? domains.indexOf(own) % HUES : undefined,
               centre: id === centre,
               pinned,
@@ -659,7 +660,7 @@ export function GraphView({
       : centre !== undefined
         ? `Around ${centre}`
         : domain !== undefined
-          ? `Domain ${domain.id}`
+          ? `Domain ${domainName(domain)}`
           : 'Graph'
 
   const legendDomains = [
@@ -679,30 +680,13 @@ export function GraphView({
       aria-label="Canvas and its controls"
       onKeyDown={onKeyDown}
       data-expanded={full}
-      className="flex min-w-0 flex-col gap-2 data-[expanded=true]:min-h-0 data-[expanded=true]:grow"
+      className="flex min-h-0 min-w-0 grow flex-col"
     >
-      <Toolbar
-        database={database}
-        domains={domains}
-        domain={domain?.id ?? ''}
-        present={present}
-        finderRef={finder}
-        onPick={show}
-        onDomain={(value) => go({ view: 'graph', ...(value === '' ? {} : { domain: value }) })}
-        onUndo={history.undo}
-        onRedo={history.redo}
-        onRelayout={again}
-        multiple={multiple}
-        onMultiple={() => setMultiple(!multiple)}
-        view={viewMenu}
-        share={shareMenu}
-        onHelp={() => setHelp(true)}
-      />
       <div
         role="group"
         aria-label="Graph of tables"
         data-expanded={full}
-        className="relative h-[68svh] min-h-112 w-full overflow-hidden rounded-lg border border-border bg-background data-[expanded=true]:h-auto data-[expanded=true]:min-h-0 data-[expanded=true]:grow"
+        className="relative min-h-112 w-full grow overflow-hidden bg-background data-[expanded=true]:rounded-lg data-[expanded=true]:border data-[expanded=true]:border-border"
       >
         <NodeActionsContext value={nodeActions}>
           <GraphCanvas
@@ -726,12 +710,57 @@ export function GraphView({
             down={settings.down}
           />
         </NodeActionsContext>
+        <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-start gap-1.5">
+          <Toolbar
+            database={database}
+            domains={domains}
+            present={present}
+            finderRef={finder}
+            onPick={show}
+            onDomain={(value) => go({ view: 'graph', ...(value === '' ? {} : { domain: value }) })}
+            onUndo={history.undo}
+            onRedo={history.redo}
+            onRelayout={again}
+            multiple={multiple}
+            onMultiple={() => setMultiple(!multiple)}
+            view={viewMenu}
+            share={shareMenu}
+            onHelp={() => setHelp(true)}
+          />
+          <p
+            data-empty={present.size === 0}
+            className="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-background/85 px-2 py-1 text-xs text-muted data-[empty=true]:sr-only"
+          >
+            <span className="min-w-0 break-words">
+              <strong className="font-semibold text-foreground">{title}</strong> ·{' '}
+              {plural(present.size, 'table')}, {plural(edges.length, 'link')}
+            </span>
+            {hiddenHubEdges > 0 ? (
+              <button
+                type="button"
+                onClick={() => history.commit(changed(search, { hubs: 'show' }))}
+                className={linkClass}
+              >
+                Show {plural(hiddenHubEdges, 'hidden hub link')}
+              </button>
+            ) : null}
+            {omitted > 0 ? (
+              <span>{plural(omitted, 'table')} left out. Expand a table to bring in more.</span>
+            ) : null}
+            <span role="status" className="text-foreground">
+              {status}
+            </span>
+          </p>
+        </div>
         {present.size === 0 ? (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
-            <p className="text-sm font-medium text-foreground">The canvas is empty</p>
-            <p className="max-w-sm text-xs text-muted">
-              Find a table above to put it here, then expand it to bring in what it is joined to.
-            </p>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+            <div>
+              <p className="text-base font-semibold text-foreground">The canvas is empty</p>
+              <p className="max-w-sm text-xs text-muted">
+                Add a table with the field above and expand it, or start from a domain.
+              </p>
+            </div>
+            <StartingPoints domains={domains} />
           </div>
         ) : null}
         {legend ? <Legend domains={legendDomains} onClose={() => setLegend(false)} /> : null}
@@ -772,26 +801,6 @@ export function GraphView({
           />
         ) : null}
       </div>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-        <span>
-          {plural(present.size, 'table')}, {plural(edges.length, 'link')}
-        </span>
-        {hiddenHubEdges > 0 ? (
-          <button
-            type="button"
-            onClick={() => history.commit(changed(search, { hubs: 'show' }))}
-            className={chipStyle()}
-          >
-            Show {plural(hiddenHubEdges, 'hidden hub link')}
-          </button>
-        ) : null}
-        <span role="status" className="text-foreground">
-          {status}
-        </span>
-        <span className="ms-auto max-md:hidden">
-          Click a table for details, Shift-click to join. Press ? for shortcuts.
-        </span>
-      </p>
       <Shortcuts open={help} onOpenChange={setHelp} />
       {menu === undefined ? null : (
         <ContextMenu
@@ -811,46 +820,99 @@ export function GraphView({
     </div>
   )
 
+  const listed = [...present].toSorted(
+    (a, b) => Number(b === centre) - Number(a === centre) || a.localeCompare(b),
+  )
+  const fullScreen = (
+    <Dialog
+      title={`Canvas of ${database.name}`}
+      open={expanded}
+      onOpenChange={setExpanded}
+      trigger={
+        <Button variant={narrow ? 'primary' : 'secondary'} size="sm">
+          {narrow ? 'Open canvas' : 'Full screen'}
+        </Button>
+      }
+      className="flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col p-3"
+    >
+      <div className="flex h-[calc(100dvh-5rem)] flex-col">{workbench(true)}</div>
+    </Dialog>
+  )
+
   return (
-    <section aria-labelledby="schema-graph" className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3
-          id="schema-graph"
-          tabIndex={-1}
-          className="text-base font-semibold break-all text-foreground"
-        >
-          {title}
-        </h3>
-        <Dialog
-          title={`Canvas of ${database.name}`}
-          open={expanded}
-          onOpenChange={setExpanded}
-          trigger={
-            <Button variant={narrow ? 'primary' : 'secondary'} size="sm">
-              {narrow ? 'Open canvas' : 'Full screen'}
-            </Button>
-          }
-          className="flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col p-3"
-        >
-          <div className="flex h-[calc(100dvh-5rem)] flex-col">{workbench(true)}</div>
-        </Dialog>
-      </div>
-      {narrow || expanded ? null : workbench(false)}
-      {omitted > 0 ? (
-        <Callout tone="info" title={`${plural(omitted, 'table')} left out`}>
-          Only {present.size} tables are drawn at first. Expand a table to bring in more.
-        </Callout>
-      ) : null}
-      {present.size === 0 ? null : (
-        <GraphList
-          tables={[...present].toSorted(
-            (a, b) => Number(b === centre) - Number(a === centre) || a.localeCompare(b),
+    <section aria-labelledby="schema-graph" className="relative flex min-h-0 min-w-0 grow flex-col">
+      <h3 id="schema-graph" tabIndex={-1} className="sr-only">
+        {title}
+      </h3>
+      {narrow ? (
+        // A phone is too small for a drawing with words in it: the same tables as cards.
+        <div className="flex flex-col gap-3 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 text-sm font-semibold break-all text-foreground">{title}</p>
+            {fullScreen}
+          </div>
+          {expanded ? null : (
+            <TableFinder
+              database={database}
+              domains={domains}
+              present={present}
+              onPick={(id) => go({ view: 'graph', table: id })}
+              onDomain={(value) => go({ view: 'graph', domain: value })}
+              inputRef={finder}
+            />
           )}
-          edges={edges}
-          open={narrow}
-        />
+          {present.size === 0 ? (
+            <StartingPoints domains={domains} />
+          ) : (
+            <TableCards
+              database={database}
+              tables={listed}
+              edges={edges}
+              centre={centre}
+              domains={domainOf}
+            />
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="relative flex min-h-0 grow flex-col">
+            {expanded ? null : workbench(false)}
+            {/* Kept while the dialog is open: it is what focus returns to. */}
+            <div
+              data-state={expanded ? 'open' : 'closed'}
+              className="absolute start-14 bottom-4 z-10 data-[state=open]:invisible"
+            >
+              {fullScreen}
+            </div>
+          </div>
+        </>
       )}
+      {present.size === 0 ? null : <GraphList tables={listed} edges={edges} />}
     </section>
+  )
+}
+
+const STARTING_POINTS = 6
+
+/** The largest domains, for somebody who does not know a table to ask for. */
+function StartingPoints({ domains }: { readonly domains: readonly Domain[] }) {
+  return (
+    <ul
+      aria-label="Start from a domain"
+      className="pointer-events-auto flex max-w-lg flex-wrap justify-center gap-1.5"
+    >
+      {domains
+        .filter((domain) => domain.label !== STANDALONE && domain.label !== CORE)
+        .toSorted((left, right) => right.tables.length - left.tables.length)
+        .slice(0, STARTING_POINTS)
+        .map((domain) => (
+          <li key={domain.id}>
+            <ViewLink to={{ view: 'graph', domain: domain.id }} className={chipStyle()}>
+              {domainName(domain)} ({domain.tables.length})
+            </ViewLink>
+          </li>
+        ))}
+    </ul>
   )
 }
 
@@ -865,19 +927,17 @@ function hueColour(within: HTMLElement | null, hue: number): string | undefined 
   return colour === '' ? undefined : colour
 }
 
-/** The same graph as text, for a narrow screen, a screen reader or anybody who prefers it. */
+/** The same graph as text, for a screen reader or anybody who prefers it. */
 function GraphList({
   tables,
   edges,
-  open,
 }: {
   readonly tables: readonly string[]
   readonly edges: readonly Edge[]
-  readonly open: boolean
 }) {
   return (
-    <details open={open} className="rounded-lg border border-border px-4 py-2.5">
-      <summary className="cursor-pointer text-sm font-medium text-foreground">
+    <details className="max-h-60 shrink-0 overflow-y-auto border-t border-border px-4 py-1.5 sm:px-6">
+      <summary className="cursor-pointer text-xs text-muted">
         Read as a list ({plural(tables.length, 'table')})
       </summary>
       <ul className="mt-2 flex flex-col gap-2 text-xs">

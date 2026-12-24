@@ -2,10 +2,17 @@ import { memo, useState } from 'react'
 
 import { cx } from '@quill/ui'
 
-import { DomainMap } from './domain-map.tsx'
+import { DomainLinks } from './domain-links.tsx'
 import { plural } from './plural.ts'
-import { hubTables } from './graph/graph.ts'
-import { domainName, summariseDomains, type Domain, type DomainSummary } from './grouping.ts'
+import { Description } from './description.tsx'
+import { hubTables } from './hubs.ts'
+import {
+  domainName,
+  STANDALONE,
+  summariseDomains,
+  type Domain,
+  type DomainSummary,
+} from './grouping.ts'
 import type { Database, SchemaFunction, Table } from './model.ts'
 import { linkClass, ViewLink } from './navigation.tsx'
 
@@ -37,12 +44,13 @@ export const Overview = memo(function Overview({
 
   return (
     <div className="flex flex-col gap-8">
-      <p className="text-sm text-muted">
+      {/* Set in the reading face, as a document's opening paragraph is. */}
+      <p className="max-w-2xl font-reading text-base leading-relaxed text-body">
         {plural(database.tables.length, 'table')} in {plural(domains.length, 'domain')}, joined by{' '}
-        {plural(relationships, 'foreign key')}.
+        {plural(relationships, 'foreign key')}. A domain is the tables whose names begin with the
+        same word, with any others that mostly join them. Core tables are those nearly everything
+        references; standalone tables join no domain.
       </p>
-
-      <DomainMap summaries={summaries} />
 
       {referenced.length === 0 ? null : (
         <section aria-labelledby="schema-start" className="flex flex-col gap-3">
@@ -62,9 +70,14 @@ export const Overview = memo(function Overview({
         </section>
       )}
 
+      <DomainLinks
+        summaries={summaries}
+        hubs={referenced.flatMap(({ table }) => (hubs.has(table.id) ? [table.name] : []))}
+      />
+
       <section aria-labelledby="schema-domains" className="flex flex-col gap-3">
         <h3 id="schema-domains" className="text-base font-semibold text-foreground">
-          Domains
+          All domains
         </h3>
         {[...Map.groupBy(summaries, (summary) => summary.domain.schema)].map(([schema, group]) => (
           <div key={schema} className="flex flex-col gap-1">
@@ -124,7 +137,7 @@ const linksOf = (summary: DomainSummary): number =>
 
 /** Most connected first, then largest; the leftovers last. */
 const bySize = (left: DomainSummary, right: DomainSummary): number =>
-  Number(left.domain.label === 'other') - Number(right.domain.label === 'other') ||
+  Number(left.domain.label === STANDALONE) - Number(right.domain.label === STANDALONE) ||
   linksOf(right) - linksOf(left) ||
   right.domain.tables.length - left.domain.tables.length
 
@@ -160,11 +173,15 @@ function StartCard({ table, count }: { readonly table: Table; readonly count: nu
   return (
     <ViewLink
       to={{ view: 'table', table: table.id }}
-      className="flex h-full flex-col gap-1 rounded-lg border border-border bg-surface px-3 py-2.5 hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      className="flex h-full flex-col gap-1 rounded-lg border border-border bg-surface-raised px-3 py-2.5 hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
     >
-      <code className="text-sm font-medium break-all text-foreground">{table.id}</code>
+      <code className="text-sm font-medium break-all text-foreground">
+        {table.schema === 'public' ? table.name : table.id}
+      </code>
       {table.comment === undefined ? null : (
-        <span className="line-clamp-2 text-xs text-muted">{table.comment}</span>
+        <span className="line-clamp-2 text-xs text-muted">
+          <Description text={table.comment} />
+        </span>
       )}
       <span className="mt-auto pt-1 text-2xs text-muted">
         Referenced by {plural(count, 'foreign key')}
@@ -184,7 +201,7 @@ function DomainRow({ summary }: { readonly summary: DomainSummary }) {
         <span className="text-muted">{plural(domain.tables.length, 'table')}</span>
         {main.length === 0 ? null : (
           <span className="min-w-0 truncate text-muted">
-            with {main.map((link) => `${domainName(link.domain)} (${link.count})`).join(', ')}
+            joins {main.map((link) => `${domainName(link.domain)} (${link.count})`).join(', ')}
           </span>
         )}
       </summary>
@@ -194,7 +211,9 @@ function DomainRow({ summary }: { readonly summary: DomainSummary }) {
           <p className="text-xs text-muted">{plural(internal, 'relationship')} inside</p>
           <TableChips tables={domain.tables} />
           <p className="flex flex-wrap gap-x-3 text-xs">
-            <ViewLink to={{ view: 'graph', domain: domain.id }}>Graph of {domain.id}</ViewLink>
+            <ViewLink to={{ view: 'graph', domain: domain.id }}>
+              Graph of {domainName(domain)}
+            </ViewLink>
             {linked.map((link) => (
               <ViewLink
                 key={link.domain.id}

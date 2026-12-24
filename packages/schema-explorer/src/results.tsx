@@ -20,7 +20,10 @@ export function Results({
   const tables = [...Map.groupBy(results, (result) => `${result.database}\n${result.table}`)]
   const several = model.databases.length > 1
   return (
-    <section aria-labelledby="schema-results" className="flex min-w-0 flex-col gap-3">
+    <section
+      aria-labelledby="schema-results"
+      className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-3"
+    >
       <h3
         id="schema-results"
         tabIndex={-1}

@@ -71,9 +71,10 @@ describe('SchemaExplorer', () => {
     const user = userEvent.setup()
     open('?view=table&table=public.guest')
 
-    await user.click(await screen.findByRole('button', { name: 'Copy SELECT' }))
+    await user.click(await screen.findByRole('button', { name: 'Copy' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'SELECT statement' }))
 
-    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(await screen.findByText('Copied the SELECT.')).toBeInTheDocument()
     await expect(navigator.clipboard.readText()).resolves.toContain('FROM public.guest')
   })
 
@@ -144,7 +145,8 @@ describe('SchemaExplorer', () => {
     })
     await explorer()
 
-    await user.selectOptions(screen.getByLabelText('Database'), 'billing')
+    await user.click(screen.getByRole('button', { name: /^Database:/ }))
+    await user.click(await screen.findByRole('menuitemradio', { name: /billing/ }))
 
     expect(await screen.findByRole('heading', { name: 'Schema of billing' })).toBeInTheDocument()
   })
@@ -180,20 +182,25 @@ describe('SchemaExplorer', () => {
     expect(await screen.findByRole('button', { name: 'Copy link to column' })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'public.booking_line' }).length).toBeGreaterThan(1)
 
-    await user.click(within(columns).getByRole('link', { name: 'public.guest' }))
+    await user.click(within(columns).getByRole('link', { name: 'guest' }))
     expect(
       await screen.findByRole('table', { name: 'Columns of public.guest' }),
     ).toBeInTheDocument()
     await user.click(
-      within(screen.getByRole('navigation', { name: 'Sections of this table' })).getByRole(
-        'button',
-        { name: 'Referenced by' },
-      ),
+      within(screen.getByRole('navigation', { name: 'On this page' })).getByRole('button', {
+        name: 'Referenced by',
+      }),
     )
-    await user.click(screen.getByRole('button', { name: 'Copy Mermaid' }))
-    await expect(navigator.clipboard.readText()).resolves.toContain('public_guest ||--o{')
-    await user.click(screen.getByRole('button', { name: 'Copy Markdown' }))
-    await expect(navigator.clipboard.readText()).resolves.toContain('## public.guest')
+    for (const [item, copied] of [
+      ['Mermaid diagram', 'public_guest ||--o{'],
+      ['Markdown table', '## public.guest'],
+      ['Table name', 'public.guest'],
+      ['Column list', 'email'],
+    ] as const) {
+      await user.click(screen.getByRole('button', { name: 'Copy' }))
+      await user.click(await screen.findByRole('menuitem', { name: item }))
+      await waitFor(() => expect(navigator.clipboard.readText()).resolves.toContain(copied))
+    }
   })
 
   it('maps how domains connect, and opens a domain row for its tables', async () => {
@@ -201,13 +208,29 @@ describe('SchemaExplorer', () => {
     open()
     const section = await explorer()
 
-    expect(screen.getByRole('table', { name: 'Foreign keys between domains' })).toBeInTheDocument()
-    const domains = screen.getByRole('region', { name: 'Domains' })
+    const domains = screen.getByRole('region', { name: 'All domains' })
     const row = within(domains).getByText('finance', { selector: 'summary span' })
     await user.click(row.closest('summary') as HTMLElement)
     expect(await screen.findByRole('link', { name: 'Graph of finance' })).toBeInTheDocument()
     expect(screen.getByText(/Missing descriptions/)).toBeInTheDocument()
     await expectNoAccessibilityViolations(section)
+  })
+
+  it('lists the first uses of a much-referenced column, and the rest when asked', async () => {
+    const user = userEvent.setup()
+    const uses = Array.from({ length: 8 }, (_, index) =>
+      table(`line_${index}`, {
+        columns: [column('id'), column('parent_id')],
+        foreignKeys: [{ columns: ['parent_id'], references: { table: 'parent', columns: ['id'] } }],
+      }),
+    )
+    open('?view=table&table=public.parent&col=id', {
+      tables: [table('parent', { comment: 'Holds `id` for its lines.' }), ...uses],
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Show all 8 references' }))
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toBeInTheDocument()
+    expect(screen.getByText('id', { selector: 'p code' })).toBeInTheDocument()
   })
 
   it('offers each route and key, and warns when a route fans out', async () => {
@@ -235,10 +258,10 @@ describe('SchemaExplorer', () => {
     expect(await screen.findByText('This path fans out')).toBeInTheDocument()
 
     host.go({ view: 'path', from: 'public.two', to: 'public.lookup' })
-    await user.selectOptions(
-      await screen.findByLabelText('Key for public.two to public.lookup'),
-      '1',
+    await user.click(
+      await screen.findByRole('button', { name: /^Key for public.two to public.lookup/ }),
     )
+    await user.click(await screen.findByRole('menuitemradio', { name: /y_id/ }))
     await waitFor(() => expect(host.state()).toMatchObject({ keys: '0.1' }))
     expect(screen.getByRole('group', { name: 'Join SQL' })).toHaveTextContent('two.y_id')
   })

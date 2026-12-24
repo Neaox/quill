@@ -28,6 +28,11 @@ const EDGE_TYPES = { relation: Relation }
 const SMALLEST_READABLE = 0.65
 const MINIMAP_FROM = 8
 const EDGE_ROOM = 48
+/** How far the controls lying on the drawing reach down it. */
+const CONTROLS_ROOM = 104
+/** A canvas this narrow holds little beside the table it is about. */
+const NARROW_CANVAS = 600
+const FIT_PADDING = { top: `${CONTROLS_ROOM}px`, bottom: '32px', x: '32px' } as const
 
 /** A composite key by its last column: in full it covers the tables it is between. */
 const named = (columns: readonly string[]): string =>
@@ -184,7 +189,7 @@ export function GraphCanvas({
     asked.current = fit.turn
     void flow.fitView({
       ...(fit.ids.length === 0 ? {} : { nodes: fit.ids.map((id) => ({ id })) }),
-      padding: 0.12,
+      padding: FIT_PADDING,
       maxZoom: 1,
       minZoom: fit.ids.length === 1 ? 0.9 : 0.2,
       duration: fitDuration(),
@@ -199,7 +204,7 @@ export function GraphCanvas({
     const whole = Math.min(clientWidth / bounds.width, clientHeight / bounds.height) * 0.9
     const start = centre === undefined ? undefined : placed.get(centre)
     if (whole >= SMALLEST_READABLE || start === undefined) {
-      void instance.fitView({ padding: 0.08, maxZoom: 1, minZoom: SMALLEST_READABLE })
+      void instance.fitView({ padding: FIT_PADDING, maxZoom: 1, minZoom: SMALLEST_READABLE })
       return
     }
     // As much of the drawing as fits, without losing the table it was opened around.
@@ -212,14 +217,18 @@ export function GraphCanvas({
       return Math.min(from + size / 2 + slack, Math.max(from + size / 2 - slack, middle))
     }
     void instance.setCenter(
-      towards(bounds.x + bounds.width / 2, start.x, start.width, view.width),
+      clientWidth < NARROW_CANVAS
+        ? start.x + start.width / 2
+        : towards(bounds.x + bounds.width / 2, start.x, start.width, view.width),
       // A table taller than the canvas is shown from its top.
       towards(
         bounds.y + bounds.height / 2,
         start.y,
         Math.min(start.height, view.height - 2 * EDGE_ROOM),
         view.height,
-      ),
+      ) -
+        // Down a little, clear of the controls.
+        CONTROLS_ROOM / 2 / SMALLEST_READABLE,
       { zoom: SMALLEST_READABLE },
     )
   }

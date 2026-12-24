@@ -7,7 +7,8 @@ import type { Domain } from '../grouping.ts'
 import type { Database } from '../model.ts'
 import type { ExplorerState, ViewSettings } from '../view-state.ts'
 import { MOST_WITH_COLUMNS, shapeOf, type Rect, type TableShape } from './geometry.ts'
-import { allEdges, domainGraph, hubTables, neighbourhood, type Edge } from './graph.ts'
+import { hubTables } from '../hubs.ts'
+import { allEdges, domainGraph, neighbourhood, type Edge } from './graph.ts'
 import { layoutGraph, layoutNeighbourhood, type Position } from './layout.ts'
 
 export const MAX_CANVAS = 100

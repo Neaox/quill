@@ -2,6 +2,7 @@
 import { Badge, Button, CloseIcon } from '@quill/ui'
 
 import { CopyButton } from '../copy-button.tsx'
+import { Description } from '../description.tsx'
 import type { Database, Table } from '../model.ts'
 import { ViewLink } from '../navigation.tsx'
 import { plural } from '../plural.ts'
@@ -44,14 +45,16 @@ export function PeekPanel({
       <header className="flex items-start gap-2 border-b border-border px-3 py-2">
         <div className="min-w-0 grow">
           <p className="text-2xs text-muted">{domain}</p>
-          <h4 className="font-mono text-sm font-semibold break-all text-foreground">{table.id}</h4>
+          <h3 className="font-mono text-sm font-semibold break-all text-foreground">{table.id}</h3>
         </div>
         <Button variant="ghost" size="sm" onClick={actions.close} aria-label="Close details">
           <CloseIcon />
         </Button>
       </header>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-        <p className="text-xs text-body">{table.comment ?? 'No description.'}</p>
+        <p className="text-xs text-body">
+          <Description text={table.comment ?? 'No description.'} />
+        </p>
         <div className="flex flex-wrap gap-1.5">
           <ViewLink to={{ view: 'table', table: table.id }} className={chipStyle()}>
             Open table page
@@ -78,7 +81,7 @@ export function PeekPanel({
           <CopyButton text={selectSql(table)}>Copy SELECT</CopyButton>
         </div>
         <section aria-label="Columns" className="flex flex-col">
-          <h5 className="section-label">{plural(table.columns.length, 'column')}</h5>
+          <h4 className="section-label">{plural(table.columns.length, 'column')}</h4>
           <ul className="flex flex-col divide-y divide-border">
             {table.columns.map((column) => (
               <li key={column.name} className="flex flex-col gap-0.5 py-1.5 text-xs">
@@ -94,7 +97,9 @@ export function PeekPanel({
                   </span>
                 </span>
                 {column.comment === undefined ? null : (
-                  <span className="text-muted">{column.comment}</span>
+                  <span className="text-muted">
+                    <Description text={column.comment} />
+                  </span>
                 )}
               </li>
             ))}
@@ -121,9 +126,9 @@ function Joined({
   if (tables.length === 0) return null
   return (
     <section aria-label={title} className="flex flex-col gap-1">
-      <h5 className="section-label">
+      <h4 className="section-label">
         {title} ({tables.length})
-      </h5>
+      </h4>
       <ul className="flex flex-col">
         {tables.map((table) => (
           <li key={table}>

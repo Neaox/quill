@@ -100,7 +100,7 @@ export function QuickSearch({
   return (
     <Combobox
       label="Find a table or column"
-      placeholder="Name or description — press / to search"
+      placeholder="Search tables and columns  /"
       inputRef={input}
       value={value}
       onValueChange={setValue}
@@ -116,6 +116,8 @@ export function QuickSearch({
         go(chosen === undefined ? { view: 'search', find } : viewOf(chosen))
       }}
       onDismiss={() => setValue('')}
+      // The placeholder says what it is; the label is for those who do not see it.
+      className="[&>label]:sr-only"
     />
   )
 }

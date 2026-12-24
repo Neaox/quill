@@ -1,5 +1,6 @@
 /** Routes between two tables along foreign keys, and the SQL that joins along one. */
-import { allEdges, hubTables, type Edge } from './graph/graph.ts'
+import { allEdges, type Edge } from './graph/graph.ts'
+import { hubTables } from './hubs.ts'
 import type { Database, Table } from './model.ts'
 import { quoteIdentifier, quoteTable } from './sql.ts'
 

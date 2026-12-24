@@ -1,6 +1,14 @@
 import { useState } from 'react'
 
-import { Button, Callout, CodeBlock, Combobox, SwapIcon, SelectField } from '@quill/ui'
+import {
+  Button,
+  Callout,
+  ChevronDownIcon,
+  ChoiceMenu,
+  CodeBlock,
+  Combobox,
+  SwapIcon,
+} from '@quill/ui'
 
 import { CopyButton } from './copy-button.tsx'
 import type { Database } from './model.ts'
@@ -76,7 +84,10 @@ export function JoinPath({
   const steps = route === undefined ? undefined : withKeys(route, picks)
 
   return (
-    <section aria-labelledby="schema-path" className="flex min-w-0 flex-col gap-4">
+    <section
+      aria-labelledby="schema-path"
+      className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4"
+    >
       <div>
         <h3 id="schema-path" tabIndex={-1} className="text-base font-semibold text-foreground">
           Join path
@@ -158,24 +169,35 @@ export function JoinPath({
                   </span>
                 </span>
                 {step.choices.length > 1 ? (
-                  <SelectField
+                  <ChoiceMenu
                     label={`Key for ${step.from} to ${step.to}`}
                     value={String(picks.get(index) ?? 0)}
-                    onChange={(event) =>
+                    options={step.choices.map((edge, choice) => ({
+                      value: String(choice),
+                      label: `${edge.from}: ${edge.columns.join(', ')}`,
+                    }))}
+                    onValueChange={(value) =>
                       set({
                         from: start,
                         to: end,
                         route: chosen,
-                        keys: writePicks(new Map(picks).set(index, Number(event.target.value))),
+                        keys: writePicks(new Map(picks).set(index, Number(value))),
                       })
                     }
-                  >
-                    {step.choices.map((edge, choice) => (
-                      <option key={edge.id} value={choice}>
-                        {edge.from}: {edge.columns.join(', ')}
-                      </option>
-                    ))}
-                  </SelectField>
+                    trigger={
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        iconEnd={<ChevronDownIcon />}
+                        className="h-auto min-h-7 w-fit max-w-full py-1 font-mono whitespace-normal"
+                      >
+                        <span className="sr-only">
+                          Key for {step.from} to {step.to}:{' '}
+                        </span>
+                        {(step.choices[picks.get(index) ?? 0] ?? step.edge).columns.join(', ')}
+                      </Button>
+                    }
+                  />
                 ) : (
                   <span className="font-mono break-all text-muted">
                     {step.edge.from}: {step.edge.columns.join(', ')} → {step.edge.to}:{' '}

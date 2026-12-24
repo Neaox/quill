@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { domainGraph, hubTables, keyColumns, neighbourhood } from './graph.ts'
+import { hubTables } from '../hubs.ts'
+import { domainGraph, keyColumns, neighbourhood } from './graph.ts'
 import { groupDomains } from '../grouping.ts'
 import { layoutGraph, layoutNeighbourhood } from './layout.ts'
 import { database } from '../testing/fixtures.ts'
@@ -56,7 +57,6 @@ describe('graphs', () => {
     const graph = domainGraph(main, booking, { showHubs: false })
     expect(graph.nodes.filter((node) => node.outside).map((node) => node.table.id)).toEqual([
       'finance.invoice',
-      'public.guest',
     ])
     expect(graph.edges).toHaveLength(4)
   })

@@ -42,6 +42,8 @@ export const DomainTree = memo(function DomainTree({
       </button>
       <Input
         label="Filter the list"
+        placeholder="Filter tables"
+        className="[&>label]:sr-only"
         type="search"
         value={filter}
         onChange={(event) => setFilter(event.target.value)}
@@ -74,9 +76,7 @@ export const DomainTree = memo(function DomainTree({
                         <ChevronRightIcon />
                       </span>
                       <span className="min-w-0 grow truncate">{domain.label}</span>
-                      <span className="text-2xs font-normal text-muted tabular-nums">
-                        {domain.tables.length}
-                      </span>
+                      <span className="section-count text-2xs">{domain.tables.length}</span>
                     </button>
                     {open ? (
                       <ul className="ms-3 flex flex-col border-s border-border ps-2">

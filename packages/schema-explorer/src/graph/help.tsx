@@ -20,7 +20,7 @@ export function Legend({
   return (
     <aside
       aria-label="Legend"
-      className="absolute start-2 top-2 z-10 flex max-h-[calc(100%-1rem)] w-52 flex-col gap-2 overflow-y-auto rounded-lg border border-border-strong bg-surface-raised p-3 text-2xs shadow-overlay"
+      className="absolute end-2 bottom-8 z-20 flex max-h-[calc(100%-4rem)] w-52 flex-col gap-2 overflow-y-auto rounded-lg border border-border-strong bg-surface-raised p-3 text-2xs shadow-overlay"
     >
       <div className="flex items-center justify-between">
         <h4 className="section-label">Legend</h4>

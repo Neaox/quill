@@ -158,15 +158,17 @@ describe('ReferencePage', () => {
   })
 
   it('loads a schema snapshot with the page and lists its tables and functions', async () => {
+    const user = userEvent.setup()
     renderApp('/w/acme/reference', routes())
 
-    expect(await screen.findByText('Schema snapshot')).toBeInTheDocument()
-    expect(screen.getByText('abc1234')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Schema snapshot' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Schema of acme' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'About this snapshot' }))
+    expect(await screen.findByText('abc1234')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
     expect(screen.getByText('public.account_name(uuid)')).toBeInTheDocument()
 
-    const page = screen.getByRole('heading', { name: 'Reference' }).parentElement?.parentElement
-      ?.parentElement
+    const page = screen.getByRole('heading', { name: 'Reference' }).closest('section')
     if (!page) throw new Error('the reference page has no root')
     await expectNoAccessibilityViolations(page)
   })
@@ -183,7 +185,7 @@ describe('ReferencePage', () => {
       }),
     )
 
-    expect(await screen.findByText('Code snapshot')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Code snapshot' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Load snapshot' }))
 
     expect(await screen.findByText('4 symbols')).toBeInTheDocument()
@@ -215,7 +217,8 @@ describe('ReferencePage', () => {
     await screen.findByRole('heading', { name: 'Schema of acme' })
     expect(fetches).toBe(1)
 
-    await user.click(screen.getByRole('button', { name: 'Load again' }))
+    await user.click(screen.getByRole('button', { name: 'About this snapshot' }))
+    await user.click(await screen.findByRole('button', { name: 'Load again' }))
     await vi.waitFor(() => {
       expect(fetches).toBe(2)
     })
@@ -271,11 +274,11 @@ describe('ReferencePage', () => {
   it('switches kind through the URL', async () => {
     const user = userEvent.setup()
     renderApp('/w/acme/reference', routes())
-    await screen.findByText('Schema snapshot')
+    await screen.findByRole('heading', { name: 'Schema of acme' })
 
     await user.click(screen.getByRole('button', { name: 'Code' }))
 
-    expect(await screen.findByText('Code snapshot')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Code snapshot' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Code' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

@@ -3,11 +3,10 @@
  * database of hundreds of tables is never laid out at once.
  */
 import type { Domain } from '../grouping.ts'
+import { hubTables } from '../hubs.ts'
 import type { Database, Table } from '../model.ts'
 
 export const MAX_NODES = 60
-const HUB_SHARE = 0.3
-const HUB_MINIMUM = 5
 
 export interface Edge {
   readonly id: string
@@ -34,19 +33,6 @@ export interface Graph {
   readonly hiddenHubEdges: number
   /** Tables left out to stay within the node limit. */
   readonly omitted: number
-}
-
-/** Tables referenced by a large share of all tables, such as a tenant table. */
-export function hubTables(database: Database): ReadonlySet<string> {
-  const threshold = Math.max(HUB_MINIMUM, database.tables.length * HUB_SHARE)
-  return new Set(
-    [...database.referencedBy]
-      .filter(([id, incoming]) => {
-        const others = new Set(incoming.map((item) => item.from).filter((from) => from !== id))
-        return others.size >= threshold
-      })
-      .map(([id]) => id),
-  )
 }
 
 /** Built once per database: every view of it walks the same keys. */

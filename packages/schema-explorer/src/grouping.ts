@@ -1,8 +1,11 @@
 /**
  * Tables grouped into domains a newcomer can read: by schema, then by the
- * first word of the table name. A schema with few tables is one domain, and a
- * word only one table has goes into that schema's "other".
+ * first word of the table name. A schema with few tables is one domain. A table
+ * with a first word of its own joins the group it shares most foreign keys
+ * with, and one that shares none is in that schema's "standalone". A table
+ * that nearly everything references has "core" instead.
  */
+import { hubTables } from './hubs.ts'
 import type { Database, Table } from './model.ts'
 
 export interface Domain {
@@ -16,7 +19,8 @@ export interface Domain {
 /** A schema this small reads better whole. */
 const WHOLE_SCHEMA_TABLES = 6
 const SMALLEST_GROUP = 2
-const OTHER = 'other'
+export const STANDALONE = 'standalone'
+export const CORE = 'core'
 
 /** `booking_guest` and `bookings` are both about `booking`. */
 export function firstWord(name: string): string {
@@ -31,28 +35,56 @@ export function groupDomains(database: Database): readonly Domain[] {
   const schemas = [...Map.groupBy(database.tables, (table) => table.schema)].toSorted(
     ([left], [right]) => compareSchemas(left, right),
   )
+  const hubs = hubTables(database)
   return schemas.flatMap(([schema, tables]) => {
     const whole = [{ id: schema, schema, label: schema, tables }]
     if (tables.length <= WHOLE_SCHEMA_TABLES) return whole
     const words = [...Map.groupBy(tables, (table) => firstWord(table.name))]
-    const named = words.filter(([, group]) => group.length >= SMALLEST_GROUP)
-    if (named.length === 0) return whole
-    const rest = words.filter(([, group]) => group.length < SMALLEST_GROUP).flatMap(([, g]) => g)
-    const domains = named
-      .toSorted(([left], [right]) => left.localeCompare(right))
+    const named = new Map(words.filter(([, group]) => group.length >= SMALLEST_GROUP))
+    if (named.size === 0) return whole
+    const loners = words.flatMap(([, group]) => (group.length < SMALLEST_GROUP ? group : []))
+    // By the named groups alone, so the answer does not depend on the order of the loners.
+    const home = new Map(
+      [...named].flatMap(([word, group]) => group.map((table) => [table.id, word] as const)),
+    )
+    const joined = Map.groupBy(loners, (table) =>
+      // A table nearly everything references belongs to no one group.
+      hubs.has(table.id) ? CORE : (closestGroup(database, table, home, hubs) ?? STANDALONE),
+    )
+    for (const [word, more] of joined) {
+      named.set(
+        word,
+        [...(named.get(word) ?? []), ...more].toSorted((left, right) =>
+          left.name.localeCompare(right.name),
+        ),
+      )
+    }
+    return [...named]
+      .toSorted(
+        ([left], [right]) =>
+          Number(left === STANDALONE) - Number(right === STANDALONE) || left.localeCompare(right),
+      )
       .map(([word, group]) => ({ id: `${schema}.${word}`, schema, label: word, tables: group }))
-    return rest.length === 0
-      ? domains
-      : [
-          ...domains,
-          {
-            id: `${schema}.${OTHER}`,
-            schema,
-            label: OTHER,
-            tables: rest.toSorted((left, right) => left.name.localeCompare(right.name)),
-          },
-        ]
   })
+}
+
+/** The group a table shares most foreign keys with, hub tables aside. */
+function closestGroup(
+  database: Database,
+  table: Table,
+  home: ReadonlyMap<string, string>,
+  hubs: ReadonlySet<string>,
+): string | undefined {
+  const linked = [
+    ...table.foreignKeys.flatMap((key) => (key.target === null ? [] : [key.target])),
+    ...(database.referencedBy.get(table.id) ?? []).map((item) => item.from),
+  ]
+  const counts = new Map<string, number>()
+  for (const id of linked) {
+    const word = hubs.has(id) ? undefined : home.get(id)
+    if (word !== undefined) counts.set(word, (counts.get(word) ?? 0) + 1)
+  }
+  return [...counts].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0]
 }
 
 /** `public` first, then by name. */
@@ -63,9 +95,11 @@ function compareSchemas(left: string, right: string): number {
   return left.localeCompare(right)
 }
 
-/** What a domain is called beside others: every schema has its own "other". */
+/** What a domain is called beside others: outside `public`, its schema says which. */
 export function domainName(domain: Domain): string {
-  return domain.label === OTHER ? domain.id : domain.label
+  return domain.schema === 'public' || domain.label === domain.schema
+    ? domain.label
+    : `${domain.schema} ${domain.label}`
 }
 
 export function domainOfTables(domains: readonly Domain[]): ReadonlyMap<string, Domain> {

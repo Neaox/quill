@@ -1,6 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 
-import { Callout, SelectField, Spinner } from '@quill/ui'
+import { Button, Callout, ChoiceMenu, ChevronDownIcon, Spinner } from '@quill/ui'
 
 import { DomainTree } from './domain-tree.tsx'
 import { domainOfTables, groupDomains } from './grouping.ts'
@@ -14,8 +23,9 @@ import { TablePage } from './table-page.tsx'
 import { NavigationProvider, useGoToView, ViewLink, type Navigation } from './navigation.tsx'
 import type { ExplorerState } from './view-state.ts'
 
+// "Where am I" is a soft selection, as in the rest of the application's chrome.
 const tab =
-  '-mb-px border-b-2 border-transparent px-2.5 py-2 text-sm text-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring current:border-accent current:font-medium current:text-foreground pointer-coarse:py-3'
+  'rounded-md px-2.5 py-1.5 text-xs whitespace-nowrap text-muted hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring current:bg-accent-subtle current:font-semibold current:text-foreground pointer-coarse:py-2.5'
 
 // The drawing libraries load only when a graph is opened.
 const GraphView = lazy(async () => ({
@@ -27,6 +37,10 @@ export interface SchemaExplorerProps extends Navigation {
   readonly snapshot: unknown
   /** What the search field starts with, from a shared link. */
   readonly initialQuery?: string | undefined
+  /** The host's own title and controls, at the start of the toolbar. */
+  readonly leading?: ReactNode
+  /** The host's facts about the snapshot, at the end of the toolbar. */
+  readonly trailing?: ReactNode
 }
 
 /** A database schema to read and move around in (ADR-065). */
@@ -36,6 +50,8 @@ export function SchemaExplorer({
   hrefFor,
   onStateChange,
   initialQuery = '',
+  leading,
+  trailing,
 }: SchemaExplorerProps) {
   const model = useMemo(() => readSchemaModel(snapshot), [snapshot])
   const navigation = useMemo(
@@ -51,7 +67,13 @@ export function SchemaExplorer({
   }
   return (
     <NavigationProvider value={navigation}>
-      <Explorer model={model} search={state} query={initialQuery} />
+      <Explorer
+        model={model}
+        search={state}
+        query={initialQuery}
+        leading={leading}
+        trailing={trailing}
+      />
     </NavigationProvider>
   )
 }
@@ -60,10 +82,14 @@ function Explorer({
   model,
   search,
   query,
+  leading,
+  trailing,
 }: {
   readonly model: SchemaModel
   readonly search: ExplorerState
   readonly query: string
+  readonly leading: ReactNode
+  readonly trailing: ReactNode
 }) {
   const go = useGoToView()
   const [browsing, setBrowsing] = useState(false)
@@ -90,66 +116,79 @@ function Explorer({
   const table = search.table === undefined ? undefined : database.byId.get(search.table)
 
   return (
-    <section aria-labelledby="reference-contents" className="@container flex flex-col gap-4">
+    <section
+      aria-labelledby="reference-contents"
+      data-view={view}
+      // The drawing takes the whole of the window under the application bar.
+      className="@container flex flex-col data-[view=graph]:h-[calc(100svh-var(--spacing-shell-header))] data-[view=graph]:min-h-144"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2 sm:px-6">
+        {leading}
+        {model.databases.length > 1 ? (
+          <ChoiceMenu
+            label="Database"
+            value={database.name}
+            onValueChange={(db) => go({ db })}
+            options={model.databases.map((item) => ({
+              value: item.name,
+              label: item.name,
+              description: plural(item.tables.length, 'table'),
+            }))}
+            trigger={
+              <Button variant="secondary" size="sm" iconEnd={<ChevronDownIcon />}>
+                <span className="sr-only">Database: </span>
+                {database.name}
+              </Button>
+            }
+          />
+        ) : null}
+        <nav aria-label="Schema views" className="order-2 flex gap-0.5 @3xl:order-none">
+          <ViewLink to={{}} aria-current={view === 'overview' ? 'page' : undefined} className={tab}>
+            Overview
+          </ViewLink>
+          {view === 'table' && table !== undefined ? (
+            <ViewLink to={{ view: 'table', table: table.id }} aria-current="page" className={tab}>
+              Table
+            </ViewLink>
+          ) : null}
+          <ViewLink
+            to={{ view: 'graph', ...(table === undefined ? {} : { table: table.id }) }}
+            aria-current={view === 'graph' ? 'page' : undefined}
+            className={tab}
+          >
+            Graph
+          </ViewLink>
+          <ViewLink
+            to={{ view: 'path', ...(table === undefined ? {} : { from: table.id }) }}
+            aria-current={view === 'path' ? 'page' : undefined}
+            className={tab}
+          >
+            Join path
+          </ViewLink>
+        </nav>
+        <div className="order-3 w-full @3xl:order-none @3xl:ms-auto @3xl:w-60">
+          <QuickSearch model={model} current={database.name} initial={query} />
+        </div>
+        <div className="order-1 ms-auto @3xl:order-none @3xl:ms-0">{trailing}</div>
+      </div>
+
       <h2 id="reference-contents" tabIndex={-1} className="sr-only">
         Schema of {database.name}
       </h2>
-      <div className="grid items-end gap-3 @xl:grid-cols-[auto_minmax(0,32rem)]">
-        {model.databases.length > 1 ? (
-          <SelectField
-            label="Database"
-            value={database.name}
-            onChange={(event) => go({ db: event.target.value })}
-          >
-            {model.databases.map((item) => (
-              <option key={item.name} value={item.name}>
-                {item.name} ({plural(item.tables.length, 'table')})
-              </option>
-            ))}
-          </SelectField>
-        ) : null}
-        <QuickSearch model={model} current={database.name} initial={query} />
-      </div>
-
-      <nav aria-label="Schema views" className="flex border-b border-border">
-        <ViewLink to={{}} aria-current={view === 'overview' ? 'page' : undefined} className={tab}>
-          Overview
-        </ViewLink>
-        {view === 'table' && table !== undefined ? (
-          <ViewLink to={{ view: 'table', table: table.id }} aria-current="page" className={tab}>
-            Table
-          </ViewLink>
-        ) : null}
-        <ViewLink
-          to={{ view: 'graph', ...(table === undefined ? {} : { table: table.id }) }}
-          aria-current={view === 'graph' ? 'page' : undefined}
-          className={tab}
-        >
-          Graph
-        </ViewLink>
-        <ViewLink
-          to={{ view: 'path', ...(table === undefined ? {} : { from: table.id }) }}
-          aria-current={view === 'path' ? 'page' : undefined}
-          className={tab}
-        >
-          Join path
-        </ViewLink>
-      </nav>
-
       <div
-        data-wide={view === 'graph'}
-        className="grid items-start gap-6 @3xl:data-[wide=false]:grid-cols-[14rem_minmax(0,1fr)]"
+        data-view={view}
+        className="grid min-h-0 grow items-start gap-8 px-4 py-6 sm:px-6 data-[view=graph]:items-stretch data-[view=graph]:p-0 @3xl:data-[view=overview]:grid-cols-[14rem_minmax(0,1fr)] @3xl:data-[view=table]:grid-cols-[14rem_minmax(0,1fr)]"
       >
-        {view === 'graph' ? null : (
+        {view !== 'overview' && view !== 'table' ? null : (
           <div className="flex min-w-0 flex-col gap-2 @3xl:sticky @3xl:top-(--anchor-offset) @3xl:max-h-[calc(100svh-var(--anchor-offset)-1rem)]">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               aria-expanded={browsing}
               onClick={() => setBrowsing(!browsing)}
-              className="w-full cursor-pointer rounded-md border border-border bg-surface px-3 py-2.5 text-start text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring @3xl:hidden"
+              className="w-full @3xl:hidden"
             >
               {browsing ? 'Hide tables' : `Browse ${plural(database.tables.length, 'table')}`}
-            </button>
+            </Button>
             <div
               data-state={browsing ? 'open' : 'closed'}
               className="flex max-h-[60svh] min-h-0 flex-col @max-3xl:data-[state=closed]:hidden @3xl:max-h-none"
@@ -164,9 +203,15 @@ function Explorer({
           </div>
         )}
 
-        <div id="schema-main" tabIndex={-1} className="@container min-w-0">
+        <div id="schema-main" tabIndex={-1} className="@container flex min-h-0 min-w-0 flex-col">
           {view === 'graph' ? (
-            <Suspense fallback={<Spinner />}>
+            <Suspense
+              fallback={
+                <div className="p-6">
+                  <Spinner />
+                </div>
+              }
+            >
               <GraphView
                 // Another subject is another canvas, with nothing to undo.
                 key={`${database.name} ${search.table} ${search.domain}`}

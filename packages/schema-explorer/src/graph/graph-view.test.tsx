@@ -215,12 +215,70 @@ describe('the canvas', () => {
   it('opens full screen and from a domain', async () => {
     const user = userEvent.setup()
     const host = open('?view=graph')
-    await user.selectOptions(await screen.findByLabelText('Start from a domain'), 'finance')
+    await user.click(await screen.findByRole('combobox', { name: 'Find or add a table' }))
+    await user.keyboard('{ArrowDown}')
+    await user.click(await screen.findByRole('option', { name: /^finance \(/ }))
     expect(await screen.findByRole('heading', { name: 'Domain finance' })).toBeInTheDocument()
     expect(host.state().domain).toBe('finance')
 
     await user.click(screen.getByRole('button', { name: 'Full screen' }))
     const dialog = await screen.findByRole('dialog', { name: 'Canvas of main' })
     expect(within(dialog).getByRole('group', { name: 'Graph of tables' })).toBeInTheDocument()
+  })
+})
+
+/** A screen below the medium breakpoint. */
+const narrow = (): void => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+}
+
+describe('the graph on a phone', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('reads as cards around the table, each neighbour a way to it', async () => {
+    narrow()
+    const user = userEvent.setup()
+    const host = open(AROUND)
+
+    const references = await screen.findByRole('region', { name: 'References' })
+    expect(screen.queryByRole('group', { name: 'Graph of tables' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Referenced by' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open table page' })).toBeInTheDocument()
+
+    await user.click(within(references).getByRole('link', { name: /^guest/ }))
+    expect(host.state().table).toBe('public.guest')
+
+    await user.click(screen.getByRole('button', { name: 'Open canvas' }))
+    expect(
+      within(await screen.findByRole('dialog')).getByRole('group', { name: 'Graph of tables' }),
+    ).toBeInTheDocument()
+  })
+
+  it('offers domains to start from when nothing is chosen', async () => {
+    narrow()
+    const user = userEvent.setup()
+    const host = open('?view=graph')
+
+    const start = await screen.findByRole('list', { name: 'Start from a domain' })
+    await user.click(within(start).getByRole('link', { name: /^booking/ }))
+    expect(host.state().domain).toBe('public.booking')
+    expect(await screen.findByRole('region', { name: 'Tables' })).toBeInTheDocument()
+  })
+
+  it('adds a table from the finder, which opens the graph around it', async () => {
+    narrow()
+    const user = userEvent.setup()
+    const host = open('?view=graph')
+
+    await user.type(
+      await screen.findByRole('combobox', { name: 'Find or add a table' }),
+      'property_room',
+    )
+    await user.keyboard('{Enter}')
+    expect(host.state().table).toBe('public.property_room')
   })
 })

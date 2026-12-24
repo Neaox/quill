@@ -1,7 +1,7 @@
-/** The canvas's controls, wrapping onto more rows where there is no room. */
-import type { ReactNode, Ref } from 'react'
+/** The canvas's controls: one bar lying on the drawing, wrapping where there is no room. */
+import type { Ref } from 'react'
 
-import { Button, ChevronDownIcon, MenuButton, SelectField, type MenuSection } from '@quill/ui'
+import { Button, ChevronDownIcon, MenuButton, type MenuSection } from '@quill/ui'
 
 import type { Domain } from '../grouping.ts'
 import type { Database } from '../model.ts'
@@ -10,7 +10,6 @@ import { TableFinder } from './table-finder.tsx'
 export function Toolbar({
   database,
   domains,
-  domain,
   present,
   finderRef,
   onPick,
@@ -23,11 +22,9 @@ export function Toolbar({
   view,
   share,
   onHelp,
-  children,
 }: {
   readonly database: Database
   readonly domains: readonly Domain[]
-  readonly domain: string
   readonly present: ReadonlySet<string>
   readonly finderRef: Ref<HTMLInputElement>
   readonly onPick: (table: string) => void
@@ -41,47 +38,40 @@ export function Toolbar({
   readonly view: readonly MenuSection[]
   readonly share: readonly MenuSection[]
   readonly onHelp: () => void
-  readonly children?: ReactNode
 }) {
   return (
     <div
       role="group"
       aria-label="Canvas controls"
-      className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-end"
+      className="pointer-events-auto flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg border border-border bg-surface-raised p-1 shadow-raised"
     >
-      <div className="min-w-0 md:w-64">
-        <TableFinder database={database} present={present} onPick={onPick} inputRef={finderRef} />
+      <div className="w-60 max-w-full max-md:w-full">
+        <TableFinder
+          database={database}
+          domains={domains}
+          present={present}
+          onPick={onPick}
+          onDomain={onDomain}
+          inputRef={finderRef}
+        />
       </div>
-      <div className="w-48 max-md:hidden">
-        <SelectField
-          label="Start from a domain"
-          value={domain}
-          onChange={(event) => onDomain(event.target.value)}
-        >
-          <option value="">Choose a domain</option>
-          {domains.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.id} ({item.tables.length})
-            </option>
-          ))}
-        </SelectField>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1 p-0.5">
-        <Button variant="secondary" size="sm" disabled={onUndo === undefined} onClick={onUndo}>
+      {/* One row that scrolls on a phone, so the drawing keeps the screen. */}
+      <div className="flex min-w-0 items-center gap-1 p-0.5 max-md:w-full max-md:overflow-x-auto">
+        <Button variant="ghost" size="sm" disabled={onUndo === undefined} onClick={onUndo}>
           Undo
         </Button>
-        <Button variant="secondary" size="sm" disabled={onRedo === undefined} onClick={onRedo}>
+        <Button variant="ghost" size="sm" disabled={onRedo === undefined} onClick={onRedo}>
           Redo
         </Button>
-        <Button variant="secondary" size="sm" onClick={onRelayout}>
+        <Button variant="ghost" size="sm" onClick={onRelayout}>
           Re-layout
         </Button>
         <Button
-          variant="secondary"
+          variant="ghost"
           size="sm"
           aria-pressed={multiple}
           onClick={onMultiple}
-          className="aria-pressed:border-accent aria-pressed:bg-accent-subtle"
+          className="aria-pressed:bg-accent-subtle aria-pressed:text-foreground"
         >
           Select several
         </Button>
@@ -94,7 +84,6 @@ export function Toolbar({
         <Button variant="ghost" size="sm" onClick={onHelp} aria-label="Keyboard shortcuts">
           ?
         </Button>
-        {children}
       </div>
     </div>
   )

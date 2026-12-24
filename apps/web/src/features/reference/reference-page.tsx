@@ -1,7 +1,16 @@
 import { getRouteApi, useNavigate, useRouter } from '@tanstack/react-router'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 
-import { Button, Callout, Input, Spinner } from '@quill/ui'
+import {
+  absoluteDate,
+  Button,
+  Callout,
+  InfoIcon,
+  Input,
+  Popover,
+  RelativeTime,
+  Spinner,
+} from '@quill/ui'
 
 import {
   useLoadedWorkspace,
@@ -73,120 +82,169 @@ export function ReferencePage() {
     })
   }
 
-  return (
-    <div className="flex flex-col gap-4 px-4 py-6 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Reference</h1>
-          <p className="text-sm text-muted max-sm:sr-only">
-            Code and database structure, as of the commit shown below.
-          </p>
-        </div>
-        <div
-          className="flex w-fit items-center gap-1 rounded-lg border border-border bg-surface p-1"
-          role="group"
-          aria-label="Reference kind"
-        >
+  const title = (
+    <>
+      <h1 className="text-base font-semibold text-foreground">Reference</h1>
+      <div
+        className="flex w-fit items-center gap-0.5 rounded-lg bg-surface p-0.5"
+        role="group"
+        aria-label="Reference kind"
+      >
+        {KINDS.map(([value, label]) => (
           <button
+            key={value}
             type="button"
-            aria-pressed={kind === 'schema'}
-            onClick={() => setKind('schema')}
-            className="rounded-md px-3 py-1 text-xs text-muted hover:text-foreground aria-pressed:bg-surface-raised aria-pressed:font-medium aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            aria-pressed={kind === value}
+            onClick={() => setKind(value)}
+            className="cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-foreground-soft hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-surface-raised aria-pressed:text-foreground aria-pressed:shadow-raised pointer-coarse:py-2"
           >
-            Schema
+            {label}
           </button>
-          <button
-            type="button"
-            aria-pressed={kind === 'code'}
-            onClick={() => setKind('code')}
-            className="rounded-md px-3 py-1 text-xs text-muted hover:text-foreground aria-pressed:bg-surface-raised aria-pressed:font-medium aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          >
-            Code
-          </button>
-        </div>
-      </header>
+        ))}
+      </div>
+    </>
+  )
+  const details =
+    latest === null ? null : (
+      <SnapshotDetails
+        snapshot={latest}
+        kind={kind}
+        loading={artifact.isFetching}
+        onReload={showing ? () => void artifact.refetch() : undefined}
+      />
+    )
+  // The explorer has a toolbar of its own, with the page's title and facts in it.
+  const explorer = kind === 'schema' && showing && artifact.isSuccess
 
-      {reference.isPending ? <Spinner /> : null}
+  const problems = (
+    <>
+      {reference.isPending || (kind === 'schema' && artifact.isLoading) ? <Spinner /> : null}
       {reference.isError ? (
         <Callout tone="danger" title="The reference index could not be read">
           Reload the page to try again.
         </Callout>
       ) : null}
-
       {reference.isSuccess && latest === null ? (
         <Callout tone="info" title="No snapshot yet">
           Nothing has been indexed for this workspace yet. An administrator can add it with{' '}
           <code>reference:ingest</code>.
         </Callout>
       ) : null}
-
-      {latest === null ? null : (
-        <Snapshot
-          snapshot={latest}
-          kind={kind}
-          loaded={showing}
-          onLoad={() => {
-            // Loading again re-reads the bytes; setting the same id would change nothing.
-            if (showing) void artifact.refetch()
-            else setLoaded(latest.id)
-          }}
-          loading={artifact.isFetching}
-        />
-      )}
-
       {artifact.isError ? (
         <Callout tone="danger" title="That snapshot's artifact could not be read">
           The stored file for this snapshot is missing. Ingest it again.
         </Callout>
       ) : null}
+    </>
+  )
 
-      {showing && artifact.isSuccess ? (
-        kind === 'schema' ? (
-          <SchemaContents artifact={artifact.data} search={search} query={query} />
-        ) : (
+  if (explorer) {
+    return (
+      <SchemaContents
+        artifact={artifact.data}
+        search={search}
+        query={query}
+        leading={title}
+        trailing={details}
+      />
+    )
+  }
+
+  return (
+    <div className="flex flex-col">
+      <Bar title={title} details={details} />
+      <div className="flex flex-col gap-4 px-4 py-6 sm:px-6">
+        {problems}
+        {latest !== null && kind === 'code' && !showing ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm text-muted">
+              {latest.symbolCount.toLocaleString()} symbols. A code index is large, so it is read
+              only when you ask for it.
+            </p>
+            <Button size="sm" onClick={() => setLoaded(latest.id)} disabled={artifact.isFetching}>
+              Load snapshot
+            </Button>
+          </div>
+        ) : null}
+        {showing && kind === 'code' && artifact.isSuccess ? (
           <CodeContents artifact={artifact.data} query={query} onQuery={setQuery} />
-        )
-      ) : null}
+        ) : null}
+      </div>
     </div>
   )
 }
 
-function Snapshot({
+/** The page's bar where the explorer, which has one of its own, is not on show. */
+function Bar({ title, details }: { readonly title: ReactNode; readonly details: ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2 sm:px-6">
+      {title}
+      <div className="ms-auto">{details}</div>
+    </header>
+  )
+}
+
+const KINDS: readonly (readonly [ReferenceKind, string])[] = [
+  ['schema', 'Schema'],
+  ['code', 'Code'],
+]
+
+/** Where the snapshot came from: how old it is in sight, the rest a press away. */
+function SnapshotDetails({
   snapshot,
   kind,
-  loaded,
   loading,
-  onLoad,
+  onReload,
 }: {
   readonly snapshot: ReferenceSnapshotDto
   readonly kind: ReferenceKind
-  readonly loaded: boolean
   readonly loading: boolean
-  readonly onLoad: () => void
+  /** Reads the artifact again, once it has been read. */
+  readonly onReload: (() => void) | undefined
 }) {
+  const captured = new Date(snapshot.capturedAt)
+  const known = !Number.isNaN(captured.getTime())
   return (
     <section
-      aria-labelledby="reference-snapshot"
-      className="flex items-center justify-between gap-3 border-y border-border py-2"
+      aria-label={kind === 'schema' ? 'Schema snapshot' : 'Code snapshot'}
+      className="flex items-center gap-1 text-2xs whitespace-nowrap text-muted"
     >
-      <div className="min-w-0">
-        <h2 id="reference-snapshot" className="sr-only">
-          {kind === 'schema' ? 'Schema snapshot' : 'Code snapshot'}
-        </h2>
-        <p className="text-xs text-muted">
-          Captured <time dateTime={snapshot.capturedAt}>{readableDate(snapshot.capturedAt)}</time>{' '}
-          from commit <code className="break-all text-foreground">{snapshot.sourceCommit}</code>
-          {' · '}
-          {kind === 'schema'
-            ? `${String(snapshot.tableCount)} tables`
-            : `${String(snapshot.symbolCount)} symbols`}
-          {' · '}
-          {readableBytes(snapshot.artifactSize)}, format version {String(snapshot.artifactVersion)}
-        </p>
-      </div>
-      <Button type="button" variant="secondary" size="sm" onClick={onLoad} disabled={loading}>
-        {loaded ? 'Load again' : 'Load snapshot'}
-      </Button>
+      <span className="@max-6xl:sr-only">
+        Captured {known ? <RelativeTime value={captured} /> : snapshot.capturedAt}
+      </span>
+      <Popover label="About this snapshot" title="About this snapshot" trigger={<InfoIcon />}>
+        <div className="flex flex-col gap-3 p-4 text-xs whitespace-normal">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+            <dt className="text-muted">Captured</dt>
+            <dd>
+              <time dateTime={snapshot.capturedAt}>
+                {known ? absoluteDate(captured) : snapshot.capturedAt}
+              </time>
+            </dd>
+            <dt className="text-muted">Commit</dt>
+            <dd>
+              <code className="break-all">{snapshot.sourceCommit}</code>
+            </dd>
+            <dt className="text-muted">{kind === 'schema' ? 'Tables' : 'Symbols'}</dt>
+            <dd>{kind === 'schema' ? snapshot.tableCount : snapshot.symbolCount}</dd>
+            <dt className="text-muted">Size</dt>
+            <dd>{readableBytes(snapshot.artifactSize)}</dd>
+            <dt className="text-muted">Format</dt>
+            <dd>Version {snapshot.artifactVersion}</dd>
+          </dl>
+          {onReload === undefined ? null : (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onReload}
+              disabled={loading}
+              className="self-start"
+            >
+              Load again
+            </Button>
+          )}
+        </div>
+      </Popover>
     </section>
   )
 }
@@ -196,10 +254,14 @@ function SchemaContents({
   artifact,
   search,
   query,
+  leading,
+  trailing,
 }: {
   readonly artifact: ReferenceArtifact
   readonly search: ExplorerState
   readonly query: string
+  readonly leading: ReactNode
+  readonly trailing: ReactNode
 }) {
   const { workspaceSlug } = routeApi.useParams()
   const navigate = useNavigate()
@@ -207,11 +269,23 @@ function SchemaContents({
   const to = '/w/$workspaceSlug/reference'
   const params = { workspaceSlug }
   return (
-    <Suspense fallback={<Spinner />}>
+    <Suspense
+      // The same bar while the explorer's code arrives, so the title does not jump.
+      fallback={
+        <>
+          <Bar title={leading} details={trailing} />
+          <div className="p-6">
+            <Spinner />
+          </div>
+        </>
+      }
+    >
       <SchemaExplorer
         snapshot={artifact}
         state={search}
         initialQuery={query}
+        leading={leading}
+        trailing={trailing}
         hrefFor={(next) => router.buildLocation({ to, params, search: next }).href}
         onStateChange={(next, { replace = false } = {}) => {
           void navigate({ to, params, search: next, replace, resetScroll: !replace })
@@ -400,11 +474,6 @@ function matchesSymbol(symbol: CodeSymbol, needle: string): boolean {
     (symbol.parent?.name.toLowerCase().includes(needle) ?? false) ||
     (symbol.seeAlso?.some((reference) => reference.name.toLowerCase().includes(needle)) ?? false)
   )
-}
-
-function readableDate(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 function readableBytes(bytes: number): string {
