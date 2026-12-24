@@ -208,7 +208,7 @@ export function GraphView({
   // Changes
   // -------------------------------------------------------------------------
 
-  const fitTo = (ids: readonly string[]): void => setFit({ turn: fit.turn + 1, ids })
+  const fitTo = (ids: readonly string[]): void => setFit({ turn: fit.turn + 1, ids, pending: true })
 
   /**
    * A table removed, or a button disabled by its own press, takes focus to the
@@ -790,6 +790,7 @@ export function GraphView({
               path={path}
               centre={centre}
               fit={fit}
+              onFitted={() => setFit((asked) => ({ ...asked, pending: false }))}
               onSelect={select}
               onClear={clear}
               onMove={(to) =>

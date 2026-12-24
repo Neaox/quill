@@ -57,6 +57,11 @@ export interface FitRequest {
   readonly turn: number
   /** The tables to bring into view; all of them when empty. */
   readonly ids: readonly string[]
+  /**
+   * Still to be done. A fit asked for while the tables are being laid out waits
+   * for the canvas that draws them.
+   */
+  readonly pending?: boolean
 }
 
 export interface GraphCanvasProps {
@@ -69,6 +74,7 @@ export interface GraphCanvasProps {
   readonly path: { readonly edges: ReadonlySet<string>; readonly tables: ReadonlySet<string> }
   readonly centre: string | undefined
   readonly fit: FitRequest
+  readonly onFitted: () => void
   readonly onSelect: (id: string, additive: boolean) => void
   readonly onClear: () => void
   readonly onMove: (positions: ReadonlyMap<string, Position>) => void
@@ -95,6 +101,7 @@ export function GraphCanvas({
   path,
   centre,
   fit,
+  onFitted,
   onSelect,
   onClear,
   onMove,
@@ -231,11 +238,12 @@ export function GraphCanvas({
     if (found.join() !== traced.join()) setTraced(found)
   }
 
-  const asked = useRef(fit.turn)
+  const asked = useRef(fit.pending === true ? -1 : fit.turn)
   // Synchronises the viewport, which React Flow owns, with a fit that was asked for.
   useEffect(() => {
     if (flow === undefined || asked.current === fit.turn) return
     asked.current = fit.turn
+    onFitted()
     void flow.fitView({
       ...(fit.ids.length === 0 ? {} : { nodes: fit.ids.map((id) => ({ id })) }),
       padding: FIT_PADDING,
@@ -243,7 +251,7 @@ export function GraphCanvas({
       minZoom: fit.ids.length === 1 ? 0.9 : 0.2,
       duration: fitDuration(),
     })
-  }, [flow, fit])
+  }, [flow, fit, onFitted])
 
   const open = (instance: ReactFlowInstance<TableNode, RelationLine>): void => {
     setFlow(instance)
