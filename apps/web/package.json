@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
     "@quill/api-client": "workspace:*",
     "@quill/brand": "workspace:*",
     "@quill/design-css": "workspace:*",
@@ -24,6 +25,7 @@
     "@quill/ui": "workspace:*",
     "@tanstack/react-query": "^5.102.8",
     "@tanstack/react-router": "^1.170.35",
+    "@xyflow/react": "^13.1.0",
     "mermaid": "^12.1.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

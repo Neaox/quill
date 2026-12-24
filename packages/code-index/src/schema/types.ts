@@ -20,7 +20,15 @@ export interface SchemaColumnV1 {
   readonly comment?: string
 }
 
+/** An index, check, policy or trigger, as the database prints it. */
+export interface SchemaObjectV1 {
+  readonly name: string
+  readonly definition: string
+}
+
 export interface SchemaForeignKeyV1 {
+  readonly name?: string
+  readonly onDelete?: 'cascade' | 'restrict' | 'set null' | 'set default'
   readonly columns: readonly string[]
   readonly references: SchemaReference
 }
@@ -36,6 +44,16 @@ export interface SchemaTableV1 {
   readonly comment?: string
   /** Where the declaration lives, when it came from a migration. */
   readonly source?: { readonly file: string; readonly line: number }
+  /** Set when one snapshot holds several databases. A foreign key stays inside its database. */
+  readonly database?: string
+  /** Indexes that no key or unique constraint owns. */
+  readonly indexes?: readonly SchemaObjectV1[]
+  /** Check and exclusion constraints. */
+  readonly checks?: readonly SchemaObjectV1[]
+  readonly policies?: readonly SchemaObjectV1[]
+  readonly triggers?: readonly SchemaObjectV1[]
+  readonly rowSecurity?: boolean
+  readonly partitionKey?: string
 }
 
 export interface SchemaNamespaceV1 {

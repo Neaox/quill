@@ -141,6 +141,18 @@ const ROUTES: readonly RouteConfig[] = [
     budgetBytes: undefined,
   },
   {
+    name: 'reference',
+    entries: [
+      'index.html',
+      routeComponent('_authenticated/route.tsx'),
+      routeComponent('_authenticated/w/$workspaceSlug/route.tsx'),
+      routeComponent('_authenticated/w/$workspaceSlug/reference.tsx'),
+    ],
+    budgetBytes: undefined,
+    // The graph libraries, loaded only when a graph is opened.
+    onDemand: ['src/features/reference/schema/graph-canvas.tsx'],
+  },
+  {
     name: 'editor',
     entries: [routeComponent('_authenticated/w/$workspaceSlug/d/$documentId/edit.tsx')],
     budgetBytes: undefined,

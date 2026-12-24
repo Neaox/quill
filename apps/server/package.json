@@ -19,6 +19,7 @@
     "reindex": "node --env-file-if-exists=../../.env src/scripts/reindex-cli.ts",
     "backup": "node --env-file-if-exists=../../.env src/scripts/backup/backup-cli.ts",
     "restore": "node --env-file-if-exists=../../.env src/scripts/backup/restore-cli.ts",
+    "reference:schema": "node --env-file-if-exists=../../.env src/scripts/reference-schema-cli.ts",
     "reference:ingest": "node --env-file-if-exists=../../.env src/scripts/reference-ingest-cli.ts",
     "secrets:rotate": "node --env-file-if-exists=../../.env src/scripts/rotate-secrets-cli.ts",
     "secrets:set": "node --env-file-if-exists=../../.env src/scripts/secrets-set-cli.ts",

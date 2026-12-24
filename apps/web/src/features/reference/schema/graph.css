@@ -1,0 +1,49 @@
+/* React Flow's own variables, pointed at the design tokens so it follows the theme. */
+.schema-graph .react-flow {
+  --xy-edge-stroke: var(--palette-border-strong);
+  --xy-background-color: transparent;
+  --xy-handle-background-color: var(--palette-border-strong);
+  --xy-handle-border-color: var(--palette-surface-raised);
+  --xy-minimap-background-color: var(--palette-surface);
+  --xy-minimap-node-background-color: var(--palette-border-strong);
+  --xy-minimap-mask-background-color: color-mix(
+    in oklch,
+    var(--palette-background) 70%,
+    transparent
+  );
+  --xy-controls-button-background-color: var(--palette-surface-raised);
+  --xy-controls-button-background-color-hover: var(--palette-surface);
+  --xy-controls-button-color: var(--palette-foreground);
+  --xy-controls-button-color-hover: var(--palette-foreground);
+  --xy-controls-button-border-color: var(--palette-border);
+  --xy-attribution-background-color: transparent;
+}
+
+/* The controls sit over the tables, so they need paper of their own. */
+.schema-graph .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--palette-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--palette-surface-raised);
+}
+
+.schema-graph .react-flow__node {
+  cursor: pointer;
+}
+
+.schema-graph .react-flow__handle {
+  opacity: 0;
+}
+
+.schema-graph .react-flow__edge.is-lit .react-flow__edge-path {
+  stroke: var(--palette-accent);
+  stroke-width: 2.5;
+}
+
+.schema-graph .react-flow__edge.is-dim {
+  opacity: 0.25;
+}
+
+.schema-graph .react-flow__attribution a {
+  color: var(--palette-muted);
+}

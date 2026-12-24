@@ -3,6 +3,7 @@ import type {
   SchemaForeignKeyV1,
   SchemaFunctionV1,
   SchemaNamespaceV1,
+  SchemaObjectV1,
   SchemaReference,
   SchemaSnapshotV1,
   SchemaTableV1,
@@ -16,8 +17,11 @@ import type {
  * invisible to a reader that parses each file alone. The catalog holds the state
  * those files produced, including every comment.
  *
+ * Postgres prints types, defaults and definitions relative to the client's
+ * `search_path`, so a caller that wants the same text from every role sets it.
+ *
  * The client is a port, so this package does not depend on `pg`. A caller passes
- * its pool, client or transaction; the six queries run in order on it.
+ * its pool, client or transaction; the ten queries run in order on it.
  */
 
 /** The slice of a Postgres client the catalog reader needs. */
@@ -33,7 +37,7 @@ export interface ReadPostgresSchemaOptions {
   readonly schemas?: readonly string[]
 }
 
-/** The rows the six catalog queries return, before they are assembled. */
+/** The rows the ten catalog queries return, before they are assembled. */
 export interface PostgresCatalogRows {
   readonly namespaces: readonly unknown[]
   readonly relations: readonly unknown[]
@@ -41,6 +45,10 @@ export interface PostgresCatalogRows {
   readonly keys: readonly unknown[]
   readonly foreignKeys: readonly unknown[]
   readonly functions: readonly unknown[]
+  readonly indexes: readonly unknown[]
+  readonly checks: readonly unknown[]
+  readonly policies: readonly unknown[]
+  readonly triggers: readonly unknown[]
 }
 
 const FILTER = `
@@ -58,7 +66,9 @@ const RELATIONS = `
   select n.nspname as schema,
          c.relname as name,
          case when c.relkind in ('v', 'm', 'f') then 'view' else 'table' end as kind,
-         obj_description(c.oid, 'pg_class') as comment
+         obj_description(c.oid, 'pg_class') as comment,
+         c.relrowsecurity as row_security,
+         pg_get_partkeydef(c.oid) as partition_key
   from pg_class c
   join pg_namespace n on n.oid = c.relnamespace
   where c.relkind in ('r', 'p', 'v', 'm', 'f')
@@ -94,27 +104,31 @@ const KEYS = `
          c.relname as table,
          i.indisprimary as primary,
          array(
-           select a.attname
+           select a.attname::text
+           -- indkey is an int2vector, whose subscripts start at 0
            from generate_subscripts(i.indkey, 1) as s
-           join pg_attribute a on a.attrelid = c.oid and a.attnum = i.indkey[s - 1]
-           where s <= i.indnkeyatts
+           join pg_attribute a on a.attrelid = c.oid and a.attnum = i.indkey[s]
+           where s < i.indnkeyatts
            order by s
          ) as columns
   from pg_index i
   join pg_class c on c.oid = i.indrelid
   join pg_namespace n on n.oid = c.relnamespace
+  join pg_class ic on ic.oid = i.indexrelid
   where i.indisunique
     and i.indpred is null
     and i.indexprs is null
     and c.relkind in ('r', 'p')
     and not c.relispartition${FILTER}
-  order by n.nspname, c.relname, i.indisprimary desc`
+  order by n.nspname, c.relname, i.indisprimary desc, ic.relname`
 
 const FOREIGN_KEYS = `
   select n.nspname as schema,
          c.relname as table,
+         con.conname as name,
+         con.confdeltype as on_delete,
          array(
-           select a.attname
+           select a.attname::text
            from unnest(con.conkey) with ordinality as k(attnum, ord)
            join pg_attribute a on a.attrelid = c.oid and a.attnum = k.attnum
            order by k.ord
@@ -122,7 +136,7 @@ const FOREIGN_KEYS = `
          fn.nspname as ref_schema,
          fc.relname as ref_table,
          array(
-           select a.attname
+           select a.attname::text
            from unnest(con.confkey) with ordinality as k(attnum, ord)
            join pg_attribute a on a.attrelid = fc.oid and a.attnum = k.attnum
            order by k.ord
@@ -132,8 +146,9 @@ const FOREIGN_KEYS = `
   join pg_namespace n on n.oid = c.relnamespace
   join pg_class fc on fc.oid = con.confrelid
   join pg_namespace fn on fn.oid = fc.relnamespace
-  where con.contype = 'f'${FILTER}
-  order by n.nspname, c.relname, 3`
+  where con.contype = 'f'
+    and con.conparentid = 0${FILTER}
+  order by n.nspname, c.relname, columns, con.conname`
 
 const FUNCTIONS = `
   select n.nspname as schema,
@@ -155,12 +170,75 @@ const FUNCTIONS = `
     )
   order by n.nspname, p.proname, 3`
 
-/** Runs the six catalog queries and assembles their rows into a snapshot. */
+/** Every index but those a primary key, unique or exclusion constraint created. */
+const INDEXES = `
+  select n.nspname as schema,
+         c.relname as table,
+         ic.relname as name,
+         pg_get_indexdef(i.indexrelid) as definition
+  from pg_index i
+  join pg_class c on c.oid = i.indrelid
+  join pg_namespace n on n.oid = c.relnamespace
+  join pg_class ic on ic.oid = i.indexrelid
+  where not c.relispartition${FILTER}
+    and not exists (
+      select 1 from pg_constraint con
+      where con.conindid = i.indexrelid and con.contype in ('p', 'u', 'x')
+    )
+  order by n.nspname, c.relname, ic.relname`
+
+const CHECKS = `
+  select n.nspname as schema,
+         c.relname as table,
+         con.conname as name,
+         pg_get_constraintdef(con.oid) as definition
+  from pg_constraint con
+  join pg_class c on c.oid = con.conrelid
+  join pg_namespace n on n.oid = c.relnamespace
+  where con.contype in ('c', 'x')
+    and not c.relispartition${FILTER}
+  order by n.nspname, c.relname, con.conname`
+
+/** Role 0 is PUBLIC. */
+const POLICIES = `
+  select n.nspname as schema,
+         c.relname as table,
+         p.polname as name,
+         p.polcmd as command,
+         p.polpermissive as permissive,
+         array(
+           select case when r.oid = 0 then 'public' else pg_get_userbyid(r.oid)::text end
+           from unnest(p.polroles) as r(oid)
+           order by 1
+         ) as roles,
+         pg_get_expr(p.polqual, p.polrelid) as using,
+         pg_get_expr(p.polwithcheck, p.polrelid) as with_check
+  from pg_policy p
+  join pg_class c on c.oid = p.polrelid
+  join pg_namespace n on n.oid = c.relnamespace
+  where not c.relispartition${FILTER}
+  order by n.nspname, c.relname, p.polname`
+
+/** Internal triggers are the ones Postgres makes to enforce foreign keys. */
+const TRIGGERS = `
+  select n.nspname as schema,
+         c.relname as table,
+         t.tgname as name,
+         pg_get_triggerdef(t.oid) as definition
+  from pg_trigger t
+  join pg_class c on c.oid = t.tgrelid
+  join pg_namespace n on n.oid = c.relnamespace
+  where not t.tgisinternal
+    and not c.relispartition${FILTER}
+  order by n.nspname, c.relname, t.tgname`
+
+/** Runs the ten catalog queries and assembles their rows into a snapshot. */
 export const readPostgresSchema = async (
   client: PostgresQueryClient,
   options: ReadPostgresSchemaOptions,
 ): Promise<SchemaSnapshotV1> => {
-  const values = options.schemas === undefined ? undefined : [...options.schemas]
+  // Every query names `$1`, so it is bound even when there is no filter.
+  const values = [options.schemas === undefined ? null : [...options.schemas]]
   const rows: PostgresCatalogRows = {
     namespaces: (await client.query(NAMESPACES, values)).rows,
     relations: (await client.query(RELATIONS, values)).rows,
@@ -168,6 +246,10 @@ export const readPostgresSchema = async (
     keys: (await client.query(KEYS, values)).rows,
     foreignKeys: (await client.query(FOREIGN_KEYS, values)).rows,
     functions: (await client.query(FUNCTIONS, values)).rows,
+    indexes: (await client.query(INDEXES, values)).rows,
+    checks: (await client.query(CHECKS, values)).rows,
+    policies: (await client.query(POLICIES, values)).rows,
+    triggers: (await client.query(TRIGGERS, values)).rows,
   }
   return assemblePostgresSchema(rows, options)
 }
@@ -231,12 +313,23 @@ export const assemblePostgresSchema = (
       table: text(row, 'ref_table'),
       columns: strings(row, 'ref_columns'),
     }
-    const foreignKey: SchemaForeignKeyV1 = { columns: keyColumns, references: reference }
+    const onDelete = deleteAction(row)
+    const foreignKey: SchemaForeignKeyV1 = {
+      name: text(row, 'name'),
+      ...(onDelete === undefined ? {} : { onDelete }),
+      columns: keyColumns,
+      references: reference,
+    }
     foreignKeys.set(table, [...(foreignKeys.get(table) ?? []), foreignKey])
     if (keyColumns.length === 1 && keyColumns[0] !== undefined) {
       columnReferences.set(columnKey(table, keyColumns[0]), reference)
     }
   }
+
+  const indexes = objectsByTable(rows.indexes, (row) => text(row, 'definition'))
+  const checks = objectsByTable(rows.checks, (row) => text(row, 'definition'))
+  const policies = objectsByTable(rows.policies, policyDefinition)
+  const triggers = objectsByTable(rows.triggers, (row) => text(row, 'definition'))
 
   const tables: SchemaTableV1[] = []
   for (const row of rows.relations) {
@@ -255,15 +348,29 @@ export const assemblePostgresSchema = (
         }
       })
     const comment = optionalText(row, 'comment')
+    const kind = text(row, 'kind') === 'view' ? 'view' : 'table'
+    const rowSecurity = flag(row, 'row_security')
+    const partitionKey = optionalText(row, 'partition_key')
+    const tableIndexes = indexes.get(table)
+    const tableChecks = checks.get(table)
+    const tablePolicies = policies.get(table)
+    const tableTriggers = triggers.get(table)
     tables.push({
       schema,
       name,
-      kind: text(row, 'kind') === 'view' ? 'view' : 'table',
+      kind,
       columns: tableColumns,
       primaryKey: primaryKeys.get(table) ?? [],
       unique: uniqueKeys.get(table) ?? [],
       foreignKeys: foreignKeys.get(table) ?? [],
       ...(comment === undefined ? {} : { comment }),
+      ...(tableIndexes === undefined ? {} : { indexes: tableIndexes }),
+      ...(tableChecks === undefined ? {} : { checks: tableChecks }),
+      ...(tablePolicies === undefined ? {} : { policies: tablePolicies }),
+      ...(tableTriggers === undefined ? {} : { triggers: tableTriggers }),
+      // A view has no row security of its own, so only a table says whether it is on.
+      ...(kind === 'view' ? {} : { rowSecurity }),
+      ...(partitionKey === undefined ? {} : { partitionKey }),
     })
     if (!namespaces.has(schema)) namespaces.set(schema, { name: schema })
   }
@@ -310,6 +417,60 @@ const compareRelations = (left: SchemaTableV1, right: SchemaTableV1): number =>
   left.schema.localeCompare(right.schema) ||
   left.name.localeCompare(right.name) ||
   left.kind.localeCompare(right.kind)
+
+/** Groups catalog objects by their table, keeping the order the query gave. */
+const objectsByTable = (
+  rows: readonly unknown[],
+  definition: (row: unknown) => string,
+): Map<string, SchemaObjectV1[]> => {
+  const objects = new Map<string, SchemaObjectV1[]>()
+  for (const row of rows) {
+    const table = relationKey(text(row, 'schema'), text(row, 'table'))
+    const object = { name: text(row, 'name'), definition: definition(row) }
+    objects.set(table, [...(objects.get(table) ?? []), object])
+  }
+  return objects
+}
+
+const POLICY_COMMANDS: Readonly<Record<string, string>> = {
+  '*': 'ALL',
+  r: 'SELECT',
+  a: 'INSERT',
+  w: 'UPDATE',
+  d: 'DELETE',
+}
+
+/** The policy as the clauses of its `CREATE POLICY` statement. */
+const policyDefinition = (row: unknown): string => {
+  const command = POLICY_COMMANDS[text(row, 'command')]
+  if (command === undefined) throw new Error('A Postgres catalog policy has an unknown command')
+  const using = optionalText(row, 'using')
+  const check = optionalText(row, 'with_check')
+  return [
+    ...(flag(row, 'permissive') ? [] : ['AS RESTRICTIVE']),
+    `FOR ${command}`,
+    `TO ${strings(row, 'roles').join(', ')}`,
+    ...(using === undefined ? [] : [`USING ${parenthesised(using)}`]),
+    ...(check === undefined ? [] : [`WITH CHECK ${parenthesised(check)}`]),
+  ].join(' ')
+}
+
+/** Postgres wraps an operator expression in parentheses and leaves a call or a constant bare. */
+const parenthesised = (expression: string): string =>
+  expression.startsWith('(') && expression.endsWith(')') ? expression : `(${expression})`
+
+type DeleteAction = SchemaForeignKeyV1['onDelete']
+
+const deleteAction = (row: unknown): DeleteAction => {
+  const code = text(row, 'on_delete')
+  // `NO ACTION` is the default, so it is left unsaid.
+  if (code === 'a') return undefined
+  if (code === 'c') return 'cascade'
+  if (code === 'r') return 'restrict'
+  if (code === 'n') return 'set null'
+  if (code === 'd') return 'set default'
+  throw new Error('A Postgres catalog foreign key has an unknown delete action')
+}
 
 const relationKey = (schema: string, name: string): string => `${schema}.${name}`
 
